@@ -1,5 +1,11 @@
 name: Fastpath checks
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      operator_suite:
+        description: Run the operator shift and essential receiver experiments
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -48,8 +54,21 @@ jobs:
           FASTPATH_PG_BINDIR: /usr/lib/postgresql/16/bin
         run: .venv/bin/python -I -m unittest discover -v -s fastpath_tests -p test_pool_postgres.py
       - name: Compare database connection modes on matched 100,000-row databases
+        if: ${{ !inputs.operator_suite }}
         env:
           FASTPATH_PG_BINDIR: /usr/lib/postgresql/16/bin
         run: |
           .venv/bin/python bench/pool_matrix.py --disposable-local --rows 100000 --reads 64 --writes 128 --repetitions 4 --index-trial > "$RUNNER_TEMP/matrix.json"
           gzip -c "$RUNNER_TEMP/matrix.json" | base64 -w 512 | sed 's/^/FASTPATH_MATRIX_GZIP /'
+
+      - name: Exercise the operator desk and the essential integrations
+        if: ${{ inputs.operator_suite }}
+        env:
+          FASTPATH_PG_BINDIR: /usr/lib/postgresql/16/bin
+        run: |
+          set -euo pipefail
+          .venv/bin/python bench/operator_shift.py --disposable-local --rows 100000 --cycles 5 --repetitions 3 > "$RUNNER_TEMP/shift.json"
+          .venv/bin/python bench/essential_receivers.py --disposable-local --repetitions 3 > "$RUNNER_TEMP/receivers.json"
+          for profile in shift receivers; do
+            gzip -c "$RUNNER_TEMP/$profile.json" | base64 -w 512 | sed "s/^/FASTPATH_${profile}_GZIP /"
+          done
