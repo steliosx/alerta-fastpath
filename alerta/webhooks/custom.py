@@ -1,4 +1,4 @@
-from flask import after_this_request, current_app, g, jsonify, request
+from flask import abort, after_this_request, current_app, g, jsonify, request
 from flask_cors import cross_origin
 
 from alerta.app import custom_webhooks
@@ -12,6 +12,15 @@ from alerta.utils.api import assign_customer, process_alert
 from alerta.utils.audit import write_audit_trail
 
 from . import webhooks
+
+
+@webhooks.before_request
+def bound_receiver_body():
+    if current_app.extensions.get('fastpath_integrations'):
+        limit = request.max_content_length
+        request.max_content_length = 262144 if limit is None else min(limit, 262144)
+        if request.content_length is not None and request.content_length > request.max_content_length:
+            abort(413)
 
 
 @webhooks.route('/webhooks/<webhook>', defaults={'path': ''}, methods=['OPTIONS', 'GET', 'POST'])
@@ -28,7 +37,6 @@ def custom(webhook, path):
             raise ApiError('Receiver requires POST.', 405)
         if not request.is_json:
             raise ApiError('Receiver requires JSON.', 415)
-        request.max_content_length = min(request.max_content_length or 262144, 262144)
         payload = request.get_json()
         try:
             rv = receivers[webhook].incoming(path, request.args, payload)

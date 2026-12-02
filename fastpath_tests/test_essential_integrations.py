@@ -113,6 +113,23 @@ class IntegrationsTest(unittest.TestCase):
                              ('east-id', 'east-receipt'))
             write_metadata.assert_not_called()
 
+    def test_receiver_audit_excludes_url_query_content_and_original_message(self):
+        from flask import Request, request
+        from alerta.utils.audit import AuditTrail
+        from alerta.webhooks import webhooks
+        self.app.register_blueprint(webhooks)
+        with self.app.test_request_context('/webhooks/generic/sensitive?api-key=credential', method='POST',
+                                           json={'nested': {'sensitive-body': True}}), patch.object(
+                Request, 'get_json', side_effect=AssertionError('receiver audit must not parse body')):
+            import json
+            record = json.loads(AuditTrail._fmt(self.app, 'write', 'alert-rejected', 'sensitive-text',
+                                                'operator', ['east'], ['write:webhooks'], 'alert-id', 'alert',
+                                                request, detail='sensitive-extra'))
+        self.assertEqual(record['request']['url'], '/webhooks/<webhook>/<path:path>')
+        self.assertEqual((record['request']['args'], record['request']['data']), ({}, None))
+        self.assertEqual(record['resource']['id'], 'alert-id')
+        self.assertNotRegex(str(record), 'credential|sensitive')
+
     def test_redirect_response_is_never_consumed_or_followed(self):
         from requests import Response
         from alerta.plugins.essential_outbound import _NotificationSession

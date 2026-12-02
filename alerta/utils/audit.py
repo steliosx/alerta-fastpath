@@ -54,9 +54,9 @@ class AuditTrail:
                           scopes: List[str], resource_id: str, type: str, request: Any, **extra: Any) -> None:
         payload = self._fmt(app, category, event, message, user, customers, scopes, resource_id, type, request, **extra)
         try:
-            requests.post(self.audit_url, data=payload, timeout=2)
-        except Exception as e:
-            app.logger.warning(f'Failed to send audit log entry to "{self.audit_url}" - {str(e)}')
+            requests.post(app.config['AUDIT_URL'], data=payload, timeout=2)
+        except requests.RequestException:
+            app.logger.warning('Failed to send audit log entry.')
 
     def admin_log_response(self, app: Flask, **kwargs):
         self._log_response(app, 'admin', **kwargs)
@@ -89,12 +89,13 @@ class AuditTrail:
                 return data
             return json.dumps(data)
 
+        receiver = app.extensions.get('fastpath_integrations') and request.blueprint == 'webhooks'
         return json.dumps({
             'id': str(uuid.uuid4()),
             '@timestamp': datetime.utcnow(),
             'event': event,
             'category': category,
-            'message': message,
+            'message': event if receiver else message,
             'user': {
                 'id': user,
                 'customers': customers,
@@ -108,11 +109,11 @@ class AuditTrail:
                 'id': g.request_id if hasattr(g, 'request_id') else None,
                 'endpoint': request.endpoint,
                 'method': request.method,
-                'url': request.url,
-                'args': request.args.to_dict(),
-                'data': get_redacted_data(request),
+                'url': request.url_rule.rule if receiver else request.url,
+                'args': {} if receiver else request.args.to_dict(),
+                'data': None if receiver else get_redacted_data(request),
                 'remoteIp': request.remote_addr,
                 'userAgent': request.headers.get('User-Agent')
             },
-            'extra': extra
+            'extra': {} if receiver else extra
         }, cls=CustomJSONEncoder)
