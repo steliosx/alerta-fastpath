@@ -1612,5 +1612,6 @@ class Backend(Database):
         return cursor.fetchall() if returning else None
 
     def _log(self, cursor, query, vars):
-        current_app.logger.debug('{stars}\n{query}\n{stars}'.format(
-            stars='*' * 40, query=cursor.mogrify(query, vars).decode('utf-8')))
+        # Fastpath: never render bound values (which can include tokens and alert data)
+        # into the application log. Avoid adapting every query a second time.
+        current_app.logger.debug("Executing PostgreSQL statement")

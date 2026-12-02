@@ -4,10 +4,12 @@ from typing import Any, Dict
 
 import click
 from flask import Flask, current_app
-from flask.cli import FlaskGroup, ScriptInfo, with_appcontext
+from flask.cli import FlaskGroup, ScriptInfo, run_command, with_appcontext
+from flask.helpers import get_debug_flag
 
 from alerta.app import config, create_app, db, key_helper, qb
 from alerta.auth.utils import generate_password_hash
+from alerta.fastpath import create_app as create_fastpath_app
 from alerta.models.enums import Scope
 from alerta.models.key import ApiKey
 from alerta.models.user import User
@@ -34,12 +36,26 @@ def cli(ctx):
     """
     Management command-line tool for Alerta server.
     """
-    if ctx.invoked_subcommand in ['routes', 'run', 'shell']:
+    # Fastpath change: HTTP serving uses the guarded factory. Flask normally
+    # writes its own debug flag after the factory has returned.
+    if ctx.invoked_subcommand == 'run':
+        ctx.obj = ScriptInfo(create_app=create_fastpath_app, set_debug_flag=False)
+    elif ctx.invoked_subcommand in ['routes', 'shell']:
         # Load HTTP endpoints for standard Flask commands
         ctx.obj = ScriptInfo(create_app=create_app)
     else:
         # Do not load HTTP endpoints for management commands
         ctx.obj = ScriptInfo(create_app=_create_app)
+
+
+@cli.command('run', params=list(run_command.params), with_appcontext=False,
+             short_help='Run a local Fastpath development server.')
+@click.pass_context
+def run(ctx, **options):
+    """Run the guarded Fastpath application with Flask's local server."""
+    if get_debug_flag() or options['debugger']:
+        raise click.UsageError('Fastpath requires Flask debug mode and the interactive debugger to be disabled.')
+    ctx.invoke(run_command, **options)
 
 
 @cli.command('key', short_help='Create an admin API key')

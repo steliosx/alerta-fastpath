@@ -1,3 +1,4 @@
+# Modified for Alerta Fastpath: preserve all operands in PostgreSQL boolean searches.
 from pyparsing import (Forward, Group, Keyword, Literal, Optional,
                        ParseException, ParserElement, QuotedString, Regex,
                        Suppress, Word, infixNotation, opAssoc, printables)
@@ -18,12 +19,31 @@ class UnaryOperation:
 
 
 class BinaryOperation:
-    """takes two or more operands, e.g. and, or"""
+    """A left-associative chain of two or more search operands."""
 
     def __init__(self, tokens):
-        self.op = tokens[0][1]
-        self.lhs = tokens[0][0]
-        self.rhs = tokens[0][2]
+        self.operands = tokens[0][::2]
+
+    def _render(self, render_operand):
+        parts = [render_operand(self.operands[0])]
+        groups = 1
+        previous_op = None
+        for operand in self.operands[1:]:
+            # Alerta interprets a following NOT as an exclusion, even in an OR chain.
+            op = 'AND' if getattr(operand, 'op', None) == 'NOT' else self.op
+            if previous_op is not None and previous_op != op:
+                # Group the preceding expression to retain left associativity.
+                parts.append(')')
+                groups += 1
+            parts.extend((f' {op} ', render_operand(operand)))
+            previous_op = op
+        return '(' * groups + ''.join(parts) + ')'
+
+    def __repr__(self):
+        return self._render(str)
+
+    def to_sql(self, params):
+        return self._render(lambda operand: operand.to_sql(params))
 
 
 class SearchModifier(UnaryOperation):
@@ -36,25 +56,11 @@ class SearchModifier(UnaryOperation):
 
 
 class SearchAnd(BinaryOperation):
-
-    def __repr__(self):
-        return f'({self.lhs} AND {self.rhs})'
-
-    def to_sql(self, params):
-        return f'({self.lhs.to_sql(params)} AND {self.rhs.to_sql(params)})'
+    op = 'AND'
 
 
 class SearchOr(BinaryOperation):
-
-    def __repr__(self):
-        if getattr(self.rhs, 'op', None) == 'NOT':
-            return f'({self.lhs} AND {self.rhs})'
-        return f'({self.lhs} OR {self.rhs})'
-
-    def to_sql(self, params):
-        if getattr(self.rhs, 'op', None) == 'NOT':
-            return f'({self.lhs.to_sql(params)} AND {self.rhs.to_sql(params)})'
-        return f'({self.lhs.to_sql(params)} OR {self.rhs.to_sql(params)})'
+    op = 'OR'
 
 
 class SearchNot(UnaryOperation):

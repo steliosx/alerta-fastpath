@@ -1,4 +1,4 @@
-from typing import Any, Dict
+from typing import Any, Dict, Optional
 
 import sentry_sdk
 from flask import Flask
@@ -46,11 +46,20 @@ custom_webhooks = CustomWebhooks()
 
 
 def create_app(config_override: Dict[str, Any] = None, environment: str = None) -> Flask:
+    # Fastpath change: share configuration loading and initialization so the
+    # production factory can check the final configuration before opening a DB.
+    return _init_app(_configured_app(config_override, environment))
+
+
+def _configured_app(config_override: Optional[Dict[str, Any]], environment: Optional[str]) -> Flask:
     app = Flask(__name__)
     app.config['ENVIRONMENT'] = environment
     config.init_app(app)
     app.config.update(config_override or {})
+    return app
 
+
+def _init_app(app: Flask) -> Flask:
     tracing.setup_tracing(app)
     logger.setup_logging(app)
 

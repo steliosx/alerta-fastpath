@@ -168,8 +168,11 @@ def permission(scope=None):
                 g.scopes = current_app.config['READONLY_SCOPES']
                 return f(*args, **kwargs)
 
-            # Google App Engine Cron Service
-            if request.headers.get('X-Appengine-Cron', False) and request.headers.get('X-Forwarded-For', '') == '0.1.0.1':
+            # Fastpath change: its Gunicorn factory disables the legacy Google
+            # App Engine Cron exception. Maintenance jobs use API credentials.
+            if (current_app.config.get('ALLOW_APPENGINE_CRON', True)
+                    and request.headers.get('X-Appengine-Cron', False)
+                    and request.headers.get('X-Forwarded-For', '') == '0.1.0.1'):
                 return f(*args, **kwargs)
 
             raise ApiError('Missing authorization API Key or Bearer Token', 401)

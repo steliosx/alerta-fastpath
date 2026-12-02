@@ -1,3 +1,4 @@
+# Modified for Alerta Fastpath: expect every PostgreSQL field-group search term.
 import unittest
 
 
@@ -270,8 +271,10 @@ class PostgresQueryTestCase(unittest.TestCase):
         string = r'''status:(active OR pending) title:(full text search)'''
         sql, params = self.parser.parse(string)
         self.assertEqual(
-            sql, '(("status" ILIKE %(_qp_0)s OR "status" ILIKE %(_qp_1)s) OR ("title" ILIKE %(_qp_2)s OR "title" ILIKE %(_qp_3)s))')
-        self.assertEqual(params, {'_qp_0': '%active%', '_qp_1': '%pending%', '_qp_2': '%full%', '_qp_3': '%text%'})
+            sql, '(("status" ILIKE %(_qp_0)s OR "status" ILIKE %(_qp_1)s) OR '
+                 '("title" ILIKE %(_qp_2)s OR "title" ILIKE %(_qp_3)s OR "title" ILIKE %(_qp_4)s))')
+        self.assertEqual(params, {'_qp_0': '%active%', '_qp_1': '%pending%', '_qp_2': '%full%',
+                                  '_qp_3': '%text%', '_qp_4': '%search%'})
 
     def test_sql_injection_prevention(self):
 

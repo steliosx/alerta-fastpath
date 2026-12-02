@@ -1,0 +1,38 @@
+name: Fastpath checks
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:18.6-bookworm
+        env:
+          POSTGRES_DB: fastpath_smoke
+          POSTGRES_USER: fastpath_smoke
+          POSTGRES_PASSWORD: smoke-${{ github.run_id }}-${{ github.run_attempt }}
+        ports:
+          - '127.0.0.1:55432:5432'
+        options: >-
+          --health-cmd "pg_isready -U fastpath_smoke -d fastpath_smoke"
+          --health-interval 3s --health-timeout 3s --health-retries 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+      - name: Build, install and test the fork
+        env:
+          FASTPATH_SMOKE_PASSWORD: smoke-${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          python -m venv .venv
+          . .venv/bin/activate
+          bash scripts/install-locked.sh
+          python -m unittest discover -s fastpath_tests -v
+          python -m unittest tests.test_queryparser.PostgresQueryTestCase
+          # Isolated mode imports the installed wheel, even in the checkout.
+          FASTPATH_POSTGRES_SMOKE=1 python -I -m unittest discover -v -s fastpath_tests -p test_postgres_smoke.py

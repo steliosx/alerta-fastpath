@@ -1,5 +1,6 @@
 #!/usr/bin/env python
 
+# Modified for Fastpath's PostgreSQL-only distribution.
 import os
 
 import setuptools
@@ -10,16 +11,15 @@ def read(filename):
 
 
 setuptools.setup(
-    name='alerta-server',
-    version=read('VERSION'),
-    description='Alerta server WSGI application',
+    name='alerta-fastpath',
+    version=read('VERSION').strip(),
+    description='Fastpath for Alerta, a PostgreSQL-backed Python alert server',
     long_description=read('README.md'),
     long_description_content_type='text/markdown',
-    url='https://github.com/guardian/alerta',
-    license='Apache License 2.0',
-    author='Nick Satterly',
-    author_email='nfsatterly@gmail.com',
-    packages=setuptools.find_packages(exclude=['tests']),
+    url='https://github.com/steliosx/alerta-fastpath',
+    license='Apache-2.0',
+    author='Alerta and Fastpath contributors',
+    packages=setuptools.find_namespace_packages(include=['alerta', 'alerta.*'], exclude=['*.__pycache__']),
     install_requires=[
         'bcrypt',
         'blinker',
@@ -28,7 +28,9 @@ setuptools.setup(
         'Flask>=2.0.1',
         'Flask-Compress>=1.4.0',
         'Flask-Cors>=3.0.2',
+        'gunicorn',
         'mohawk',
+        'psycopg2>=2.9',
         'PyJWT>=2.0.0',
         'pyparsing',
         'python-dateutil',
@@ -39,10 +41,6 @@ setuptools.setup(
         'sentry-sdk[flask]>=0.10.2',
         'StrEnum',
     ],
-    extras_require={
-        'mongodb': ['pymongo'],
-        'postgres': ['psycopg2']
-    },
     include_package_data=True,
     zip_safe=False,
     entry_points={
@@ -76,19 +74,15 @@ setuptools.setup(
     },
     keywords='alert monitoring system wsgi application api',
     classifiers=[
-        'Development Status :: 5 - Production/Stable',
+        'Development Status :: 3 - Alpha',
         'Environment :: Web Environment',
         'Environment :: Plugins',
         'Framework :: Flask',
         'Intended Audience :: Information Technology',
         'Intended Audience :: System Administrators',
         'Intended Audience :: Telecommunications Industry',
-        'License :: OSI Approved :: Apache Software License',
         'Programming Language :: Python :: 3.12',
-        'Programming Language :: Python :: 3.11',
-        'Programming Language :: Python :: 3.10',
-        'Programming Language :: Python :: 3.9',
         'Topic :: System :: Monitoring',
     ],
-    python_requires='>=3.9'
+    python_requires='>=3.12,<3.13'
 )
