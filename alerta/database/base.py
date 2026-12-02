@@ -180,6 +180,9 @@ class Database(Base):
     def get_alert_history(self, alert, page=None, page_size=None):
         raise NotImplementedError
 
+    def get_recent_alert_history(self, alert):
+        return list(self.get_alert_history(alert, 1, 100))[:2]
+
     def get_history(self, query=None, page=None, page_size=None):
         raise NotImplementedError
 
@@ -196,6 +199,9 @@ class Database(Base):
 
     def get_counts_by_status(self, query=None):
         raise NotImplementedError
+
+    def get_severity_status_counts(self, query=None):
+        return self.get_counts_by_severity(query), self.get_counts_by_status(query)
 
     def get_topn_count(self, query, group='event', topn=100):
         raise NotImplementedError

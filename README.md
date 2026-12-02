@@ -1,6 +1,6 @@
 # Fastpath for Alerta
 
-Fastpath is a Python fork of Alerta 9.1.0 for teams that depend on their existing Python plugins and want to run on PostgreSQL across two sites. It keeps the Alerta API and plugin entry points as the starting point. The Rust implementation and its benchmark archive live in Alrust.
+Fastpath is a Python fork of Alerta 9.1.0 for teams that depend on their existing Python plugins. It supports a single PostgreSQL writer and offers native connection pooling. The deployment targets are one site or two data sites with an etcd witness in a third site. The Rust implementation and its benchmark archive live in Alrust.
 
 ## Get started
 
@@ -20,8 +20,8 @@ Configure the PostgreSQL URL, authentication and secret as described in the [run
 
 - **Search correctness.** PostgreSQL AND and OR chains preserve each operand, including the third term. Customer filtering and bind parameters remain part of the query.
 - **Security.** The Fastpath factory checks the effective configuration before opening the database. SQL debug logging omits bound data. The PostgreSQL smoke test exercises tenant isolation, immediate API key revocation and persisted duplicate counts.
-- **Performance.** The first experiment measures duplicate ingest against stock and tuned Alerta. The optional ID-prefix index can be applied to a lab clone. Each timed run must pass a persistence check. [Benchmark instructions](bench/README.md)
-- **Dual-site operation.** Two application VMs per data site, a single PostgreSQL writer, an asynchronous standby and a third-site etcd witness are the target. [Topology and promotion tests](docs/dual-site.md)
+- **Performance.** Compare direct connections, native pooling and PgBouncer on the same authenticated workload. The [request-flow inventory](docs/request-flows.md) identifies the queries and plugin hooks that determine the cost of each route. [Benchmark instructions](bench/README.md)
+- **Availability.** For one site, an application worker can pool directly to PostgreSQL. For three sites, keep one writer, a standby at the second data site, and a third-site etcd voter. [Topology and promotion tests](docs/dual-site.md)
 
 The first local [verification report](bench/results/README.md) records the installed-wheel tests and a live three-arm functional trial.
 

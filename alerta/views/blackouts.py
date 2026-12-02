@@ -50,7 +50,7 @@ def create_blackout():
 @permission(Scope.read_blackouts)
 @jsonp
 def get_blackout(blackout_id):
-    blackout = Blackout.find_by_id(blackout_id)
+    blackout = Blackout.find_by_id(blackout_id, g.get('customers'))
 
     if blackout:
         return jsonify(status='ok', total=1, blackout=blackout.serialize)
@@ -129,8 +129,10 @@ def update_blackout(blackout_id):
 @permission(Scope.write_blackouts)
 @jsonp
 def delete_blackout(blackout_id):
-    customer = g.get('customer', None)
-    blackout = Blackout.find_by_id(blackout_id, customer)
+    if Scope.admin in g.scopes or Scope.admin_blackouts in g.scopes:
+        blackout = Blackout.find_by_id(blackout_id)
+    else:
+        blackout = Blackout.find_by_id(blackout_id, g.get('customers'))
 
     if not blackout:
         raise ApiError('not found', 404)

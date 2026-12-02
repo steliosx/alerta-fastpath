@@ -316,8 +316,7 @@ def search_alerts():
     query = qb.alerts.from_params(request.args, customers=g.customers, query_time=query_time)
     show_raw_data = request.args.get('show-raw-data', default=False, type=lambda x: x.lower() in ['true', 't', '1', 'yes', 'y', 'on'])
     show_history = request.args.get('show-history', default=False, type=lambda x: x.lower() in ['true', 't', '1', 'yes', 'y', 'on'])
-    severity_count = Alert.get_counts_by_severity(query)
-    status_count = Alert.get_counts_by_status(query)
+    severity_count, status_count = Alert.get_severity_status_counts(query)
 
     total = sum(severity_count.values())
     paging = Page.from_params(request.args, total)
@@ -389,8 +388,7 @@ def history():
 @jsonp
 def get_counts():
     query = qb.alerts.from_params(request.args, customers=g.customers)
-    severity_count = Alert.get_counts_by_severity(query)
-    status_count = Alert.get_counts_by_status(query)
+    severity_count, status_count = Alert.get_severity_status_counts(query)
 
     return jsonify(
         status='ok',
@@ -614,7 +612,7 @@ def add_note(alert_id):
         note = alert.add_note(note_text)
     except RejectException as e:
         write_audit_trail.send(current_app._get_current_object(), event='alert-note-rejected', message='',
-                               user=g.login, customers=g.customers, scopes=g.scopes, resource_id=note.id, type='note',
+                               user=g.login, customers=g.customers, scopes=g.scopes, resource_id=alert.id, type='alert',
                                request=request)
         raise ApiError(str(e), 400)
     except ForwardingLoop as e:
@@ -679,7 +677,7 @@ def update_note(alert_id, note_id):
 
     note = Note.find_by_id(note_id)
 
-    if not note:
+    if not note or note.alert != alert.id:
         raise ApiError('not found', 404)
 
     update = request.json
@@ -711,7 +709,7 @@ def delete_note(alert_id, note_id):
 
     note = Note.find_by_id(note_id)
 
-    if not note:
+    if not note or note.alert != alert.id:
         raise ApiError('note not found', 404)
 
     write_audit_trail.send(current_app._get_current_object(), event='alert-note-deleted', message='', user=g.login,

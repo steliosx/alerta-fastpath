@@ -29,6 +29,14 @@ Alerta first loads its defaults, then `/etc/alertad.conf`, then the file selecte
 
 ## Start and check the API
 
+### Choose a connection budget
+
+The default `FASTPATH_POOL_SIZE=0` opens a connection on demand and closes it at teardown. Use this setting for the compatibility baseline or when pointing the app at PgBouncer. To try native pooling, set `FASTPATH_POOL_SIZE=8` and `FASTPATH_POOL_TIMEOUT=2` in the environment or the service configuration. Eight is the benchmark's per-worker limit. Size your deployment from its actual concurrency.
+
+The native pool is lazy and local to each worker process. For example, two VMs with two Gunicorn processes each and a pool of eight can open 32 application connections. Budget for any workers that stay active in the other site, rolling restarts, and PostgreSQL administration, replication and monitoring. Set Gunicorn threads explicitly when comparing concurrency.
+
+Checkout checks for a writable connection. Its deadline covers waiting for a slot, connecting, and checking the writer role. Exhaustion or inability to acquire a writer returns HTTP 503. A slow connection attempt retains its slot until it finishes. Configure SQL and network timeouts separately for in-flight operations. Teardown rolls back pending work and resets the session before reuse. The app never automatically replays a write after a broken connection. A lost response around commit needs reconciliation using application IDs.
+
 Run this command in the configured service environment. The loopback listener is suitable for a TLS reverse proxy on the same host.
 
 ```bash

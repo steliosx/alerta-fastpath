@@ -1,24 +1,26 @@
 import logging
-import threading
+import os
 import time
-from collections import defaultdict, namedtuple
+from collections import namedtuple
+from contextlib import closing
 from datetime import datetime
+from weakref import WeakValueDictionary
 
 import psycopg2
-from flask import current_app
-from psycopg2 import sql
+from flask import current_app, g, has_app_context
 from psycopg2.extensions import AsIs, adapt, register_adapter
-from psycopg2.extras import Json, NamedTupleCursor, register_composite
+from psycopg2.extras import Json, register_composite
 
 from alerta.app import alarm_model
 from alerta.database.base import Database
-from alerta.exceptions import NoCustomerMatch
+from alerta.exceptions import DatabaseUnavailable, NoCustomerMatch
 from alerta.models.enums import ADMIN_SCOPES
 from alerta.models.heartbeat import HeartbeatStatus
 from alerta.utils.format import DateTime
 from alerta.utils.response import absolute_url
 
-from .utils import Query
+from .pool import PostgresEngine, pool_settings
+from .utils import Alerts, Query
 
 MAX_RETRIES = 5
 
@@ -65,62 +67,86 @@ Record = namedtuple('Record', [
 class Backend(Database):
 
     def create_engine(self, app, uri, dbname=None, schema='public', raise_on_error=True):
-        self.uri = uri
-        self.dbname = dbname
-        self.schema = schema
-
-        lock = threading.Lock()
-        with lock:
-            conn = self.connect()
-
-            with app.open_resource('sql/schema.sql') as f:
+        size, timeout = pool_settings(app.config)
+        engine = PostgresEngine(uri, dbname, schema, size, timeout)
+        app.extensions['alerta.postgres'] = engine
+        # Schema setup gets a private, short-lived connection even with Gunicorn
+        # preload. Do not leave a socket in a worker pool in the parent.
+        with closing(self._connect_direct(engine)) as conn:
+            with app.open_resource('sql/schema.sql') as f, conn.cursor() as cur:
                 try:
-                    conn.cursor().execute(f.read())
+                    cur.execute(f.read())
                     conn.commit()
                 except Exception as e:
                     if raise_on_error:
                         raise
+                    conn.rollback()
                     app.logger.warning(e)
 
+            engine.history = register_composite(schema + '.history' if schema else 'history', conn)
         register_adapter(dict, Json)
         register_adapter(datetime, self._adapt_datetime)
-        register_composite(
-            schema + '.history' if schema else 'history',
-            conn,
-            globally=True
-        )
         from alerta.models.alert import History
         register_adapter(History, HistoryAdapter)
+        applications = self.__dict__.setdefault('_postgres_apps', WeakValueDictionary())
+        applications[id(app)] = app
+
+    @staticmethod
+    def _connect_direct(engine):
+        if engine.pool is not None:
+            return engine.open(timeout=engine.timeout)
+        for retry in range(MAX_RETRIES + 1):
+            try:
+                return engine.open()
+            except psycopg2.OperationalError as exc:
+                logger = logging.getLogger('alerta.database')
+                logger.error('Database connection error: %s', exc)
+                if retry == MAX_RETRIES:
+                    break
+                backoff = 2 ** (retry + 1)
+                logger.info('Retry attempt %d/%d (wait=%ds)...', retry + 1, MAX_RETRIES, backoff)
+                time.sleep(backoff)
+        raise RuntimeError(f'Database connect error. Failed to connect after {MAX_RETRIES} retries.')
 
     def connect(self):
-        retry = 0
-        while True:
+        # Explicit callers own their connection and may call conn.close().
+        if has_app_context():
+            return self._connect_direct(current_app.extensions['alerta.postgres'])
+        # Legacy tools and test teardowns call connect()/destroy() without a
+        # Flask context. Only select a destination if all live apps agree.
+        apps = [app for ref in self._postgres_apps.valuerefs() if (app := ref()) is not None]
+        engines = [app.extensions['alerta.postgres'] for app in apps]
+        if len({(e.uri, e.dbname, e.schema) for e in engines}) != 1:
+            raise RuntimeError('Use a Flask application context to select the PostgreSQL database.')
+        return self._connect_direct(engines[0])
+
+    def get_db(self):
+        engine = current_app.extensions['alerta.postgres']
+        pid = os.getpid()
+        if g.get('db_pid') != pid:
+            g.pop('db', None)
+            g.pop('db_unavailable', None)
+            g.db_pid = pid
+        if 'db' not in g:
+            if g.get('db_unavailable'):
+                raise DatabaseUnavailable()
             try:
-                conn = psycopg2.connect(
-                    dsn=self.uri,
-                    dbname=self.dbname,
-                    cursor_factory=NamedTupleCursor
-                )
+                g.db = engine.pool.acquire() if engine.pool else self.connect()
+            except DatabaseUnavailable:
+                # Legacy views sometimes wrap database exceptions. Retain the
+                # availability failure through their API-error handler.
+                g.db_unavailable = True
+                raise
+        return g.db
 
-                conn.set_client_encoding('UTF8')
-                break
-            except Exception as e:
-                logging.getLogger('alerta.database').error('Database connection error: %s', e)
-                retry += 1
-                if retry > MAX_RETRIES:
-                    conn = None
-                    break
-                else:
-                    backoff = 2 ** retry
-                    logging.getLogger('alerta.database').info('Retry attempt %d/%d (wait=%ds)...', retry, MAX_RETRIES, backoff)
-                    time.sleep(backoff)
-
-        if conn:
-            conn.cursor().execute(sql.SQL('SET search_path TO {}').format(sql.Identifier(self.schema)))
-            conn.commit()
-            return conn
-        else:
-            raise RuntimeError(f'Database connect error. Failed to connect after {MAX_RETRIES} retries.')
+    def teardown_db(self, exc):
+        conn = g.pop('db', None)
+        if conn is not None and g.get('db_pid') == os.getpid():
+            pool = current_app.extensions['alerta.postgres'].pool
+            if pool is None:
+                conn.close()
+            else:
+                pool.release(conn)
 
     @staticmethod
     def _adapt_datetime(dt):
@@ -148,12 +174,10 @@ class Backend(Database):
         db.close()
 
     def destroy(self):
-        conn = self.connect()
-        cursor = conn.cursor()
-        for table in ['alerts', 'blackouts', 'customers', 'groups', 'heartbeats', 'keys', 'metrics', 'perms', 'users']:
-            cursor.execute(f'DROP TABLE IF EXISTS {table}')
-        conn.commit()
-        conn.close()
+        with closing(self.connect()) as conn, conn.cursor() as cursor:
+            for table in ['alerts', 'blackouts', 'customers', 'groups', 'heartbeats', 'keys', 'metrics', 'perms', 'users']:
+                cursor.execute(f'DROP TABLE IF EXISTS {table}')
+            conn.commit()
 
     # ALERTS
 
@@ -440,6 +464,15 @@ class Backend(Database):
         return self._fetchall(select, query.vars, limit=page_size, offset=(page - 1) * page_size)
 
     def get_alert_history(self, alert, page=None, page_size=None):
+        return self._read_alert_history(alert, page, page_size)
+
+    def get_recent_alert_history(self, alert):
+        if (type(self).get_alert_history is not Backend.get_alert_history or
+                type(self)._fetchall is not Backend._fetchall):
+            return super().get_recent_alert_history(alert)
+        return self._read_alert_history(alert, 1, 100, first_two=True)
+
+    def _read_alert_history(self, alert, page, page_size, first_two=False):
         select = """
             SELECT resource, environment, service, "group", tags, attributes, origin, customer, h.*
               FROM alerts, unnest(history[1:{limit}]) h
@@ -451,6 +484,12 @@ class Backend(Database):
             customer='customer=%(customer)s' if alert.customer else 'customer IS NULL',
             limit=current_app.config['HISTORY_LIMIT']
         )
+        if first_two:
+            # Keep the original SQL limit. A different top-N sort can reorder
+            # entries with equal update_time and alter the alarm transition.
+            rows = self._select_rows(select + ' LIMIT 100 OFFSET 0', vars(alert), fetch_size=2)
+        else:
+            rows = self._fetchall(select, vars(alert), limit=page_size, offset=(page - 1) * page_size)
         return [
             Record(
                 id=h.id,
@@ -471,7 +510,7 @@ class Backend(Database):
                 timeout=getattr(h, 'timeout', None),
                 type=h.type,
                 customer=h.customer
-            ) for h in self._fetchall(select, vars(alert), limit=page_size, offset=(page - 1) * page_size)
+            ) for h in rows
         ]
 
     def get_history(self, query=None, page=None, page_size=None):
@@ -529,11 +568,11 @@ class Backend(Database):
         if group is None:
             raise ValueError('Must define a group')
         select = """
-            SELECT {group}, COUNT(*) FROM alerts
+            SELECT {group} AS group_value, COUNT(*) FROM alerts
              WHERE {where}
             GROUP BY {group}
-        """.format(where=query.where, group=group)
-        return {s['group']: s.count for s in self._fetchall(select, query.vars)}
+        """.format(where=query.where, group=Alerts.group_column(group))
+        return {s.group_value: s.count for s in self._fetchall(select, query.vars)}
 
     def get_counts_by_severity(self, query=None):
         query = query or Query()
@@ -553,165 +592,159 @@ class Backend(Database):
         """
         return {s.status: s.count for s in self._fetchall(select, query.vars)}
 
+    def get_severity_status_counts(self, query=None):
+        # A site backend can override either distribution independently.
+        if (type(self).get_counts_by_severity is not Backend.get_counts_by_severity or
+                type(self).get_counts_by_status is not Backend.get_counts_by_status):
+            return super().get_severity_status_counts(query)
+
+        query = query or Query()
+        select = f"""
+            SELECT severity, status, GROUPING(status) AS by_severity, COUNT(*) AS count
+              FROM alerts
+             WHERE {query.where}
+          GROUP BY GROUPING SETS ((severity), (status))
+        """
+        severity_counts, status_counts = {}, {}
+        for row in self._fetchall(select, query.vars):
+            if row.by_severity:
+                severity_counts[row.severity] = row.count
+            else:
+                status_counts[row.status] = row.count
+        return severity_counts, status_counts
+
+    @staticmethod
+    def _topn_group(query, relation):
+        group = query.group or 'event'
+        if isinstance(group, (list, tuple)):
+            group = group[0]
+        if group == 'svc':
+            return group, 'svc'  # element produced by UNNEST(service)
+        return group, f'{relation}.{Alerts.group_column(group)}'
+
     def get_topn_count(self, query=None, topn=100):
         query = query or Query()
-        group = 'event'
-        if query and query.group:
-            group = query.group[0]
+        group, column = self._topn_group(query, 'alerts')
 
         select = """
-            SELECT {group}, COUNT(1) as count, SUM(duplicate_count) AS duplicate_count,
+            SELECT {group} AS group_value, COUNT(1) as count, SUM(duplicate_count) AS duplicate_count,
                    array_agg(DISTINCT environment) AS environments, array_agg(DISTINCT svc) AS services,
                    array_agg(DISTINCT ARRAY[id, resource]) AS resources
               FROM alerts, UNNEST (service) svc
              WHERE {where}
           GROUP BY {group}
           ORDER BY count DESC
-        """.format(where=query.where, group=group)
+        """.format(where=query.where, group=column)
         return [
             {
                 'count': t.count,
                 'duplicateCount': t.duplicate_count,
                 'environments': t.environments,
                 'services': t.services,
-                group: getattr(t, group),
+                group: t.group_value,
                 'resources': [{'id': r[0], 'resource': r[1], 'href': absolute_url(f'/alert/{r[0]}')} for r in t.resources]
             } for t in self._fetchall(select, query.vars, limit=topn)
         ]
 
     def get_topn_flapping(self, query=None, topn=100):
         query = query or Query()
-        group = 'event'
-        if query and query.group:
-            group = query.group[0]
+        group, column = self._topn_group(query, 'topn')
         select = """
             WITH topn AS (SELECT * FROM alerts WHERE {where})
-            SELECT topn.{group}, COUNT(1) as count, SUM(duplicate_count) AS duplicate_count,
+            SELECT {group} AS group_value, COUNT(1) as count, SUM(duplicate_count) AS duplicate_count,
                    array_agg(DISTINCT environment) AS environments, array_agg(DISTINCT svc) AS services,
                    array_agg(DISTINCT ARRAY[topn.id, resource]) AS resources
               FROM topn, UNNEST (service) svc, UNNEST (history) hist
              WHERE hist.type='severity'
-          GROUP BY topn.{group}
+          GROUP BY {group}
           ORDER BY count DESC
-        """.format(where=query.where, group=group)
+        """.format(where=query.where, group=column)
         return [
             {
                 'count': t.count,
                 'duplicateCount': t.duplicate_count,
                 'environments': t.environments,
                 'services': t.services,
-                group: getattr(t, group),
+                group: t.group_value,
                 'resources': [{'id': r[0], 'resource': r[1], 'href': absolute_url(f'/alert/{r[0]}')} for r in t.resources]
             } for t in self._fetchall(select, query.vars, limit=topn)
         ]
 
     def get_topn_standing(self, query=None, topn=100):
         query = query or Query()
-        group = 'event'
-        if query and query.group:
-            group = query.group[0]
+        group, column = self._topn_group(query, 'topn')
         select = """
             WITH topn AS (SELECT * FROM alerts WHERE {where})
-            SELECT topn.{group}, COUNT(1) as count, SUM(duplicate_count) AS duplicate_count,
+            SELECT {group} AS group_value, COUNT(1) as count, SUM(duplicate_count) AS duplicate_count,
                    SUM(last_receive_time - create_time) as life_time,
                    array_agg(DISTINCT environment) AS environments, array_agg(DISTINCT svc) AS services,
                    array_agg(DISTINCT ARRAY[topn.id, resource]) AS resources
               FROM topn, UNNEST (service) svc, UNNEST (history) hist
              WHERE hist.type='severity'
-          GROUP BY topn.{group}
+          GROUP BY {group}
           ORDER BY life_time DESC
-        """.format(where=query.where, group=group)
+        """.format(where=query.where, group=column)
         return [
             {
                 'count': t.count,
                 'duplicateCount': t.duplicate_count,
                 'environments': t.environments,
                 'services': t.services,
-                group: getattr(t, group),
+                group: t.group_value,
                 'resources': [{'id': r[0], 'resource': r[1], 'href': absolute_url(f'/alert/{r[0]}')} for r in t.resources]
             } for t in self._fetchall(select, query.vars, limit=topn)
         ]
 
     # ENVIRONMENTS
 
-    def get_environments(self, query=None, page=1, page_size=1000):
-        # Get distinct environments from page
-        select = """SELECT DISTINCT environment FROM alerts order by environment ASC"""
+    @staticmethod
+    def _label_scope(query):
+        # Alerts.from_params supplies this binding from the caller's authorized customers.
+        return 'customer=ANY(%(customers)s)' if 'customers' in query.vars else 'TRUE'
 
-        environments = self._fetchall(select, {}, limit=page_size, offset=(page - 1) * page_size)
-
-        # Extend information from given environments
-        query = query or Query()
-
-        environments_filter = f"""AND environment in ({', '.join(f"'{e.environment}'" for e in environments)})""" if environments else ''
+    def _get_label_counts(self, query, *, services, limit, offset=0):
+        labels = 'environment, svc' if services else 'environment'
+        columns = 'environment, svc AS service' if services else 'environment'
+        source = 'alerts CROSS JOIN LATERAL unnest(alerts.service) AS listing(svc)' if services else 'alerts'
+        # A visible label with no matches for a search filter has zero counts. The
+        # authorization predicate limits the labels themselves before aggregation.
         select = f"""
-            SELECT environment, severity, status, count(1) FROM alerts
-            WHERE {query.where} {environments_filter}
-            GROUP BY environment, CUBE(severity, status)
+            WITH counts AS (
+                SELECT {labels}, severity, status, GROUPING(severity, status) AS grouping_id,
+                       COUNT(*) FILTER (WHERE {query.where}) AS hits
+                  FROM {source}
+                 WHERE {self._label_scope(query)}
+              GROUP BY {labels}, GROUPING SETS ((severity), (status), ())
+            )
+            SELECT {columns}, MAX(hits) FILTER (WHERE grouping_id = 3) AS count,
+                   COALESCE(jsonb_object_agg(severity, hits) FILTER (
+                       WHERE grouping_id = 1 AND hits > 0 AND severity IS NOT NULL AND severity <> ''
+                   ), '{{}}'::jsonb) AS "severityCounts",
+                   COALESCE(jsonb_object_agg(status, hits) FILTER (
+                       WHERE grouping_id = 2 AND hits > 0 AND status IS NOT NULL AND status <> ''
+                   ), '{{}}'::jsonb) AS "statusCounts"
+              FROM counts
+          GROUP BY {labels}
+          ORDER BY {labels}
         """
-        result = self._fetchall(select, query.vars, limit=1000)
+        return [row._asdict() for row in self._fetchall(select, query.vars, limit=limit, offset=offset)]
 
-        severity_count = defaultdict(list)
-        status_count = defaultdict(list)
-        total_count = defaultdict(int)
-
-        for row in result:
-            if row.severity and not row.status:
-                severity_count[row.environment].append((row.severity, row.count))
-            if not row.severity and row.status:
-                status_count[row.environment].append((row.status, row.count))
-            if not row.severity and not row.status:
-                total_count[row.environment] = row.count
-
-        return [
-            {
-                'environment': e.environment,
-                'severityCounts': dict(severity_count[e.environment]),
-                'statusCounts': dict(status_count[e.environment]),
-                'count': total_count[e.environment]
-            } for e in environments]
+    def get_environments(self, query=None, page=1, page_size=1000):
+        return self._get_label_counts(query or Query(), services=False, limit=page_size, offset=(page - 1) * page_size)
 
     def get_environments_count(self, query=None):
         query = query or Query()
-        select = """
-            SELECT COUNT(DISTINCT environment) FROM alerts
-            WHERE {where}
-        """.format(where=query.where)
+        select = f"""
+            SELECT COUNT(*) FROM (
+                SELECT DISTINCT environment FROM alerts WHERE {self._label_scope(query)}
+            ) AS visible
+        """
         return self._fetchone(select, query.vars).count
 
     # SERVICES
 
     def get_services(self, query=None, topn=1000):
-        query = query or Query()
-        select = """
-            SELECT environment, svc, severity, status, count(1) FROM alerts, UNNEST(service) svc
-            WHERE {where}
-            GROUP BY environment, svc, CUBE(severity, status)
-        """.format(where=query.where)
-        result = self._fetchall(select, query.vars, limit=topn)
-
-        severity_count = defaultdict(list)
-        status_count = defaultdict(list)
-        total_count = defaultdict(int)
-
-        for row in result:
-            if row.severity and not row.status:
-                severity_count[(row.environment, row.svc)].append((row.severity, row.count))
-            if not row.severity and row.status:
-                status_count[(row.environment, row.svc)].append((row.status, row.count))
-            if not row.severity and not row.status:
-                total_count[(row.environment, row.svc)] = row.count
-
-        select = """SELECT DISTINCT environment, svc FROM alerts, UNNEST(service) svc"""
-        services = self._fetchall(select, {})
-        return [
-            {
-                'environment': s.environment,
-                'service': s.svc,
-                'severityCounts': dict(severity_count[(s.environment, s.svc)]),
-                'statusCounts': dict(status_count[(s.environment, s.svc)]),
-                'count': total_count[(s.environment, s.svc)]
-            } for s in services]
+        return self._get_label_counts(query or Query(), services=True, limit=topn)
 
     # ALERT GROUPS
 
@@ -868,7 +901,7 @@ class Backend(Database):
               FROM heartbeats
              WHERE (id=%(id)s OR id LIKE %(like_id)s)
                AND {customer}
-        """.format(customer='customer=%(customers)s' if customers else '1=1')
+        """.format(customer='customer=ANY(%(customers)s)' if customers else '1=1')
         return self._fetchone(select, {'id': id, 'like_id': id + '%', 'customers': customers})
 
     def get_heartbeats(self, query=None, page=None, page_size=None):
@@ -1560,10 +1593,13 @@ class Backend(Database):
         """
         if limit is not None:
             query += f' LIMIT {limit} OFFSET {offset}'
-        cursor = self.get_db().cursor()
-        self._log(cursor, query, vars)
-        cursor.execute(query, vars)
-        return cursor.fetchall()
+        return self._select_rows(query, vars)
+
+    def _select_rows(self, query, vars, fetch_size=None):
+        with self.get_db().cursor() as cursor:
+            self._log(cursor, query, vars)
+            cursor.execute(query, vars)
+            return cursor.fetchall() if fetch_size is None else cursor.fetchmany(fetch_size)
 
     def _updateone(self, query, vars, returning=False):
         """

@@ -2,7 +2,7 @@ import abc
 import logging
 from typing import Any, Dict, Union
 
-from flask import Blueprint, current_app, request
+from flask import Blueprint
 from werkzeug.datastructures import ImmutableMultiDict
 
 from alerta.models.alert import Alert
@@ -12,16 +12,6 @@ webhooks = Blueprint('webhooks', __name__)
 from . import custom  # noqa isort:skip
 
 JSON = Dict[str, Any]
-
-
-@webhooks.before_request
-def before_request():
-    current_app.logger.info('Webhook Request:\n{} {}\n\n{}{}'.format(
-        request.method,
-        request.url,
-        request.headers,
-        request.get_data().decode('utf-8')
-    ))
 
 
 LOG = logging.getLogger('alerta.webhooks')

@@ -47,6 +47,9 @@ DATABASE_NAME = MONGO_DATABASE or POSTGRES_DB
 DATABASE_RAISE_ON_ERROR = MONGO_RAISE_ON_ERROR  # True - terminate, False - ignore and continue
 DATABASE_SCHEMA = 'public'  # default: None to use default schema
 
+FASTPATH_POOL_SIZE = 0
+FASTPATH_POOL_TIMEOUT = 2.0  # seconds
+
 # Search
 DEFAULT_FIELD = 'text'  # default field if no search prefix specified (Postgres only)
 

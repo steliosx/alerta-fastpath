@@ -13,7 +13,7 @@ from alerta.utils.format import DateTime
 from .queryparser import QueryParser
 
 Query = namedtuple('Query', ['where', 'vars', 'sort', 'group'])
-Query.__new__.__defaults__ = ('1=1', {}, '(select 1)', 'status')  # type: ignore
+Query.__new__.__defaults__ = ('1=1', {}, '(select 1)', ())  # type: ignore
 
 
 EXCLUDE_FROM_QUERY = [
@@ -25,7 +25,26 @@ EXCLUDE_FROM_QUERY = [
 class QueryBuilder:
 
     @staticmethod
-    def sort_by_columns(params, valid_params):
+    def default_search_field(params, valid_params):
+        field = params.get('q.df')
+        if not field:
+            return None
+        column = valid_params.get(field, (None, None, None))[0]
+        if column:
+            return column
+        if any(field == column for column, _, _ in valid_params.values()):
+            return field
+        raise ApiError('Unsupported default search field.', 400)
+
+    @staticmethod
+    def attribute_key(field):
+        key = field.split('.', 1)[1]
+        if not key or '\x00' in key:
+            raise ApiError('Invalid attribute key.', 400)
+        return key
+
+    @staticmethod
+    def sort_by_columns(params, valid_params, qvars):
 
         sort = list()
         if params.get('sort-by', None):
@@ -36,7 +55,7 @@ class QueryBuilder:
                     reverse = -1
                     sort_by = sort_by[1:]
                 if sort_by.startswith('attributes.'):
-                    attribute = sort_by.split('.')[1]
+                    attribute = QueryBuilder.attribute_key(sort_by)
                     sort_by = 'attributes'
                 valid_sort_params = [k for k, v in valid_params.items() if v[1]]
                 if sort_by not in valid_sort_params:
@@ -44,7 +63,9 @@ class QueryBuilder:
                 _, column, direction = valid_params[sort_by]
                 direction = 'ASC' if direction * reverse == 1 else 'DESC'
                 if attribute:
-                    sort.append(f"attributes->'{attribute}' {direction}")
+                    param = f'_sort_key_{len(sort)}'
+                    qvars[param] = attribute
+                    sort.append(f'attributes->%({param})s {direction}')
                 else:
                     sort.append(f'{column} {direction}')
         else:
@@ -67,9 +88,10 @@ class QueryBuilder:
                 query.append('AND {0} && %({0})s'.format(column))
                 qvars[column] = value
             elif field.startswith('attributes.'):
-                column = field.replace('attributes.', '')
-                query.append(f'AND attributes @> %(attr_{column})s')
-                qvars['attr_' + column] = {column: value[0]}
+                attribute = QueryBuilder.attribute_key(field)
+                param = f'_attr_filter_{len(qvars)}'
+                query.append(f'AND attributes @> %({param})s')
+                qvars[param] = {attribute: value[0]}
             elif len(value) == 1:
                 value = value[0]
                 if field.endswith('!'):
@@ -138,6 +160,19 @@ class Alerts(QueryBuilder):
         'updateTime': ('update_time', 'update_time', -1),
     }
 
+    # Accept API field names and the actual PostgreSQL columns accepted by
+    # existing top-N clients. All SQL identifiers originate in this mapping.
+    GROUP_COLUMNS = {column: column for column, _, _ in VALID_PARAMS.values() if column}
+    GROUP_COLUMNS.update({field: column for field, (column, _, _) in VALID_PARAMS.items() if column})
+    GROUP_COLUMNS.update({'tags': 'tags', 'history': 'history'})
+
+    @staticmethod
+    def group_column(field):
+        column = Alerts.GROUP_COLUMNS.get(field)
+        if column is None:
+            raise ApiError('Unsupported alert grouping field.', 400)
+        return f'"{column}"'
+
     @staticmethod
     def from_params(params: MultiDict, customers=None, query_time=None):
 
@@ -147,7 +182,7 @@ class Alerts(QueryBuilder):
                 parser = QueryParser()
                 parsed_query, parsed_vars = parser.parse(
                     query=params['q'],
-                    default_field=params.get('q.df')
+                    default_field=QueryBuilder.default_search_field(params, Alerts.VALID_PARAMS)
                 )
                 query = [parsed_query]
                 qvars = dict(parsed_vars)  # type: Dict[str, Any]
@@ -192,7 +227,7 @@ class Alerts(QueryBuilder):
 
         # filter, sort-by, group-by
         query, qvars = QueryBuilder.filter_query(params, Alerts.VALID_PARAMS, query, qvars)
-        sort = QueryBuilder.sort_by_columns(params, Alerts.VALID_PARAMS)
+        sort = QueryBuilder.sort_by_columns(params, Alerts.VALID_PARAMS, qvars)
         group = params.getlist('group-by')
 
         return Query(where='\n'.join(query), vars=qvars, sort=','.join(sort), group=group)
@@ -233,7 +268,7 @@ class Blackouts(QueryBuilder):
                 parser = QueryParser()
                 parsed_query, parsed_vars = parser.parse(
                     query=params['q'],
-                    default_field=params.get('q.df')
+                    default_field=QueryBuilder.default_search_field(params, Blackouts.VALID_PARAMS)
                 )
                 query = [parsed_query]
                 qvars = dict(parsed_vars)  # type: Dict[str, Any]
@@ -263,7 +298,7 @@ class Blackouts(QueryBuilder):
 
         # filter, sort-by
         query, qvars = QueryBuilder.filter_query(params, Blackouts.VALID_PARAMS, query, qvars)
-        sort = QueryBuilder.sort_by_columns(params, Blackouts.VALID_PARAMS)
+        sort = QueryBuilder.sort_by_columns(params, Blackouts.VALID_PARAMS, qvars)
 
         return Query(where='\n'.join(query), vars=qvars, sort=','.join(sort), group='')
 
@@ -304,7 +339,7 @@ class Heartbeats(QueryBuilder):
 
         # filter, sort-by
         query, qvars = QueryBuilder.filter_query(params, Heartbeats.VALID_PARAMS, query, qvars)
-        sort = QueryBuilder.sort_by_columns(params, Heartbeats.VALID_PARAMS)
+        sort = QueryBuilder.sort_by_columns(params, Heartbeats.VALID_PARAMS, qvars)
 
         return Query(where='\n'.join(query), vars=qvars, sort=','.join(sort), group='')
 
@@ -352,7 +387,7 @@ class ApiKeys(QueryBuilder):
 
         # filter, sort-by
         query, qvars = QueryBuilder.filter_query(params, ApiKeys.VALID_PARAMS, query, qvars)
-        sort = QueryBuilder.sort_by_columns(params, ApiKeys.VALID_PARAMS)
+        sort = QueryBuilder.sort_by_columns(params, ApiKeys.VALID_PARAMS, qvars)
 
         return Query(where='\n'.join(query), vars=qvars, sort=','.join(sort), group='')
 
@@ -386,7 +421,7 @@ class Users(QueryBuilder):
 
         # filter, sort-by
         query, qvars = QueryBuilder.filter_query(params, Users.VALID_PARAMS, query, qvars)
-        sort = QueryBuilder.sort_by_columns(params, Users.VALID_PARAMS)
+        sort = QueryBuilder.sort_by_columns(params, Users.VALID_PARAMS, qvars)
 
         return Query(where='\n'.join(query), vars=qvars, sort=','.join(sort), group='')
 
@@ -410,7 +445,7 @@ class Groups(QueryBuilder):
 
         # filter, sort-by
         query, qvars = QueryBuilder.filter_query(params, Groups.VALID_PARAMS, query, qvars)
-        sort = QueryBuilder.sort_by_columns(params, Groups.VALID_PARAMS)
+        sort = QueryBuilder.sort_by_columns(params, Groups.VALID_PARAMS, qvars)
 
         return Query(where='\n'.join(query), vars=qvars, sort=','.join(sort), group='')
 
@@ -434,7 +469,7 @@ class Permissions(QueryBuilder):
 
         # filter, sort-by
         query, qvars = QueryBuilder.filter_query(params, Permissions.VALID_PARAMS, query, qvars)
-        sort = QueryBuilder.sort_by_columns(params, Permissions.VALID_PARAMS)
+        sort = QueryBuilder.sort_by_columns(params, Permissions.VALID_PARAMS, qvars)
 
         return Query(where='\n'.join(query), vars=qvars, sort=','.join(sort), group='')
 
@@ -457,6 +492,6 @@ class Customers(QueryBuilder):
 
         # filter, sort-by
         query, qvars = QueryBuilder.filter_query(params, Customers.VALID_PARAMS, query, qvars)
-        sort = QueryBuilder.sort_by_columns(params, Customers.VALID_PARAMS)
+        sort = QueryBuilder.sort_by_columns(params, Customers.VALID_PARAMS, qvars)
 
         return Query(where='\n'.join(query), vars=qvars, sort=','.join(sort), group='')
