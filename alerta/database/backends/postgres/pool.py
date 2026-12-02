@@ -1,5 +1,6 @@
 """Bounded PostgreSQL session checkout for one Flask app per worker process."""
 
+import logging
 import math
 import os
 import threading
@@ -13,6 +14,23 @@ from psycopg2.extras import NamedTupleCursor
 
 from alerta import settings
 from alerta.exceptions import DatabaseUnavailable
+
+
+timing_log = logging.getLogger('alerta.postgres.timing')
+
+
+def _record_stage(stage, started):
+    timing_log.info('postgres stage=%s duration_ms=%.3f', stage, (time.perf_counter() - started) * 1000)
+
+
+class _TimedCursor(NamedTupleCursor):
+    def execute(self, query, vars=None):
+        started = time.perf_counter()
+        try:
+            return super().execute(query, vars)
+        finally:
+            # SQL text and parameters may contain tokens, hostnames or alert data.
+            _record_stage('sql_execute', started)
 
 
 def pool_settings(config):
@@ -36,7 +54,9 @@ def pool_settings(config):
 
 
 class PostgresEngine:
-    def __init__(self, uri, dbname, schema, size, timeout):
+    def __init__(self, uri, dbname, schema, size, timeout, *, timing=False):
+        self.timing = timing
+        self.cursor_factory = _TimedCursor if timing else NamedTupleCursor
         self.uri = uri
         self.dbname = dbname
         self.schema = schema
@@ -54,7 +74,12 @@ class PostgresEngine:
         options = {}
         if timeout is not None:
             options = {'connect_timeout': max(1, math.ceil(timeout)), 'target_session_attrs': 'read-write'}
-        conn = psycopg2.connect(dsn=self.uri, dbname=self.dbname, cursor_factory=NamedTupleCursor, **options)
+        started = time.perf_counter() if self.timing else None
+        try:
+            conn = psycopg2.connect(dsn=self.uri, dbname=self.dbname, cursor_factory=self.cursor_factory, **options)
+        finally:
+            if started is not None:
+                _record_stage('connect', started)
         try:
             conn.set_client_encoding('UTF8')
             self.register_types(conn)
@@ -72,12 +97,17 @@ class PostgresEngine:
 
     def prepare(self, conn, *, writable=True):
         # Autocommit keeps the connection idle until the application starts its transaction.
-        conn.autocommit = True
-        with conn.cursor() as cur:
-            cur.execute(self.writer_sql if writable else self.setup_sql)
-            if writable and not cur.fetchone()[0]:
-                raise DatabaseUnavailable()
-        conn.autocommit = False
+        started = time.perf_counter() if self.timing else None
+        try:
+            conn.autocommit = True
+            with conn.cursor(cursor_factory=NamedTupleCursor) as cur:
+                cur.execute(self.writer_sql if writable else self.setup_sql)
+                if writable and not cur.fetchone()[0]:
+                    raise DatabaseUnavailable()
+            conn.autocommit = False
+        finally:
+            if started is not None:
+                _record_stage('writer_check' if writable else 'session_setup', started)
 
 
 class SessionPool:
@@ -100,7 +130,11 @@ class SessionPool:
     def acquire(self):
         worker = self.worker()
         deadline = time.monotonic() + self.timeout
-        if not worker.slots.acquire(timeout=self.timeout):
+        started = time.perf_counter() if self.engine.timing else None
+        acquired = worker.slots.acquire(timeout=self.timeout)
+        if started is not None:
+            _record_stage('slot_wait' if acquired else 'slot_timeout', started)
+        if not acquired:
             raise DatabaseUnavailable()
         try:
             future = worker.executor.submit(self._checkout, worker, deadline)
@@ -169,17 +203,18 @@ class _Worker:
             self.slots.release()
 
     def reset(self, engine, conn):
+        started = time.perf_counter() if engine.timing else None
         try:
             if conn.closed:
                 conn.close()
                 return
-            conn.cursor_factory = NamedTupleCursor
+            conn.cursor_factory = engine.cursor_factory
             conn.string_types.clear()
             conn.binary_types.clear()
             engine.register_types(conn)
             conn.rollback()
             conn.autocommit = True
-            with conn.cursor() as cur:
+            with conn.cursor(cursor_factory=NamedTupleCursor) as cur:
                 cur.execute('DISCARD ALL')
             # Reset psycopg2's local transaction characteristics as well as
             # PostgreSQL's session. Keep both sides in sync if a plugin changed
@@ -193,3 +228,5 @@ class _Worker:
             conn.close()
         finally:
             self.slots.release()
+            if started is not None:
+                _record_stage('reset', started)
