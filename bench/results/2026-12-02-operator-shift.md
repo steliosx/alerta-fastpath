@@ -22,6 +22,8 @@ A protected real-HTTP workload submitted 32 mapped records and a concurrent high
 
 The malformed array test wrote zero records. A separate recovery test stops a syntactically valid batch on its second record during a customer blackout. The first record remains stored; the third is never processed. Replaying the entire array after the blackout increments the first record's duplicate count. The completed-prefix response header helps the sender identify where to reconcile. [Partial-batch test results](2026-12-02-essential-receivers-partial-laptop.json)
 
+The final application at `9c61db5` repeated the replay after binding outbound notifications to the stored row, removing payloads from receiver audit records and installing the body limit ahead of authentication. The private sink received 303 distinct notifications over four HTTPS connections, with zero foreign deliveries. [Final integration replay](2026-12-02-essential-receivers-final-laptop.json)
+
 ## Results across the shift
 
 | Experiments | What to take into a pilot |
