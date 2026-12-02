@@ -1,0 +1,20 @@
+{
+  "source": "b57d4600770f79c48618f3f6bfabd4be5c1de2b1",
+  "working_tree": false,
+  "rows": 1000,
+  "postgres": "postgres (PostgreSQL) 18.6",
+  "chromium": "158.0.8127.107",
+  "superseded_search_overwrites": 0,
+  "ambiguous_action_requests": 1,
+  "dropped_before_forward_requests": 1,
+  "total_action_requests": 2,
+  "failed_reconciliation_kept_ack_disabled": true,
+  "explicit_retry_after_open_read": true,
+  "reconciled_status": "ack",
+  "observed_subsequent_unchanged_poll": true,
+  "blocked_duplicate_while_reconciling": true,
+  "colleague_reconciled": true,
+  "persisted_ack_rows": 1,
+  "target_ack_history_entries": 1,
+  "unchanged_foreign_decoys": 1
+}
