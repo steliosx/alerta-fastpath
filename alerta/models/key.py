@@ -2,6 +2,7 @@ from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional, Tuple, Union
 from uuid import uuid4
 
+from flask import current_app, has_app_context
 from strenum import StrEnum
 
 from alerta.app import db, key_helper
@@ -160,8 +161,17 @@ class ApiKey:
 
     @staticmethod
     def verify_key(key: str) -> Optional['ApiKey']:
-        key_info = ApiKey.from_db(db.get_key(key))
-        if key_info and key_info.expire_time > datetime.utcnow():
+        def validate(row):
+            info = ApiKey.from_db(row)
+            return info if info and info.expire_time > datetime.utcnow() else None
+
+        if has_app_context() and current_app.config.get('FASTPATH_ATOMIC_KEY_USAGE'):
+            atomic = getattr(db, 'verify_and_record_key', None)
+            if atomic is not None:
+                result = atomic(key, validate)
+                if result is not NotImplemented:
+                    return result
+        info = validate(db.get_key(key))
+        if info is not None:
             db.update_key_last_used(key)
-            return key_info
-        return None
+        return info

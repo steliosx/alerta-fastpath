@@ -43,6 +43,7 @@ def create_app(config_override: Optional[Dict[str, Any]] = None, environment: Op
     from alerta.models.metrics import configure_timer_batches
     configure_timer_batches(app)
     config['ALLOW_APPENGINE_CRON'] = False
+    app.extensions['fastpath_integrations'] = True
 
     if config.get('FASTPATH_OPERATOR_CONSOLE') is True:
         from alerta.views.operator import operator

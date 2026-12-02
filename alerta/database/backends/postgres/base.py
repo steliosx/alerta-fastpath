@@ -9,7 +9,7 @@ from weakref import WeakValueDictionary
 
 import psycopg2
 from flask import current_app, g, has_app_context
-from psycopg2.extensions import AsIs, adapt, register_adapter
+from psycopg2.extensions import TRANSACTION_STATUS_IDLE, AsIs, adapt, register_adapter
 from psycopg2.extras import Json, register_composite
 
 from alerta.app import alarm_model
@@ -200,7 +200,19 @@ class Backend(Database):
                     OR (event!=%(event)s AND %(event)s=ANY(correlate)))
              ORDER BY duplicate DESC NULLS LAST, id LIMIT 1 FOR UPDATE
         """
-        row = self._fetchone(query, vars(alert))
+        fields = vars(alert)
+        row = self._fetchone(query, fields)
+        if row is None:
+            # No row exists to lock on a simultaneous first receipt. Serialize
+            # creators for this tenant/resource until INSERT commits, then take a
+            # fresh READ COMMITTED snapshot. Independent established alerts
+            # continue to use their normal row locks without an advisory lock.
+            self._fetchone("""
+                SELECT pg_advisory_xact_lock(hashtextextended(
+                    jsonb_build_array(current_schema(), %(environment)s::text, %(resource)s::text,
+                                      %(customer)s::text)::text, 0))
+            """, fields)
+            row = self._fetchone(query, fields)
         return IngestMatch(*row) if row else None
 
     def load_ingest_sender(self, match, customer):
@@ -507,6 +519,23 @@ class Backend(Database):
                 history='history' if history else 'array[]::history[] as history'
             )
 
+        return self._select_alert_page(query, select, page, page_size)
+
+    def get_bulk_alert_ids(self, query):
+        if type(self).get_alerts is not Backend.get_alerts:
+            return NotImplemented
+        return [row.id for row in self._select_alert_page(query, 'id', 1, 1000)]
+
+    def get_bulk_alert_batch(self, ids, customers):
+        bindings = {'bulk_ids': ids}
+        where = 'id=ANY(%(bulk_ids)s::text[])'
+        if customers:
+            where += ' AND customer=ANY(%(bulk_customers)s)'
+            bindings['bulk_customers'] = customers
+        query = Query(where, bindings, 'array_position(%(bulk_ids)s::text[], id)', ())
+        return self.get_alerts(query, page=1, page_size=len(ids))
+
+    def _select_alert_page(self, query, select, page, page_size):
         join = ''
         if 's.code' in query.sort:
             join += 'JOIN (VALUES {}) AS s(sev, code) ON alerts.severity = s.sev '.format(
@@ -1106,6 +1135,52 @@ class Backend(Database):
         """
         kwargs['key'] = key
         return self._updateone(update, kwargs, returning=True)
+
+    def verify_and_record_key(self, key, validate):
+        # Respect custom readers/accounting and transactions owned by callers.
+        if (type(self).get_key is not Backend.get_key or
+                type(self).update_key_last_used is not Backend.update_key_last_used or
+                type(self)._fetchone is not Backend._fetchone or
+                type(self)._updateone is not Backend._updateone):
+            return NotImplemented
+        conn = self.get_db()
+        if conn.autocommit or conn.get_transaction_status() != TRANSACTION_STATUS_IDLE:
+            return NotImplemented
+
+        # Read and lock matching rows once. The model receives its pre-update
+        # usage values. Its normal scope/expiry checks run before commit so
+        # malformed records and a key expiring during lock wait cannot be used.
+        sql = """
+            WITH matched AS MATERIALIZED (
+                SELECT * FROM keys WHERE id=%(key)s OR key=%(key)s FOR UPDATE
+            ), chosen AS MATERIALIZED (
+                SELECT * FROM matched LIMIT 1
+            ), used AS (
+                UPDATE keys k SET last_used_time=NOW() AT TIME ZONE 'utc', count=k.count+1
+                FROM matched m WHERE k.id=m.id
+                  AND EXISTS (SELECT 1 FROM chosen
+                              WHERE expire_time IS NULL OR expire_time > %(now)s::timestamp)
+                RETURNING k.id
+            )
+            SELECT chosen.*, used.id IS NOT NULL AS accounted FROM chosen LEFT JOIN used USING (id)
+        """
+        try:
+            with conn.cursor() as cursor:
+                bindings = {'key': key, 'now': datetime.utcnow().isoformat()}
+                self._log(cursor, sql, bindings)
+                cursor.execute(sql, bindings)
+                row = cursor.fetchone()
+                info = validate(row)
+                if row and not row.accounted:
+                    info = None
+        except Exception:
+            conn.rollback()
+            raise
+        if info is None:
+            conn.rollback()
+        else:
+            conn.commit()
+        return info
 
     def update_key_last_used(self, key):
         update = """

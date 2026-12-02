@@ -1,0 +1,84 @@
+import unittest
+from unittest.mock import Mock, patch
+
+from flask import Flask
+
+from alerta import settings
+from alerta.app import alarm_model, custom_webhooks
+from alerta.plugins.essential_outbound import NotificationWebhook
+from alerta.webhooks.essential import GenericMapper, ZabbixReceiver
+
+PROFILE = {'fields': {'resource': 'object.name', 'event': 'alarm', 'severity': 'level'},
+           'service': 'Backup', 'severities': {'Failed': 'major', 'OK': 'normal'}}
+
+
+class IntegrationsTest(unittest.TestCase):
+    def setUp(self):
+        self.app = Flask(__name__)
+        self.app.config.from_object(settings)
+        self.app.extensions['fastpath_integrations'] = True
+        self.ctx = self.app.test_request_context()
+        self.ctx.push()
+        self.addCleanup(self.ctx.pop)
+        alarm_model.init_app(self.app)
+
+    def test_registry_skips_entry_points_and_preserves_legacy_registry(self):
+        old = dict(custom_webhooks.webhooks)
+        with patch('alerta.utils.webhook._entry_points', side_effect=AssertionError):
+            custom_webhooks.register(self.app)
+        self.assertEqual(set(custom_webhooks.for_request()), {'zabbix', 'generic'})
+        self.assertEqual(custom_webhooks.webhooks, old)
+
+    def test_zabbix_alarm_and_recovery_keep_identity(self):
+        receiver = ZabbixReceiver()
+        event = dict(host='h', trigger_id='32', event_id='50', event_value='1', event_nseverity='5',
+                     customer='foreign', attributes={'source_system': 'zabbix'})
+        opened = receiver.incoming('', {}, event)
+        closed = receiver.incoming('', {}, dict(event, event_value=0, event_id=51))
+        self.assertEqual((opened.resource, opened.event), (closed.resource, closed.event))
+        self.assertEqual((opened.severity, closed.severity), ('critical', 'normal'))
+        self.assertIsNone(opened.customer)
+        self.assertNotIn('source_system', opened.attributes)
+        for value in (True, '01', 2):
+            with self.assertRaises(ValueError):
+                receiver.incoming('', {}, dict(event, event_value=value))
+
+    def test_generic_mapping_fails_closed_before_dispatch(self):
+        mapper = GenericMapper({'veeam': PROFILE})
+        event = {'object': {'name': 'node'}, 'alarm': 'backup', 'level': 'Failed', 'customer': 'other'}
+        alerts = mapper.incoming('veeam', {}, [event, dict(event, level='OK')])
+        self.assertEqual([x.severity for x in alerts], ['major', 'normal'])
+        self.assertIsNone(alerts[0].customer)
+        for invalid in ([event] * 33, [], [event, {}], dict(event, level='injected')):
+            with self.assertRaises(ValueError):
+                mapper.incoming('veeam', {}, invalid)
+        with self.assertRaises(ValueError):
+            GenericMapper({'veeam': dict(PROFILE, fields=dict(PROFILE['fields'], customer='tenant'))})
+
+    def test_outbound_is_scoped_bounded_and_disables_redirects_and_cookies(self):
+        with self.assertRaises(ValueError):
+            NotificationWebhook({'east': {'url': 'http://example.invalid'}})
+        with self.assertRaises(ValueError):
+            NotificationWebhook({'east': {'url': 'https://example.invalid', 'ca_bundle': False}})
+        hook = NotificationWebhook({'east': {'url': 'https://example.invalid', 'bearer': 'dummy'}})
+        alert = Mock(customer='west', id='id', status='open', last_receive_id='receipt',
+                     resource='r', event='e', severity='major', duplicate_count=0)
+        with patch('alerta.plugins.essential_outbound.requests.Session') as constructor:
+            from unittest.mock import MagicMock
+            session = constructor.return_value
+            response = MagicMock()
+            response.headers = {'Content-Length': '2'}
+            response.status_code = 200
+            session.post.return_value.__enter__.return_value = response
+            hook.post_receive(alert)
+            constructor.assert_not_called()
+            alert.customer = 'east'
+            hook.post_receive(alert)
+            hook.post_receive(alert)
+            constructor.assert_called_once()
+            self.assertFalse(session.trust_env)
+            self.assertEqual(session.cookies.clear.call_count, 2)
+            self.assertEqual(response.raw.read.call_count, 2)
+            self.assertEqual(session.post.call_args.kwargs['headers'], {'Authorization': 'Bearer dummy'})
+            self.assertFalse(session.post.call_args.kwargs['allow_redirects'])
+            self.assertIs(session.post.call_args.kwargs['verify'], True)

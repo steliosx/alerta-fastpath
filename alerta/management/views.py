@@ -83,6 +83,8 @@ def manifest():
 @cross_origin()
 @permission(Scope.admin_management)
 def properties():
+    if current_app.extensions.get('fastpath_integrations'):
+        return Response('Process properties are private.\n', status=404, content_type='text/plain')
 
     properties = ''
 

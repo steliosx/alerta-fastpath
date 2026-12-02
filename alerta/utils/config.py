@@ -44,7 +44,8 @@ class Config:
         for key in ('FASTPATH_POOL_SIZE', 'FASTPATH_POOL_TIMEOUT', 'FASTPATH_TIMER_BATCH_SIZE'):
             config[key] = get_config(key, config=config)
 
-        for key in ('FASTPATH_POOL_TIMING', 'FASTPATH_MONITOR_SNAPSHOT', 'FASTPATH_HOOK_TIMING'):
+        for key in ('FASTPATH_POOL_TIMING', 'FASTPATH_MONITOR_SNAPSHOT', 'FASTPATH_HOOK_TIMING',
+                    'FASTPATH_ATOMIC_KEY_USAGE', 'FASTPATH_BULK_ID_BATCHES'):
             config[key] = get_config(key, default=False, type=bool, config=config)
         config['AUTH_REQUIRED'] = get_config('AUTH_REQUIRED', default=None, type=bool, config=config)
         config['AUTH_PROVIDER'] = get_config('AUTH_PROVIDER', default=None, type=str, config=config)
