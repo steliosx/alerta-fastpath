@@ -11,6 +11,13 @@ from alerta.plugins import PluginBase
 LOG = logging.getLogger(__name__)
 
 
+class _NotificationSession(requests.Session):
+    def get_redirect_target(self, response):
+        # Requests otherwise prepares a redirect request and consumes the body
+        # even when allow_redirects=False. Notifications use the configured URL.
+        return None
+
+
 class NotificationWebhook(PluginBase):
     def __init__(self, targets):
         super().__init__('fastpath_outbound')
@@ -46,7 +53,7 @@ class NotificationWebhook(PluginBase):
             self._local.sessions = {}
         sessions = self._local.sessions
         if alert.customer not in sessions:
-            client = requests.Session()
+            client = _NotificationSession()
             client.trust_env = False
             sessions[alert.customer] = client
         client = sessions[alert.customer]
@@ -58,8 +65,10 @@ class NotificationWebhook(PluginBase):
             with client.post(url, headers=headers, json=body, timeout=(1, 2), stream=True,
                              allow_redirects=False, verify=ca_bundle) as response:
                 length = response.headers.get('Content-Length', '')
-                if length.isdecimal() and len(length) <= 4 and int(length) <= 4096:
-                    response.raw.read(int(length), decode_content=False)
+                if response.status_code == 204 or (200 <= response.status_code < 300 and length == '0'):
+                    # Read to the HTTP framing boundary so urllib3 releases the
+                    # pooled socket, including when no bytes are expected.
+                    response.raw.read(1, decode_content=False)
                 if not 200 <= response.status_code < 300:
                     LOG.warning('Outbound webhook returned HTTP %d.', response.status_code)
         except (requests.RequestException, HTTPError, OSError):

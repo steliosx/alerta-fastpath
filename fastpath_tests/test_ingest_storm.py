@@ -102,6 +102,41 @@ class IngestStormTest(unittest.TestCase):
         self.assertEqual(self.lab.query('a', 'SELECT count(*), sum(duplicate_count) FROM pool_test.alerts'),
                          [(1, repeats + 1)])
 
+    def test_overlapping_first_receipts_create_one_alert(self):
+        from alerta.app import db
+
+        first, second, release = threading.Event(), threading.Event(), threading.Event()
+        original = db._fetchone
+        lock = threading.Lock()
+        entrants = 0
+
+        def wait_on_cold_key(query, params):
+            nonlocal entrants
+            if 'pg_advisory_xact_lock' not in query:
+                return original(query, params)
+            with lock:
+                entrants += 1
+                position = entrants
+            if position == 1:
+                result = original(query, params)
+                first.set()
+                self.assertTrue(release.wait(6))
+                return result
+            second.set()
+            return original(query, params)
+
+        with ThreadPoolExecutor(max_workers=4) as workers, patch.object(db, '_fetchone', wait_on_cold_key):
+            one = workers.submit(self.send)
+            try:
+                self.assertTrue(first.wait(6))
+                others = [workers.submit(self.send) for _ in range(3)]
+                self.assertTrue(second.wait(6))
+            finally:
+                release.set()
+            rows = [one.result(timeout=8)] + [f.result(timeout=8) for f in others]
+        self.assertEqual(len({row['id'] for row in rows}), 1)
+        self.assertEqual(sorted(row['duplicateCount'] for row in rows), [0, 1, 2, 3])
+
     def test_post_hook_delta_after_operator_edit(self):
         from alerta.app import plugins
 

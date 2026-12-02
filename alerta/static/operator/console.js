@@ -15,6 +15,7 @@ let activeRead;
 let generation = 0;
 let session = 0;
 const writes = new Set();
+const ackEligible = status => ["open", "UNACK", "RTNUN"].includes(status);
 
 function stopRead() {
     ++generation;
@@ -88,7 +89,7 @@ function render() {
         const button = document.createElement("button");
         button.type = "button";
         button.textContent = writes.has(id) ? "Checking…" : "Acknowledge";
-        button.disabled = writes.has(id) || row.status !== "open";
+        button.disabled = writes.has(id) || !ackEligible(row.status);
         button.setAttribute("aria-label", "Acknowledge " + row.resource + " " + row.event);
         action.append(button);
         tr.append(action);
@@ -101,9 +102,10 @@ function render() {
 
 function applyWindow(value) {
     const updated = value.reset ? new Map() : new Map(rows);
-    for (const id of value.removed) updated.delete(id);
+    const current = new Set(value.order);
+    for (const id of updated.keys()) if (!current.has(id)) updated.delete(id);
     for (const row of value.upserts) updated.set(row.id, row);
-    if (value.order.length !== updated.size || new Set(value.order).size !== updated.size
+    if (value.order.length !== updated.size || current.size !== updated.size
             || value.order.some(id => !updated.has(id))) {
         snapshot = null;
         throw new Error("Queue snapshot could not be reconciled");
@@ -190,7 +192,7 @@ function replaceRead(delay = 0, resetPage = true) {
 }
 
 async function acknowledge(id) {
-    if (!authorization || writes.has(id) || rows.get(id)?.status !== "open") return;
+    if (!authorization || writes.has(id) || !ackEligible(rows.get(id)?.status)) return;
     const identity = session;
     writes.add(id);
     render();
@@ -236,6 +238,11 @@ async function acknowledge(id) {
 element("access").addEventListener("submit", event => {
     event.preventDefault();
     const input = element("credential");
+    if (!window.isSecureContext) {
+        input.value = "";
+        element("notice").textContent = "Open this console over HTTPS to use a desk credential.";
+        return;
+    }
     if (!input.value.trim()) return;
     authorization = element("method").value + " " + input.value.trim();
     input.value = "";
@@ -269,5 +276,8 @@ element("rows").addEventListener("click", event => {
 document.addEventListener("visibilitychange", () => {
     if (document.hidden) stopRead();
     else replaceRead(0, false);
+});
+window.addEventListener("focus", () => {
+    if (!document.hidden && authorization) replaceRead(0, false);
 });
 window.addEventListener("pagehide", () => signOut());

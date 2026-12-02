@@ -63,11 +63,11 @@ class IntegrationsTest(unittest.TestCase):
         hook = NotificationWebhook({'east': {'url': 'https://example.invalid', 'bearer': 'dummy'}})
         alert = Mock(customer='west', id='id', status='open', last_receive_id='receipt',
                      resource='r', event='e', severity='major', duplicate_count=0)
-        with patch('alerta.plugins.essential_outbound.requests.Session') as constructor:
+        with patch('alerta.plugins.essential_outbound._NotificationSession') as constructor:
             from unittest.mock import MagicMock
             session = constructor.return_value
             response = MagicMock()
-            response.headers = {'Content-Length': '2'}
+            response.headers = {'Content-Length': '0'}
             response.status_code = 200
             session.post.return_value.__enter__.return_value = response
             hook.post_receive(alert)
@@ -82,3 +82,19 @@ class IntegrationsTest(unittest.TestCase):
             self.assertEqual(session.post.call_args.kwargs['headers'], {'Authorization': 'Bearer dummy'})
             self.assertFalse(session.post.call_args.kwargs['allow_redirects'])
             self.assertIs(session.post.call_args.kwargs['verify'], True)
+
+    def test_redirect_response_is_never_consumed_or_followed(self):
+        from requests import Response
+        from alerta.plugins.essential_outbound import _NotificationSession
+        session = _NotificationSession()
+        self.addCleanup(session.close)
+        redirect = Response()
+        redirect.status_code = 302
+        redirect.headers['Location'] = 'https://other.invalid'
+        redirect.raw = Mock()
+        redirect.url = 'https://test.invalid'
+        with patch.object(session.adapters['https://'], 'send', return_value=redirect):
+            response = session.post(redirect.url, json={}, stream=True, allow_redirects=False)
+            self.assertIsNone(response.next)
+        redirect.raw.read.assert_not_called()
+        redirect.raw.stream.assert_not_called()

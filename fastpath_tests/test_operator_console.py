@@ -19,7 +19,7 @@ class OperatorWindowTests(unittest.TestCase):
             g.login, g.customers, g.scopes = self.login, self.customers, ['read:alerts']
         self.app.before_request(principal)
         # This tests reconciliation after authentication. Real route authentication,
-        # including revocation, is exercised by the PostgreSQL browser driver.
+        # signing in and acknowledging, is exercised by the PostgreSQL browser driver.
         self.app.view_functions['operator.changes'] = changes.__wrapped__
         self.client = self.app.test_client()
         self.page = patch('alerta.views.queue.queue_page', side_effect=self.query).start()
@@ -47,7 +47,7 @@ class OperatorWindowTests(unittest.TestCase):
         self.rows[1]['status'] = 'ack'
         self.rows.pop(0)
         changed = self.poll(reordered['snapshot']).json
-        self.assertEqual(changed['removed'], ['another'])
+        self.assertEqual(changed['order'], ['one'])
         self.assertEqual(changed['upserts'], self.rows)
         for token in (None, 'malformed'):
             self.assertTrue(self.poll(token).json['reset'])
@@ -59,7 +59,7 @@ class OperatorWindowTests(unittest.TestCase):
         refreshed = self.poll(changed['snapshot']).json
         self.assertTrue(refreshed['reset'])
         self.assertEqual(refreshed['order'], [])
-        self.assertEqual(refreshed['removed'], [])
+        self.assertEqual(refreshed['upserts'], [])
 
     def test_console_shell_contains_no_inline_script_or_credential(self):
         reply = self.client.get('/operator/')

@@ -7,6 +7,40 @@ assert(Number.isInteger(port) && port > 0 && port < 65536);
 const origin = "http://127.0.0.1:" + port;
 let stage = "start isolated Chromium";
 
+async function connectionTrial(browser, rtt) {
+    const context = await browser.newContext();
+    try {
+        const tab = await context.newPage();
+        const cdp = await context.newCDPSession(tab);
+        const connections = [];
+        const url = origin + "/alerts/queue?page-size=10";
+        await cdp.send("Network.enable");
+        await cdp.send("Network.emulateNetworkConditions", {offline: false, latency: rtt,
+            downloadThroughput: 1250000, uploadThroughput: 625000, connectionType: "wifi"});
+        cdp.on("Network.responseReceived", ({response}) => {
+            if (response.url === url) {
+                const timing = response.timing || {};
+                connections.push({connection_id: response.connectionId, reused: response.connectionReused,
+                    connect_ms: timing.connectStart >= 0 ? timing.connectEnd - timing.connectStart : 0,
+                    response_headers_ms: timing.receiveHeadersEnd, protocol: response.protocol});
+            }
+        });
+        await tab.setExtraHTTPHeaders({Authorization: "Key " + key});
+        const response = await tab.goto(url);
+        assert.equal(response.status(), 200);
+        assert.equal((await response.json()).alerts.length, 10);
+        const count = await tab.evaluate(async path => {
+            const result = await fetch(path, {cache: "no-store", credentials: "omit"});
+            return (await result.json()).alerts.length;
+        }, url);
+        assert.equal(count, 10);
+        assert.equal(connections.length, 2);
+        return connections;
+    } finally {
+        await context.close();
+    }
+}
+
 async function run() {
     const browser = await chromium.launch({
         executablePath: process.env.CHROMIUM_PATH, chromiumSandbox: true, headless: true,
@@ -28,7 +62,9 @@ async function run() {
                     uploadThroughput: 625_000, connectionType: "wifi",
                 });
                 let mutations = 0;
+                const windows = [];
                 page.on("request", req => {
+                    if (req.url().includes("/queue/changes")) windows.push(req.postDataBuffer()?.length || 0);
                     if (req.url().includes("/action") && req.method() === "PUT") ++mutations;
                     assert(!req.url().includes(key));
                 });
@@ -43,7 +79,7 @@ async function run() {
                 await page.locator("#rows tr").nth(9).waitFor();
                 const firstVisible = Math.round(performance.now() - start);
                 assert.equal(await page.locator("#credential").inputValue(), "");
-                desks.push({page, context, firstVisible, mutations: () => mutations});
+                desks.push({page, context, cdp, windows, firstVisible, mutations: () => mutations});
             }
             const [first, second] = desks;
             const page = first.page;
@@ -55,6 +91,7 @@ async function run() {
                     encodedBody: x.encodedBodySize, decodedBody: x.decodedBodySize,
                     responseMs: Math.round(x.duration),
                 })));
+            const requestSizes = [...first.windows];
             stage = "acknowledge and reconcile both desks";
             const newestOpen = page.locator("#rows tr").filter({has: page.locator("button:enabled")}).first();
             const id = await newestOpen.getAttribute("data-id");
@@ -81,6 +118,40 @@ async function run() {
             }, "node-" + (rows - 4));
             assert(searched.length >= 1);
             assert(searched.every(v => v === "node-" + (rows - 4)));
+            stage = "measure compressed and identity transfers";
+            const transport = [];
+            await first.cdp.send("Network.setCacheDisabled", {cacheDisabled: true});
+            for (const encodings of [[], ["gzip"]]) {
+
+                for (const size of [10, 100]) {
+                    const sample = await page.evaluate(async ({credential, size, encoding}) => {
+                        const url = location.origin + "/alerts/queue?page-size=" + size;
+                        const start = performance.now();
+                        const res = await fetch(url, {headers: {Authorization: "Key " + credential, "X-Fastpath-Lab-Encoding": encoding},
+                            cache: "no-store", credentials: "omit"});
+                        const parsed = await res.json();
+                        if (!res.ok || parsed.alerts.length !== size) throw Error("wrong queue size");
+                        const received = performance.now();
+                        const container = document.createElement("table");
+                        for (const row of parsed.alerts) {
+                            const tr = container.insertRow();
+                            for (const field of ["resource", "event", "status", "severity", "lastReceiveTime"]) {
+                                tr.insertCell().textContent = row[field] || "";
+                            }
+                        }
+                        document.body.append(container);
+                        await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+                        container.remove();
+                        const metric = performance.getEntriesByName(url, "resource").at(-1);
+                        return {rows: size, encoding: res.headers.get("content-encoding") || "identity",
+                            body_bytes: metric.encodedBodySize, transfer_bytes: metric.transferSize,
+                            response_ms: Math.round(received - start), next_frame_ms: Math.round(performance.now() - start)};
+                    }, {credential: key, size, encoding: encodings[0] || "identity"});
+                    assert.equal(sample.encoding, encodings[0] || "identity");
+                    transport.push(sample);
+                }
+            }
+
             stage = "verify visibility policy and signout";
             // Headless Chromium does not occlude windows like a physical display.
             // Drive the actual visibility handler with the two documented states.
@@ -100,11 +171,13 @@ async function run() {
             await page.locator("#logout").click();
             assert.equal(await page.locator("#rows tr").count(), 0);
             assert(await page.evaluate(() => !localStorage.length && !sessionStorage.length));
-            results.push({browser_rtt_ms: rtt, capped_down_mbps: 10, capped_up_mbps: 5,
+            stage = "measure new and reused HTTP connections";
+            const connection = await connectionTrial(browser, rtt);
+            results.push({http_connections: connection, browser_rtt_ms: rtt, capped_down_mbps: 10, capped_up_mbps: 5,
                 first_ten_visible_ms: desks.map(d => d.firstVisible),
                 click_to_confirmed_readback_ms: Math.round(confirmed - start),
                 click_to_colleague_visible_ms: Math.round(colleague - start),
-                resource_timing: data, action_writes: first.mutations(), hidden_refreshes: 0});
+                resource_timing: data, initial_and_poll_request_body_bytes: requestSizes, table_transport: transport, action_writes: first.mutations(), hidden_refreshes: 0});
             for (const desk of desks) await desk.context.close();
         }
         return {chromium: browser.version(), scenarios: results};

@@ -15,7 +15,7 @@ from functools import partial
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from operator_shift import BASELINE, checked, distribution, request, worker
+from operator_shift import BASELINE, checked, request, worker
 from pool_matrix import command, db_url, matrix
 
 PROFILE = {'veeam': {'fields': {'resource': 'object.name', 'event': 'alarm', 'severity': 'state'},
@@ -67,14 +67,14 @@ def run(args, lab, env, key, cmd, sql, baseline, source):
     results = []
     cmd('createdb', '-T', 'seed', 'shift')
     for tenant in ('east', 'west'):
-        globals_key = command([str(Path(sys.executable).parent / 'alertad'), 'key', '--force', '--username',
+        tenant_key = command([str(Path(sys.executable).parent / 'alertad'), 'key', '--force', '--username',
                                'bench@example.invalid', '--scope', 'write:webhooks', '--scope', 'read:alerts',
                                '--customer', tenant, '--duration', '3600'],
                               dict(env, DATABASE_URL=db_url('shift', lab), PYTHONPATH=str(lab/'candidate')), lab)
         if tenant == 'east':
-            east = globals_key
+            east = tenant_key
         else:
-            west = globals_key
+            west = tenant_key
     token = secrets.token_hex(16)
     with tls_sink(lab, token) as (destination, received):
         opts = (f'FASTPATH_INBOUND_PROFILES = {PROFILE!r}\n'
@@ -125,6 +125,7 @@ def run(args, lab, env, key, cmd, sql, baseline, source):
             expected = 2 + 99*args.repetitions
             assert len(received) == len(set(receipts)) == expected and all(e[0]['customer']=='east' for e in received)
             counts = Counter(x[1] for x in received)
+            assert len(counts) < expected and max(counts.values()) >= 8, "TLS connection reuse failed"
     return dict(source=source, postgres=cmd('postgres','--version'), rows=args.rows, results=results,
                 notifications=expected, tls_connections=len(counts), max_notifications_per_connection=max(counts.values()),
                 foreign_deliveries=0, invalid_batch_writes=0, registered_receivers=['zabbix','generic'])
