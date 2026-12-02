@@ -15,6 +15,7 @@ let activeRead;
 let generation = 0;
 let session = 0;
 const writes = new Set();
+const awaitingReadback = new Set();
 const ackEligible = status => ["open", "UNACK", "RTNUN"].includes(status);
 
 function stopRead() {
@@ -43,6 +44,7 @@ function signOut(message = "Signed out.") {
     element("action-message").textContent = "";
     element("timings").textContent = "";
     writes.clear();
+    awaitingReadback.clear();
     clearWindow();
     element("access").hidden = false;
     element("desk").hidden = true;
@@ -88,8 +90,9 @@ function render() {
         const action = document.createElement("td");
         const button = document.createElement("button");
         button.type = "button";
-        button.textContent = writes.has(id) ? "Checking…" : "Acknowledge";
-        button.disabled = writes.has(id) || !ackEligible(row.status);
+        const checking = writes.has(id) || awaitingReadback.has(id);
+        button.textContent = checking ? "Checking…" : "Acknowledge";
+        button.disabled = checking || !ackEligible(row.status);
         button.setAttribute("aria-label", "Acknowledge " + row.resource + " " + row.event);
         action.append(button);
         tr.append(action);
@@ -163,7 +166,11 @@ async function refresh() {
         } else if (result.status !== 204) {
             applyWindow(result.value);
         }
-        if (result.status !== 204) render();
+        // This generation has revalidated the visible rows. A row outside this
+        // window can only become actionable again through a subsequent read.
+        const unlock = awaitingReadback.size > 0;
+        awaitingReadback.clear();
+        if (result.status !== 204 || unlock) render();
         const label = pageCursor ? "Older alerts" : "Newest alerts";
         element("notice").textContent = label + " · " + order.length +
             " shown · checked " + new Date().toLocaleTimeString();
@@ -192,7 +199,7 @@ function replaceRead(delay = 0, resetPage = true) {
 }
 
 async function acknowledge(id) {
-    if (!authorization || writes.has(id) || !ackEligible(rows.get(id)?.status)) return;
+    if (!authorization || writes.has(id) || awaitingReadback.has(id) || !ackEligible(rows.get(id)?.status)) return;
     const identity = session;
     writes.add(id);
     render();
@@ -222,6 +229,7 @@ async function acknowledge(id) {
         } else if (error.status === 403 && !submitted) {
             message.textContent = "Your credential cannot acknowledge this alert.";
         } else {
+            awaitingReadback.add(id);
             message.textContent = "Action outcome requires confirmation. Check the refreshed alert before retrying.";
         }
     } finally {

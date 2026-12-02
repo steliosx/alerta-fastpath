@@ -4,7 +4,7 @@ Set `FASTPATH_OPERATOR_CONSOLE = True` in the Fastpath service configuration and
 
 The first screen shows the newest ten matching alerts. Choose an exact field to paste a known resource, event, environment, severity, service, status or receipt ID. A separate picker accepts an original or last-receipt ID prefix. Use the expression field for broader searches. Typing replaces old requests after a 250 ms debounce. The first-page refresh allows one fetch at a time, runs at the configured UI refresh interval with jitter, pauses when the document is hidden, and takes a fresh snapshot on return. Older pages use the signed queue cursor and stay in place until navigation or manual refresh.
 
-Acknowledgement uses the existing action hooks and a separate authenticated detail read. The inline message reports the current persisted status. A transport failure requests reconciliation; repeated submission always requires an operator action. The request-timings panel shows response time, time through the following rendered frame, and the browser's HTTP transfer-size measurement.
+Acknowledgement uses the existing action hooks and a separate authenticated detail read. If the response is lost, the desk keeps that alert’s button disabled while it checks the queue. A failed refresh leaves the button disabled. If a later read shows the alert still open, the operator can retry. If it shows the alert acknowledged, the button stays disabled. The request-timings panel shows response time, time through the following rendered frame, and the browser's HTTP transfer-size measurement.
 
 ## How changes reach a second desk
 
