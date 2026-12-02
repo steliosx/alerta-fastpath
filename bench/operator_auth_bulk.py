@@ -61,6 +61,8 @@ def worker(source, enabled, samples):
                 'completed': samples, 'operations_per_second': samples / duration, 'latency_ms': times,
                 'median_ms': median(times), 'accounted_including_warmup': counts}
 
+    # Hold authentication at the common baseline while measuring bulk dispatch.
+    app.config['FASTPATH_ATOMIC_KEY_USAGE'] = False
     with app.app_context():
         key = ApiKey(user='writer', customer='west', scopes=['read:alerts', 'write:alerts']).create()
     headers = {'Authorization': 'Key ' + key.key}
@@ -128,7 +130,7 @@ def run(args):
                 finally:
                     cmd('dropdb', dbname)
         return {'source': source, 'postgres': cmd('postgres', '--version'), 'rows': args.rows,
-                'samples_per_key_shape': args.samples, 'trials': results}
+                'samples_per_key_shape': args.samples, 'bulk_atomic_key_usage': False, 'trials': results}
     with TemporaryDirectory(prefix='fp-bulk-key-') as lab:
         print(json.dumps(matrix(Path(lab), args, experiment=experiment), separators=(',', ':')))
 

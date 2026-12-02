@@ -138,12 +138,15 @@ class PostgresSmokeTest(unittest.TestCase):
                                          headers=east).status_code, 400)
         for params in [{'resource': 'node-alpha', 'service': 'Compute'},
                        {'q': 'event:HighLoad AND resource:node-alpha'},
-                       {'receipt-id': repeated['lastReceiveId']}, {'id-prefix': repeated['lastReceiveId'][:12].upper()}]:
+                       {'receipt-id': repeated['lastReceiveId']}, {'id-prefix': repeated['lastReceiveId'][:12].upper()},
+                       {'resource': 'node-alpha', 'service-contains': 'OMP'}]:
             with self.subTest(queue=params):
                 self.assertEqual([a['id'] for a in get(**params)['alerts']], [target['id']])
         self.assertEqual(get(headers=east, **{'receipt-id': repeated['lastReceiveId']})['alerts'], [])
         self.assertEqual(get(**{'id-prefix': '%'})['alerts'], [])
         self.assertEqual(get(resource='~node')['alerts'], [])
+        self.assertEqual(get(**{'service-contains': '%'})['alerts'], [])
+        self.assertEqual(get(service='omp')['alerts'], [])
         self.assertEqual(self.client.get('/alerts/queue').status_code, 401)
 
     def check_environment_and_service_counts(self, west, east):

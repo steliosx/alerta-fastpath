@@ -18,7 +18,9 @@ from alerta.utils.format import DateTime
 from . import api
 
 EXACT_FIELDS = ('resource', 'event', 'environment', 'severity', 'status', 'service')
-LOOKUP_FIELDS = ('receipt-id', 'id-prefix')
+LOOKUP_FIELDS = ('receipt-id', 'id-prefix', 'service-contains')
+SERVICE_SUBSTRING_SQL = ("EXISTS (SELECT 1 FROM unnest(service) AS member(label) "
+                         "WHERE member.label ILIKE %(_queue_service_pattern)s ESCAPE '!')")
 SEARCH_FIELDS = {'q', 'q.df'}
 AUTH_PARAMS = {'api-key', 'token'}
 CURSOR_MAX_AGE = 8 * 3600
@@ -63,6 +65,10 @@ def _filters(params, controls):
     return search, pickers
 
 
+def _literal_like(value):
+    return value.replace('!', '!!').replace('%', '!%').replace('_', '!_')
+
+
 def _filtered_query(search, pickers, cutoff):
     query = qb.alerts.from_params(search, customers=g.customers)
     parts = [f'({query.where})', 'last_receive_time <= %(_queue_cutoff)s::timestamp']
@@ -74,10 +80,14 @@ def _filtered_query(search, pickers, cutoff):
             continue
         if field == 'id-prefix':
             # LIKE escape character "!" makes punctuation in a pasted ID literal.
-            prefix = values[0].replace('!', '!!').replace('%', '!%').replace('_', '!_') + '%'
+            prefix = _literal_like(values[0]) + '%'
             parts.append("(lower(id) LIKE lower(%(_queue_prefix)s) ESCAPE '!' "
                          "OR lower(last_receive_id) LIKE lower(%(_queue_prefix)s) ESCAPE '!')")
             bindings['_queue_prefix'] = prefix
+            continue
+        if field == 'service-contains':
+            parts.append(SERVICE_SUBSTRING_SQL)
+            bindings['_queue_service_pattern'] = '%' + _literal_like(values[0]) + '%'
             continue
         # All SQL field names originate in EXACT_FIELDS.
         key = f'_queue_{field}'
