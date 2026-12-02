@@ -97,6 +97,7 @@ class PostgresSmokeTest(unittest.TestCase):
                 self.assertEqual(response.get_json()['alert']['id'], target['id'])
                 self.assertEqual(self.client.get(f'/alert/{value}', headers=east).status_code, 404)
 
+        self.check_operator_queue(west, east, target, decoy, repeated)
         self.check_counts_and_bulk(west, east, target, decoy, foreign)
         self.check_alert_notes(west, east, target, foreign)
         for kind, payload in [('heartbeat', {'origin': 'scope-probe'}), ('blackout', {'environment': 'Test'})]:
@@ -105,6 +106,43 @@ class PostgresSmokeTest(unittest.TestCase):
 
         self.assertEqual(self.client.delete(f'/key/{west_key}', headers=self.admin_headers).status_code, 200)
         self.assertEqual(self.client.get('/alerts', headers=west, query_string=query).status_code, 401)
+
+    def check_operator_queue(self, west, east, target, decoy, repeated):
+        import psycopg2
+
+        with closing(psycopg2.connect(self.uri)) as conn, conn.cursor() as cur:
+            cur.execute("UPDATE public.alerts SET last_receive_time='2026-01-01 00:00:00.123001' WHERE customer='west'")
+            conn.commit()
+
+        def get(route='/alerts/queue', headers=west, **params):
+            response = self.client.get(route, headers=headers, query_string=params)
+            self.assertEqual(response.status_code, 200)
+            return response.get_json()
+
+        first = get(**{'page-size': 1})
+        second = get(cursor=first['nextCursor'], **{'page-size': 1})
+        ids = [page['alerts'][0]['id'] for page in (first, second)]
+        self.assertEqual(ids, sorted([target['id'], decoy['id']], reverse=True))
+        self.assertEqual(first['asOf'], second['asOf'])
+        self.assertIsNone(second['nextCursor'])
+        self.assertNotIn('total', first)
+        self.assertEqual(set(first['alerts'][0]), {
+            'id', 'resource', 'event', 'severity', 'status', 'service', 'environment', 'customer',
+            'lastReceiveTime', 'updateTime', 'duplicateCount',
+        })
+        count = get('/alerts/queue/count', **{'as-of': first['asOf']})
+        self.assertEqual(count['total'], 2)
+        self.assertEqual(self.client.get('/alerts/queue', query_string={'cursor': first['nextCursor']},
+                                         headers=east).status_code, 400)
+        for params in [{'resource': 'node-alpha', 'service': 'Compute'},
+                       {'q': 'event:HighLoad AND resource:node-alpha'},
+                       {'receipt-id': repeated['lastReceiveId']}, {'id-prefix': repeated['lastReceiveId'][:12].upper()}]:
+            with self.subTest(queue=params):
+                self.assertEqual([a['id'] for a in get(**params)['alerts']], [target['id']])
+        self.assertEqual(get(headers=east, **{'receipt-id': repeated['lastReceiveId']})['alerts'], [])
+        self.assertEqual(get(**{'id-prefix': '%'})['alerts'], [])
+        self.assertEqual(get(resource='~node')['alerts'], [])
+        self.assertEqual(self.client.get('/alerts/queue').status_code, 401)
 
     def check_environment_and_service_counts(self, west, east):
         west_env = "Lab's west"

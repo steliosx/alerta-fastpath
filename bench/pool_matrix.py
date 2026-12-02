@@ -279,7 +279,7 @@ def app_trial(arm, lab, env, key, rows, reads, writes, fixtures, sql):
         )
 
 
-def matrix(lab, args):
+def matrix(lab, args, experiment=None, baseline=BASE):
     pgdir = Path(
         os.environ.get("FASTPATH_PG_BINDIR")
         or subprocess.check_output(["pg_config", "--bindir"], text=True).strip()
@@ -354,7 +354,7 @@ FASTPATH_POOL_TIMEOUT = 4
         init += ["-L", os.environ["FASTPATH_PG_SHAREDIR"]]
     cmd("initdb", *init)
     source = subprocess.check_output(["git", "-C", str(ROOT), "rev-parse", "HEAD"], text=True).strip()
-    for directory, commit in (("baseline", BASE), ("candidate", source)):
+    for directory, commit in (("baseline", baseline), ("candidate", source)):
         destination = lab / directory
         destination.mkdir()
         with open(lab / "source.tar", "wb") as archive:
@@ -407,6 +407,8 @@ max_db_connections = {CLIENTS}
             raise RuntimeError("Expected one disposable key")
         sql("seed", seed_sql(args.rows))
         sql("seed", "VACUUM ANALYZE alerts")
+        if experiment is not None:
+            return experiment(lab, env, key, cmd, sql, baseline, source)
         for rep in range(args.repetitions):
             fixtures = [make_fixture(args.writes // CLIENTS, 2) for _ in range(CLIENTS)]
             order = ARMS[rep % len(ARMS) :] + ARMS[: rep % len(ARMS)]

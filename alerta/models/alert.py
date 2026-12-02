@@ -9,7 +9,7 @@ from uuid import uuid4
 from flask import current_app, g
 
 from alerta.app import alarm_model, db
-from alerta.database.base import Query
+from alerta.database.base import IngestMatch, Query
 from alerta.models.enums import ChangeType
 from alerta.models.history import History, RichHistory
 from alerta.models.note import Note
@@ -301,6 +301,8 @@ class Alert:
         self.last_receive_time = now
 
         if new_status != status:
+            if isinstance(duplicate_of, IngestMatch):
+                duplicate_of = Alert.from_db(db.load_ingest_sender(duplicate_of, self.customer))
             r = status_change_hook.send(duplicate_of, status=new_status, text=self.text)
             _, (_, new_status, text) = r[0]
             self.update_time = now
@@ -341,7 +343,8 @@ class Alert:
     def update(self, correlate_with) -> 'Alert':
         now = datetime.utcnow()
 
-        self.previous_severity = db.get_severity(self)
+        self.previous_severity = (correlate_with.severity if isinstance(correlate_with, IngestMatch)
+                                  else db.get_severity(self))
         self.trend_indication = alarm_model.trend(self.previous_severity, self.severity)
 
         status, _, previous_status, _ = self._get_hist_info()
@@ -359,6 +362,8 @@ class Alert:
         self.last_receive_time = now
 
         if new_status != status:
+            if isinstance(correlate_with, IngestMatch):
+                correlate_with = Alert.from_db(db.load_ingest_sender(correlate_with, self.customer))
             r = status_change_hook.send(correlate_with, status=new_status, text=self.text)
             _, (_, new_status, text) = r[0]
             self.update_time = now

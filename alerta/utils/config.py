@@ -41,9 +41,11 @@ class Config:
         config['DATABASE_SCHEMA'] = get_config('DATABASE_SCHEMA', default='public', type=str, config=config)
 
         # Keep raw environment values until PostgreSQL validates the final config.
-        for key in ('FASTPATH_POOL_SIZE', 'FASTPATH_POOL_TIMEOUT'):
+        for key in ('FASTPATH_POOL_SIZE', 'FASTPATH_POOL_TIMEOUT', 'FASTPATH_TIMER_BATCH_SIZE'):
             config[key] = get_config(key, config=config)
 
+        for key in ('FASTPATH_POOL_TIMING', 'FASTPATH_MONITOR_SNAPSHOT', 'FASTPATH_HOOK_TIMING'):
+            config[key] = get_config(key, default=False, type=bool, config=config)
         config['AUTH_REQUIRED'] = get_config('AUTH_REQUIRED', default=None, type=bool, config=config)
         config['AUTH_PROVIDER'] = get_config('AUTH_PROVIDER', default=None, type=str, config=config)
         config['ADMIN_USERS'] = get_config('ADMIN_USERS', default=[], type=list, config=config)

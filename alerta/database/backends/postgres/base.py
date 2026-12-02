@@ -13,7 +13,7 @@ from psycopg2.extensions import AsIs, adapt, register_adapter
 from psycopg2.extras import Json, register_composite
 
 from alerta.app import alarm_model
-from alerta.database.base import Database
+from alerta.database.base import Database, IngestMatch
 from alerta.exceptions import DatabaseUnavailable, NoCustomerMatch
 from alerta.models.enums import ADMIN_SCOPES
 from alerta.models.heartbeat import HeartbeatStatus
@@ -70,7 +70,7 @@ class Backend(Database):
 
     def create_engine(self, app, uri, dbname=None, schema='public', raise_on_error=True):
         size, timeout = pool_settings(app.config)
-        engine = PostgresEngine(uri, dbname, schema, size, timeout)
+        engine = PostgresEngine(uri, dbname, schema, size, timeout, timing=app.config.get('FASTPATH_POOL_TIMING') is True)
         app.extensions['alerta.postgres'] = engine
         # Schema setup gets a private, short-lived connection even with Gunicorn
         # preload. Do not leave a socket in a worker pool in the parent.
@@ -182,6 +182,32 @@ class Backend(Database):
             conn.commit()
 
     # ALERTS
+
+    def match_for_ingest(self, alert):
+        cls = type(self)
+        if (cls.is_duplicate is not Backend.is_duplicate or cls.is_correlated is not Backend.is_correlated
+                or cls.get_severity is not Backend.get_severity):
+            return NotImplemented
+        # A duplicate wins over a correlated alert. Lock the selected alert before
+        # reading its transition history so a concurrent operator's committed
+        # acknowledgement is visible to the next ordinary duplicate.
+        customer = 'customer=%(customer)s' if alert.customer else 'customer IS NULL'
+        query = f"""
+            SELECT id, severity, (event=%(event)s AND severity=%(severity)s) AS duplicate
+              FROM alerts
+             WHERE environment=%(environment)s AND resource=%(resource)s AND {customer}
+               AND ((event=%(event)s AND severity IS NOT NULL)
+                    OR (event!=%(event)s AND %(event)s=ANY(correlate)))
+             ORDER BY duplicate DESC NULLS LAST, id LIMIT 1 FOR UPDATE
+        """
+        row = self._fetchone(query, vars(alert))
+        return IngestMatch(*row) if row else None
+
+    def load_ingest_sender(self, match, customer):
+        return self._fetchone(
+            'SELECT * FROM alerts WHERE id=%(id)s AND customer IS NOT DISTINCT FROM %(customer)s',
+            {'id': match.id, 'customer': customer or None},
+        )
 
     def get_severity(self, alert):
         select = """
@@ -382,6 +408,31 @@ class Backend(Database):
         """
         return self._updateone(update, {'id': id, 'like_id': id + '%', 'attrs': attrs}, returning=True).attributes
 
+    def patch_plugin_fields(self, alert, add_tags, remove_tags, set_attrs, remove_attrs):
+        if type(self).update_tags is not Backend.update_tags or type(self).update_attributes is not Backend.update_attributes:
+            return NotImplemented
+        if not (add_tags or remove_tags or set_attrs or remove_attrs):
+            # A plugin can add a null-valued key which never existed in the
+            # database. Represent its deletion consistently in the response.
+            alert.attributes = {k: v for k, v in alert.attributes.items() if v is not None}
+            return alert
+        # Combine both deltas in one transaction, applying them to the current row.
+        # A concurrent desk tag or unrelated attribute must survive this post-hook.
+        update = """
+            UPDATE alerts
+               SET tags = CASE WHEN %(edit_tags)s THEN ARRAY(
+                       SELECT DISTINCT tag FROM unnest(tags || %(add)s::text[]) AS tags(tag)
+                        WHERE NOT tag = ANY(%(remove)s::text[])
+                   ) ELSE tags END,
+                   attributes = (attributes - %(unset_attrs)s::text[]) || %(attrs)s::jsonb
+             WHERE id=%(id)s AND customer IS NOT DISTINCT FROM %(customer)s
+             RETURNING tags, attributes
+        """
+        return self._updateone(update, {'id': alert.id, 'customer': alert.customer,
+                                        'edit_tags': bool(add_tags or remove_tags),
+                                        'add': add_tags, 'remove': remove_tags,
+                                        'attrs': set_attrs, 'unset_attrs': remove_attrs}, returning=True)
+
     def delete_alert(self, id):
         delete = """
             DELETE FROM alerts
@@ -472,6 +523,22 @@ class Backend(Database):
           ORDER BY {query.sort or 'last_receive_time'}
         """
         return self._fetchall(select, query.vars, limit=page_size, offset=(page - 1) * page_size)
+
+    def get_operator_queue(self, query, limit, after=None):
+        # The cursor includes a stable tie breaker for equal receipt timestamps.
+        # Bind timestamps as strings to retain PostgreSQL's full microsecond precision.
+        seek = ''
+        bindings = dict(query.vars, _queue_limit=limit)
+        if after is not None:
+            bindings['_queue_time'], bindings['_queue_id'] = after
+            seek = 'AND (last_receive_time, id) < (%(_queue_time)s::timestamp, %(_queue_id)s)'
+        return self._fetchall(f"""
+            SELECT id, resource, event, environment, severity, status, service, customer,
+                   duplicate_count AS "duplicateCount", last_receive_time AS "lastReceiveTime",
+                   update_time AS "updateTime"
+              FROM alerts WHERE {query.where} {seek}
+             ORDER BY last_receive_time DESC, id DESC LIMIT %(_queue_limit)s
+        """, bindings)
 
     def get_alert_history(self, alert, page=None, page_size=None):
         return self._read_alert_history(alert, page, page_size)
@@ -826,7 +893,7 @@ class Backend(Database):
 
     def is_blackout_period(self, alert):
         select = """
-            SELECT *
+            SELECT 1
             FROM blackouts
             WHERE start_time <= %(create_time)s AND end_time > %(create_time)s
               AND environment=%(environment)s
@@ -839,9 +906,7 @@ class Backend(Database):
         """
         if current_app.config['CUSTOMER_VIEWS']:
             select += ' AND (customer IS NULL OR customer=%(customer)s)'
-        if self._fetchone(select, vars(alert)):
-            return True
-        return False
+        return self._fetchone(select + ' LIMIT 1', vars(alert)) is not None
 
     def update_blackout(self, id, **kwargs):
         update = """
@@ -1485,6 +1550,18 @@ class Backend(Database):
         if type:
             select += ' WHERE type=%s'
         return self._fetchall(select, (type,))
+
+    def management_snapshot(self, gauge):
+        # One statement snapshot for all persisted counters and the live total.
+        # An old persisted gauge can exist after switching from legacy scrapes.
+        query = """
+            SELECT "group", name, title, description, value, count, total_time, type FROM metrics
+             WHERE type IN ('counter', 'gauge', 'timer')
+               AND ("group", name, type) != (%(group)s, %(name)s, 'gauge')
+            UNION ALL
+            SELECT %(group)s, %(name)s, %(title)s, %(description)s, COUNT(*), NULL, NULL, 'gauge' FROM alerts
+        """
+        return self._fetchall(query, vars(gauge))
 
     def set_gauge(self, gauge):
         upsert = """

@@ -1,5 +1,9 @@
+import os
+import threading
 import time
 from functools import wraps
+
+from flask import current_app, has_app_context
 
 from alerta.app import db
 
@@ -238,20 +242,82 @@ class Timer:
         return self._time_in_millis()
 
     def stop_timer(self, start, count=1):
-        t = Timer.from_db(db.update_timer(Timer(
-            group=self.group,
-            name=self.name,
-            title=self.title,
-            description=self.description,
-            count=count,
-            total_time=(self._time_in_millis() - start)
-        )))
+        sample = self.sample(start, count)
+        t = Timer.from_db(db.update_timer(sample))
         self.count = t.count
         self.total_time = t.total_time
 
+    def sample(self, start, count=1):
+        return Timer(self.group, self.name, self.title, self.description, count,
+                     self._time_in_millis() - start)
+
     @classmethod
     def find_all(cls):
+        flush_local_timers()
         return [Timer.from_db(timer) for timer in db.get_metrics(type='timer')]
+
+
+class _PendingTimers:
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.pending = {}
+
+
+class _TimerBatches:
+    """Accumulate decorated-route timers per Flask application and worker PID."""
+
+    def __init__(self, size):
+        self.size = size
+        self.workers = {}
+
+    def worker(self):
+        pid = os.getpid()
+        state = self.workers.get(pid)
+        if state is None:
+            state = self.workers.setdefault(pid, _PendingTimers())
+        return state
+
+    def record(self, sample):
+        worker = self.worker()
+        key = (sample.group, sample.name)
+        with worker.lock:
+            pending = worker.pending.get(key)
+            if pending is None:
+                pending = worker.pending[key] = sample
+            else:
+                pending.count += sample.count
+                pending.total_time += sample.total_time
+            if pending.count < self.size:
+                return
+            del worker.pending[key]
+        # Once submitted, a failed commit has an unknown outcome. Never replay.
+        db.update_timer(pending)
+
+    def flush(self):
+        worker = self.worker()
+        with worker.lock:
+            keys = list(worker.pending)
+        for key in keys:
+            with worker.lock:
+                sample = worker.pending.pop(key, None)
+            if sample is not None:
+                db.update_timer(sample)
+
+
+def configure_timer_batches(app):
+    size = app.config['FASTPATH_TIMER_BATCH_SIZE']
+    if isinstance(size, str) and size.isascii() and size.isdecimal() and len(size) <= 4:
+        size = int(size)
+    if type(size) is not int or not 1 <= size <= 4096:
+        raise ValueError('FASTPATH_TIMER_BATCH_SIZE must be an integer between 1 and 4096.')
+    if size > 1:
+        app.extensions['alerta.timer_batches'] = _TimerBatches(size)
+
+
+def flush_local_timers():
+    batches = current_app.extensions.get('alerta.timer_batches') if has_app_context() else None
+    if batches is not None:
+        batches.flush()
 
 
 def timer(metric):
@@ -260,8 +326,11 @@ def timer(metric):
         def wrapped(*args, **kwargs):
             ts = metric.start_timer()
             response = f(*args, **kwargs)
-            metric.stop_timer(ts)
+            batches = current_app.extensions.get('alerta.timer_batches') if has_app_context() else None
+            if batches is None:
+                metric.stop_timer(ts)
+            else:
+                batches.record(metric.sample(ts))
             return response
-            # return f(*args, **kwargs)
         return wrapped
     return decorated

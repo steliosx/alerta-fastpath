@@ -14,6 +14,12 @@ class Query(NamedTuple):
     group: str
 
 
+class IngestMatch(NamedTuple):
+    id: str
+    severity: str
+    duplicate: bool
+
+
 class Base:
     pass
 
@@ -48,6 +54,14 @@ def load_backend(backend):
 
 
 class Database(Base):
+
+    def match_for_ingest(self, alert):
+        """Backends can classify ordinary intake without hydrating a complete alert."""
+        return NotImplemented
+
+    def patch_plugin_fields(self, alert, add_tags, remove_tags, set_attrs, remove_attrs):
+        """Allow custom backends to keep their existing plugin-write methods."""
+        return NotImplemented
 
     def __init__(self, app=None):
         self.app = None

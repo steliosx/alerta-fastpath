@@ -1,9 +1,12 @@
+import inspect
+import json
 import logging
+from time import perf_counter
 from typing import Optional, Tuple
 
 from flask import current_app, g
 
-from alerta.app import plugins
+from alerta.app import db, plugins
 from alerta.exceptions import (AlertaException, ApiError, BlackoutPeriod,
                                ForwardingLoop, HeartbeatReceived,
                                InvalidAction, RateLimit, RejectException)
@@ -28,6 +31,74 @@ def assign_customer(wanted: str = None, permission: str = Scope.admin_alerts) ->
     return None
 
 
+def _invoke_hook(plugin, stage, *args, config, **kwargs):
+    handler = getattr(plugin, stage)
+    start = perf_counter() if current_app.config.get('FASTPATH_HOOK_TIMING') else None
+    outcome = 'raised'
+    try:
+        try:
+            result = handler(*args, config=config, **kwargs)
+        except TypeError:
+            if stage not in ('pre_receive', 'post_receive', 'status_change'):
+                raise
+            # Retry only a legacy signature that cannot accept "config". An
+            # exception inside the hook may follow an irreversible external call.
+            signature = inspect.signature(handler)
+            try:
+                signature.bind(*args, config=config, **kwargs)
+            except TypeError:
+                signature.bind(*args, **kwargs)
+            else:
+                raise
+            result = handler(*args, **kwargs)
+        outcome = 'returned'
+        return result
+    finally:
+        if start is not None:
+            current_app.logger.info('plugin=%s hook=%s duration_ms=%.3f outcome=%s',
+                                    plugin.name, stage, (perf_counter() - start) * 1000, outcome)
+
+
+def _store_alert(alert):
+    match = db.match_for_ingest(alert) if type(alert) is Alert else NotImplemented
+    if match is not NotImplemented:
+        if match is None:
+            return alert.create()
+        return alert.deduplicate(match) if match.duplicate else alert.update(match)
+    duplicate = alert.is_duplicate()
+    if duplicate:
+        return alert.deduplicate(duplicate)
+    correlated = alert.is_correlated()
+    return alert.update(correlated) if correlated else alert.create()
+
+
+def _plugin_metadata(alert):
+    if type(alert) is not Alert:
+        return None
+    # Database attributes are JSON. Capture nested/in-place changes and distinguish
+    # true from 1, which compare equal in Python. Tags have set semantics.
+    return (alert.id, alert.customer, set(alert.tags),
+            {key: json.dumps(value, sort_keys=True) for key, value in alert.attributes.items()})
+
+
+def _persist_post_receive(alert, previous):
+    if previous is not None and type(alert) is Alert and previous[:2] == (alert.id, alert.customer):
+        _, _, old_tags, old_attrs = previous
+        tags = set(alert.tags)
+        changes = {key: value for key, value in alert.attributes.items()
+                   if value is not None and old_attrs.get(key) != json.dumps(value, sort_keys=True)}
+        removed_attrs = [key for key in old_attrs if alert.attributes.get(key) is None]
+        result = db.patch_plugin_fields(alert, sorted(tags - old_tags), sorted(old_tags - tags),
+                                        changes, removed_attrs)
+        if result is not NotImplemented:
+            if result is None:
+                raise ApiError('Alert removed during post-receive hooks', 404)
+            alert.tags, alert.attributes = result.tags, result.attributes
+            return
+    alert.update_tags(alert.tags)
+    alert.attributes = alert.update_attributes(alert.attributes)
+
+
 def process_alert(alert: Alert) -> Alert:
 
     wanted_plugins, wanted_config = plugins.routing(alert)
@@ -38,9 +109,7 @@ def process_alert(alert: Alert) -> Alert:
             skip_plugins = True
             break
         try:
-            alert = plugin.pre_receive(alert, config=wanted_config)
-        except TypeError:
-            alert = plugin.pre_receive(alert)  # for backward compatibility
+            alert = _invoke_hook(plugin, 'pre_receive', alert, config=wanted_config)
         except (RejectException, HeartbeatReceived, BlackoutPeriod, RateLimit, ForwardingLoop, AlertaException):
             raise
         except Exception as e:
@@ -52,28 +121,20 @@ def process_alert(alert: Alert) -> Alert:
             raise SyntaxError(f"Plugin '{plugin.name}' pre-receive hook did not return modified alert")
 
     try:
-        is_duplicate = alert.is_duplicate()
-        if is_duplicate:
-            alert = alert.deduplicate(is_duplicate)
-        else:
-            is_correlated = alert.is_correlated()
-            if is_correlated:
-                alert = alert.update(is_correlated)
-            else:
-                alert = alert.create()
+        alert = _store_alert(alert)
     except Exception as e:
         raise ApiError(str(e))
 
+    previous = _plugin_metadata(alert)
     wanted_plugins, wanted_config = plugins.routing(alert)
 
     alert_was_updated: bool = False
     for plugin in wanted_plugins:
         if skip_plugins:
             break
+        updated = None
         try:
-            updated = plugin.post_receive(alert, config=wanted_config)
-        except TypeError:
-            updated = plugin.post_receive(alert)  # for backward compatibility
+            updated = _invoke_hook(plugin, 'post_receive', alert, config=wanted_config)
         except AlertaException:
             raise
         except Exception as e:
@@ -86,8 +147,7 @@ def process_alert(alert: Alert) -> Alert:
             alert_was_updated = True
 
     if alert_was_updated:
-        alert.update_tags(alert.tags)
-        alert.attributes = alert.update_attributes(alert.attributes)
+        _persist_post_receive(alert, previous)
 
     return alert
 
@@ -103,9 +163,9 @@ def process_action(alert: Alert, action: str, text: str, timeout: int = None, po
             break
         try:
             if post_action:
-                updated = plugin.post_action(alert, action, text, timeout=timeout, config=wanted_config)
+                updated = _invoke_hook(plugin, 'post_action', alert, action, text, timeout=timeout, config=wanted_config)
             else:
-                updated = plugin.take_action(alert, action, text, timeout=timeout, config=wanted_config)
+                updated = _invoke_hook(plugin, 'take_action', alert, action, text, timeout=timeout, config=wanted_config)
         except NotImplementedError:
             pass  # plugin does not support take_action() method or post_action() method
         except (RejectException, ForwardingLoop, InvalidAction, AlertaException):
@@ -141,7 +201,7 @@ def process_note(alert: Alert, text: str) -> Tuple[Alert, str]:
     alert_was_updated = False
     for plugin in wanted_plugins:
         try:
-            updated = plugin.take_note(alert, text, config=wanted_config)
+            updated = _invoke_hook(plugin, 'take_note', alert, text, config=wanted_config)
         except NotImplementedError:
             pass  # plugin does not support take_note() method
         except (RejectException, ForwardingLoop, AlertaException):
@@ -176,9 +236,7 @@ def process_status(alert: Alert, status: str, text: str) -> Tuple[Alert, str, st
         if alert.is_suppressed:
             break
         try:
-            updated = plugin.status_change(alert, status, text, config=wanted_config)
-        except TypeError:
-            updated = plugin.status_change(alert, status, text)  # for backward compatibility
+            updated = _invoke_hook(plugin, 'status_change', alert, status, text, config=wanted_config)
         except (RejectException, AlertaException):
             raise
         except Exception as e:
@@ -207,7 +265,7 @@ def process_delete(alert: Alert) -> bool:
     delete = True
     for plugin in wanted_plugins:
         try:
-            delete = delete and plugin.delete(alert, config=wanted_config)
+            delete = delete and _invoke_hook(plugin, 'delete', alert, config=wanted_config)
         except NotImplementedError:
             pass  # plugin does not support delete() method
         except (RejectException, AlertaException):

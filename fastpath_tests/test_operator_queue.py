@@ -1,0 +1,89 @@
+"""Contract tests for the PostgreSQL operator queue."""
+
+from collections import namedtuple
+from datetime import datetime
+from unittest import TestCase
+from unittest.mock import Mock, patch
+
+from flask import Flask, g
+from werkzeug.datastructures import MultiDict
+
+from alerta.database.backends.postgres import Alerts, Backend
+from alerta.exceptions import ApiError
+from alerta.views import queue
+
+Row = namedtuple('Row', 'id lastReceiveTime updateTime')
+
+
+class QueueTest(TestCase):
+    def setUp(self):
+        self.app = Flask(__name__)
+        self.app.secret_key = 'test-secret'
+        context = self.app.test_request_context()
+        context.push()
+        self.addCleanup(context.pop)
+        g.login, g.customers = 'desk', ['west']
+        mock_db = patch.object(queue, 'db')
+        self.db = mock_db.start()
+        self.addCleanup(mock_db.stop)
+        qb = patch.object(queue, 'qb', alerts=Alerts)
+        qb.start()
+        self.addCleanup(qb.stop)
+
+    def test_first_page_reads_only_compact_rows_and_keeps_full_precision(self):
+        date = datetime(2026, 1, 1, 2, 3, 4, 123001)
+        rows = [Row('b', date, None), Row('a', date, None)]
+        self.db.get_operator_queue.return_value = rows
+        params = MultiDict([('page-size', '1'), ('resource', '~literal_name'), ('service', 'test')])
+        page = queue.queue_page(params)
+        self.assertEqual([r['id'] for r in page['alerts']], ['b'])
+        self.assertEqual(page['alerts'][0]['lastReceiveTime'], '2026-01-01T02:03:04.123001Z')
+        self.assertIsNone(page['alerts'][0]['updateTime'])
+        self.assertNotIn('total', page)
+        self.assertTrue(page['more'])
+        self.db.get_severity_status_counts.assert_not_called()
+        call = self.db.get_operator_queue.call_args
+        self.assertEqual(call.kwargs, {'limit': 2, 'after': None})
+        self.assertEqual(call.args[0].vars['customers'], ['west'])
+        self.assertEqual(call.args[0].vars['_queue_resource'], '~literal_name')
+        params['cursor'] = page['nextCursor']
+        self.db.get_operator_queue.return_value = rows[1:]
+        rest = queue.queue_page(params)
+        self.assertEqual(rest['asOf'], page['asOf'])
+        self.assertIsNone(rest['nextCursor'])
+        self.assertFalse(rest['more'])
+        self.assertEqual(self.db.get_operator_queue.call_args.kwargs['after'],
+                         ('2026-01-01T02:03:04.123001Z', 'b'))
+
+    def test_cursor_and_filter_validation(self):
+        date = datetime(2026, 1, 1)
+        self.db.get_operator_queue.return_value = [Row('a', date, None), Row('b', date, None)]
+        params = MultiDict([('page-size', '1'), ('environment', 'prod')])
+        token = queue.queue_page(params)['nextCursor']
+        for changed in [{'cursor': token, 'environment': 'dev'}, {'cursor': token + 'x'},
+                        {'cursor': token, 'environment': 'prod', 'as-of': '2000-01-01T00:00:00.000Z'},
+                        {'page-size': '0'}, {'page-size': '101'}, {'page-size': 'x'},
+                        {'as-of': 'bad'}, {'page': '2'}, {'service': ''}]:
+            with self.subTest(changed=changed), self.assertRaises(ApiError):
+                queue.queue_page(MultiDict(changed))
+        params['cursor'] = token
+        g.customers = ['east']
+        with self.assertRaises(ApiError):
+            queue.queue_page(params)
+        with self.assertRaises(ApiError):
+            queue.queue_page(MultiDict([('q', 'a'), ('q', 'b')]))
+
+    def test_sql_is_one_limited_projection(self):
+        db = Backend()
+        db._fetchall = Mock(return_value=[])
+        query = queue._filtered_query(MultiDict(), {'id-prefix': ['Pr%!_'], 'receipt-id': ['-x']},
+                                      '2026-01-01T00:00:00.123001Z')
+        db.get_operator_queue(query, 11, ('2026-01-01T00:00:00.123001Z', 'id'))
+        statement, values = db._fetchall.call_args.args
+        self.assertIn('last_receive_id = %(_queue_receipt)s', statement)
+        self.assertEqual(values['_queue_prefix'], 'Pr!%!!!_%')
+        for wide in ('raw_data', 'history', 'attributes', 'COUNT(', 'OFFSET'):
+            self.assertNotIn(wide, statement)
+        self.assertIn('ORDER BY last_receive_time DESC, id DESC', statement)
+        self.assertIn('customer=ANY(%(customers)s)', statement)
+        self.assertEqual(values['_queue_limit'], 11)
