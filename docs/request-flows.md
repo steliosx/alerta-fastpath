@@ -35,7 +35,7 @@ Moving post-hooks to a queue or combining ingestion into a single SQL upsert wou
 
 | Routes | Flow, cost and checks |
 | --- | --- |
-| GET `/alert/<id>` | Customer-scoped ID/last-receive-ID lookup and serialization. Check full and supported partial IDs plus foreign-customer denial. |
+| GET `/alert/<id>` | A canonical lowercase UUID first uses the customer-scoped primary key. A miss, partial ID, uppercase ID or custom format uses the existing case-insensitive ID/last-receive-ID lookup. Check both paths and foreign-customer denial. |
 | GET `/alerts`, `/alerts/count` | Build the filter once, including the caller’s customer set. PostgreSQL calculates severity and status counts with one grouping-sets statement and a single statement snapshot. The list also queries the sorted page and includes raw data/history only when requested. Both return the in-process auto-refresh switch and write a timer. Measure broad and selective filters, missing/out-of-range pages, sort order and payload size. Counts and the separate page query may observe concurrent updates. |
 | GET `/alerts/history` | Apply the query, unnest bounded history arrays, sort descending and page. The history ID filter takes an extra lookup. Measure representative array lengths and verify the returned event order. |
 | GET `/alerts/top10/{count,flapping,standing}`, `/alerts/topn/{count,flapping,standing}` | Aggregate filtered rows by a validated group column or service element. Flapping/standing also expand history and select severity changes. Ranking and distinct resource lists can cost more than the returned top-N rows suggest. Verify ties, multi-service counts and duplicate totals against the reference. |

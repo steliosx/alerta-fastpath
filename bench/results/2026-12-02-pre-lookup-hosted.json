@@ -1,0 +1,1471 @@
+{
+  "baseline": "317457e5d530a49e02811e50101fc9eb5123ed30",
+  "clients": 8,
+  "pgbouncer": "PgBouncer 1.22.0",
+  "postgres": "postgres (PostgreSQL) 16.16 (Ubuntu 16.16-1.pgdg24.04+1)",
+  "python": "3.12.16",
+  "reads": 64,
+  "repetitions": 4,
+  "results": [
+    {
+      "arm": "before",
+      "db_sessions_observed": 874,
+      "persisted": [
+        8,
+        144
+      ],
+      "rep": 0,
+      "routes": {
+        "acknowledge": {
+          "elapsed_seconds": 7.010673,
+          "latency_ms": {
+            "max": 615.606,
+            "p50": 444.447,
+            "p95": 556.516,
+            "p99": 604.707
+          },
+          "requests_per_second": 18.258
+        },
+        "correlate": {
+          "elapsed_seconds": 1.15784,
+          "latency_ms": {
+            "max": 114.222,
+            "p50": 68.864,
+            "p95": 100.893,
+            "p99": 112.924
+          },
+          "requests_per_second": 110.551
+        },
+        "count": {
+          "elapsed_seconds": 1.396628,
+          "latency_ms": {
+            "max": 248.545,
+            "p50": 167.79,
+            "p95": 218.914,
+            "p99": 248.545
+          },
+          "requests_per_second": 45.825
+        },
+        "create": {
+          "elapsed_seconds": 1.060683,
+          "latency_ms": {
+            "max": 96.569,
+            "p50": 64.777,
+            "p95": 85.591,
+            "p99": 96.337
+          },
+          "requests_per_second": 120.677
+        },
+        "detail": {
+          "elapsed_seconds": 3.50034,
+          "latency_ms": {
+            "max": 590.061,
+            "p50": 430.713,
+            "p95": 535.566,
+            "p99": 590.061
+          },
+          "requests_per_second": 18.284
+        },
+        "duplicate": {
+          "elapsed_seconds": 1.096234,
+          "latency_ms": {
+            "max": 100.884,
+            "p50": 65.921,
+            "p95": 87.677,
+            "p99": 95.066
+          },
+          "requests_per_second": 116.763
+        },
+        "list": {
+          "elapsed_seconds": 4.956555,
+          "latency_ms": {
+            "max": 1080.947,
+            "p50": 581.402,
+            "p95": 913.231,
+            "p99": 1080.947
+          },
+          "requests_per_second": 12.912
+        },
+        "search": {
+          "elapsed_seconds": 5.775918,
+          "latency_ms": {
+            "max": 1284.978,
+            "p50": 648.12,
+            "p95": 1024.502,
+            "p99": 1284.978
+          },
+          "requests_per_second": 11.08
+        }
+      }
+    },
+    {
+      "arm": "direct",
+      "db_sessions_observed": 874,
+      "persisted": [
+        8,
+        144
+      ],
+      "rep": 0,
+      "routes": {
+        "acknowledge": {
+          "elapsed_seconds": 7.066068,
+          "latency_ms": {
+            "max": 630.442,
+            "p50": 437.099,
+            "p95": 578.876,
+            "p99": 604.192
+          },
+          "requests_per_second": 18.115
+        },
+        "correlate": {
+          "elapsed_seconds": 1.180856,
+          "latency_ms": {
+            "max": 103.977,
+            "p50": 71.01,
+            "p95": 97.321,
+            "p99": 102.813
+          },
+          "requests_per_second": 108.396
+        },
+        "count": {
+          "elapsed_seconds": 1.134133,
+          "latency_ms": {
+            "max": 194.482,
+            "p50": 142.348,
+            "p95": 185.177,
+            "p99": 194.482
+          },
+          "requests_per_second": 56.431
+        },
+        "create": {
+          "elapsed_seconds": 1.09805,
+          "latency_ms": {
+            "max": 116.216,
+            "p50": 66.453,
+            "p95": 88.906,
+            "p99": 98.606
+          },
+          "requests_per_second": 116.57
+        },
+        "detail": {
+          "elapsed_seconds": 3.495529,
+          "latency_ms": {
+            "max": 549.207,
+            "p50": 434.552,
+            "p95": 525.836,
+            "p99": 549.207
+          },
+          "requests_per_second": 18.309
+        },
+        "duplicate": {
+          "elapsed_seconds": 1.079975,
+          "latency_ms": {
+            "max": 107.919,
+            "p50": 66.002,
+            "p95": 84.542,
+            "p99": 92.186
+          },
+          "requests_per_second": 118.521
+        },
+        "list": {
+          "elapsed_seconds": 4.031252,
+          "latency_ms": {
+            "max": 688.742,
+            "p50": 480.93,
+            "p95": 618.599,
+            "p99": 688.742
+          },
+          "requests_per_second": 15.876
+        },
+        "search": {
+          "elapsed_seconds": 4.061402,
+          "latency_ms": {
+            "max": 918.628,
+            "p50": 468.85,
+            "p95": 753.789,
+            "p99": 918.628
+          },
+          "requests_per_second": 15.758
+        }
+      }
+    },
+    {
+      "arm": "pgbouncer",
+      "db_sessions_observed": 9,
+      "persisted": [
+        8,
+        144
+      ],
+      "rep": 0,
+      "routes": {
+        "acknowledge": {
+          "elapsed_seconds": 7.006931,
+          "latency_ms": {
+            "max": 669.523,
+            "p50": 427.118,
+            "p95": 604.632,
+            "p99": 629.252
+          },
+          "requests_per_second": 18.268
+        },
+        "correlate": {
+          "elapsed_seconds": 1.401029,
+          "latency_ms": {
+            "max": 151.443,
+            "p50": 85.358,
+            "p95": 116.283,
+            "p99": 127.858
+          },
+          "requests_per_second": 91.361
+        },
+        "count": {
+          "elapsed_seconds": 1.189656,
+          "latency_ms": {
+            "max": 230.921,
+            "p50": 142.884,
+            "p95": 194.216,
+            "p99": 230.921
+          },
+          "requests_per_second": 53.797
+        },
+        "create": {
+          "elapsed_seconds": 1.321448,
+          "latency_ms": {
+            "max": 139.214,
+            "p50": 80.438,
+            "p95": 118.693,
+            "p99": 135.04
+          },
+          "requests_per_second": 96.863
+        },
+        "detail": {
+          "elapsed_seconds": 3.508122,
+          "latency_ms": {
+            "max": 623.744,
+            "p50": 426.127,
+            "p95": 521.564,
+            "p99": 623.744
+          },
+          "requests_per_second": 18.243
+        },
+        "duplicate": {
+          "elapsed_seconds": 1.34403,
+          "latency_ms": {
+            "max": 128.937,
+            "p50": 82.533,
+            "p95": 113.503,
+            "p99": 127.006
+          },
+          "requests_per_second": 95.236
+        },
+        "list": {
+          "elapsed_seconds": 3.982178,
+          "latency_ms": {
+            "max": 749.999,
+            "p50": 481.55,
+            "p95": 643.389,
+            "p99": 749.999
+          },
+          "requests_per_second": 16.072
+        },
+        "search": {
+          "elapsed_seconds": 4.076271,
+          "latency_ms": {
+            "max": 784.938,
+            "p50": 469.982,
+            "p95": 701.257,
+            "p99": 784.938
+          },
+          "requests_per_second": 15.701
+        }
+      }
+    },
+    {
+      "arm": "native",
+      "db_sessions_observed": 9,
+      "persisted": [
+        8,
+        144
+      ],
+      "rep": 0,
+      "routes": {
+        "acknowledge": {
+          "elapsed_seconds": 6.281858,
+          "latency_ms": {
+            "max": 577.644,
+            "p50": 396.011,
+            "p95": 511.247,
+            "p99": 570.951
+          },
+          "requests_per_second": 20.376
+        },
+        "correlate": {
+          "elapsed_seconds": 0.781213,
+          "latency_ms": {
+            "max": 83.022,
+            "p50": 46.796,
+            "p95": 66.741,
+            "p99": 72.554
+          },
+          "requests_per_second": 163.848
+        },
+        "count": {
+          "elapsed_seconds": 0.830912,
+          "latency_ms": {
+            "max": 143.46,
+            "p50": 102.235,
+            "p95": 135.908,
+            "p99": 143.46
+          },
+          "requests_per_second": 77.024
+        },
+        "create": {
+          "elapsed_seconds": 0.673656,
+          "latency_ms": {
+            "max": 68.266,
+            "p50": 39.662,
+            "p95": 59.21,
+            "p99": 63.553
+          },
+          "requests_per_second": 190.008
+        },
+        "detail": {
+          "elapsed_seconds": 3.096953,
+          "latency_ms": {
+            "max": 485.973,
+            "p50": 384.059,
+            "p95": 480.847,
+            "p99": 485.973
+          },
+          "requests_per_second": 20.665
+        },
+        "duplicate": {
+          "elapsed_seconds": 0.701496,
+          "latency_ms": {
+            "max": 78.121,
+            "p50": 41.723,
+            "p95": 66.432,
+            "p99": 74.21
+          },
+          "requests_per_second": 182.467
+        },
+        "list": {
+          "elapsed_seconds": 3.672517,
+          "latency_ms": {
+            "max": 758.873,
+            "p50": 423.431,
+            "p95": 679.369,
+            "p99": 758.873
+          },
+          "requests_per_second": 17.427
+        },
+        "search": {
+          "elapsed_seconds": 3.694522,
+          "latency_ms": {
+            "max": 804.371,
+            "p50": 400.79,
+            "p95": 722.862,
+            "p99": 804.371
+          },
+          "requests_per_second": 17.323
+        }
+      }
+    },
+    {
+      "arm": "direct",
+      "db_sessions_observed": 874,
+      "persisted": [
+        8,
+        144
+      ],
+      "rep": 1,
+      "routes": {
+        "acknowledge": {
+          "elapsed_seconds": 6.86798,
+          "latency_ms": {
+            "max": 592.957,
+            "p50": 422.935,
+            "p95": 539.183,
+            "p99": 562.108
+          },
+          "requests_per_second": 18.637
+        },
+        "correlate": {
+          "elapsed_seconds": 1.119523,
+          "latency_ms": {
+            "max": 101.941,
+            "p50": 67.968,
+            "p95": 88.955,
+            "p99": 98.552
+          },
+          "requests_per_second": 114.334
+        },
+        "count": {
+          "elapsed_seconds": 1.1516,
+          "latency_ms": {
+            "max": 190.973,
+            "p50": 141.142,
+            "p95": 180.725,
+            "p99": 190.973
+          },
+          "requests_per_second": 55.575
+        },
+        "create": {
+          "elapsed_seconds": 1.048211,
+          "latency_ms": {
+            "max": 89.394,
+            "p50": 64.046,
+            "p95": 84.882,
+            "p99": 88.484
+          },
+          "requests_per_second": 122.113
+        },
+        "detail": {
+          "elapsed_seconds": 3.477605,
+          "latency_ms": {
+            "max": 590.145,
+            "p50": 428.008,
+            "p95": 564.892,
+            "p99": 590.145
+          },
+          "requests_per_second": 18.403
+        },
+        "duplicate": {
+          "elapsed_seconds": 1.084337,
+          "latency_ms": {
+            "max": 103.01,
+            "p50": 63.724,
+            "p95": 88.357,
+            "p99": 101.161
+          },
+          "requests_per_second": 118.044
+        },
+        "list": {
+          "elapsed_seconds": 4.044381,
+          "latency_ms": {
+            "max": 754.623,
+            "p50": 486.603,
+            "p95": 699.034,
+            "p99": 754.623
+          },
+          "requests_per_second": 15.824
+        },
+        "search": {
+          "elapsed_seconds": 4.085818,
+          "latency_ms": {
+            "max": 935.513,
+            "p50": 468.927,
+            "p95": 774.862,
+            "p99": 935.513
+          },
+          "requests_per_second": 15.664
+        }
+      }
+    },
+    {
+      "arm": "pgbouncer",
+      "db_sessions_observed": 9,
+      "persisted": [
+        8,
+        144
+      ],
+      "rep": 1,
+      "routes": {
+        "acknowledge": {
+          "elapsed_seconds": 6.947741,
+          "latency_ms": {
+            "max": 603.941,
+            "p50": 424.517,
+            "p95": 555.025,
+            "p99": 591.352
+          },
+          "requests_per_second": 18.423
+        },
+        "correlate": {
+          "elapsed_seconds": 1.378586,
+          "latency_ms": {
+            "max": 130.439,
+            "p50": 84.689,
+            "p95": 119.19,
+            "p99": 124.952
+          },
+          "requests_per_second": 92.849
+        },
+        "count": {
+          "elapsed_seconds": 1.144613,
+          "latency_ms": {
+            "max": 210.252,
+            "p50": 135.082,
+            "p95": 190.886,
+            "p99": 210.252
+          },
+          "requests_per_second": 55.914
+        },
+        "create": {
+          "elapsed_seconds": 1.280154,
+          "latency_ms": {
+            "max": 139.297,
+            "p50": 77.945,
+            "p95": 109.17,
+            "p99": 118.003
+          },
+          "requests_per_second": 99.988
+        },
+        "detail": {
+          "elapsed_seconds": 3.430189,
+          "latency_ms": {
+            "max": 577.272,
+            "p50": 419.187,
+            "p95": 544.581,
+            "p99": 577.272
+          },
+          "requests_per_second": 18.658
+        },
+        "duplicate": {
+          "elapsed_seconds": 1.300617,
+          "latency_ms": {
+            "max": 127.075,
+            "p50": 79.458,
+            "p95": 107.522,
+            "p99": 120.448
+          },
+          "requests_per_second": 98.415
+        },
+        "list": {
+          "elapsed_seconds": 3.908251,
+          "latency_ms": {
+            "max": 783.007,
+            "p50": 461.974,
+            "p95": 623.725,
+            "p99": 783.007
+          },
+          "requests_per_second": 16.376
+        },
+        "search": {
+          "elapsed_seconds": 4.043858,
+          "latency_ms": {
+            "max": 735.424,
+            "p50": 466.756,
+            "p95": 687.77,
+            "p99": 735.424
+          },
+          "requests_per_second": 15.826
+        }
+      }
+    },
+    {
+      "arm": "native",
+      "db_sessions_observed": 9,
+      "persisted": [
+        8,
+        144
+      ],
+      "rep": 1,
+      "routes": {
+        "acknowledge": {
+          "elapsed_seconds": 6.213165,
+          "latency_ms": {
+            "max": 572.379,
+            "p50": 383.065,
+            "p95": 491.973,
+            "p99": 520.957
+          },
+          "requests_per_second": 20.601
+        },
+        "correlate": {
+          "elapsed_seconds": 0.782582,
+          "latency_ms": {
+            "max": 109.06,
+            "p50": 45.665,
+            "p95": 70.049,
+            "p99": 79.309
+          },
+          "requests_per_second": 163.561
+        },
+        "count": {
+          "elapsed_seconds": 0.81567,
+          "latency_ms": {
+            "max": 162.926,
+            "p50": 95.814,
+            "p95": 133.284,
+            "p99": 162.926
+          },
+          "requests_per_second": 78.463
+        },
+        "create": {
+          "elapsed_seconds": 0.658186,
+          "latency_ms": {
+            "max": 75.3,
+            "p50": 39.509,
+            "p95": 58.437,
+            "p99": 67.556
+          },
+          "requests_per_second": 194.474
+        },
+        "detail": {
+          "elapsed_seconds": 3.125814,
+          "latency_ms": {
+            "max": 501.341,
+            "p50": 386.969,
+            "p95": 487.689,
+            "p99": 501.341
+          },
+          "requests_per_second": 20.475
+        },
+        "duplicate": {
+          "elapsed_seconds": 0.679898,
+          "latency_ms": {
+            "max": 71.246,
+            "p50": 40.354,
+            "p95": 62.194,
+            "p99": 68.892
+          },
+          "requests_per_second": 188.264
+        },
+        "list": {
+          "elapsed_seconds": 3.538355,
+          "latency_ms": {
+            "max": 762.986,
+            "p50": 400.155,
+            "p95": 641.943,
+            "p99": 762.986
+          },
+          "requests_per_second": 18.088
+        },
+        "search": {
+          "elapsed_seconds": 3.615907,
+          "latency_ms": {
+            "max": 748.269,
+            "p50": 403.501,
+            "p95": 678.001,
+            "p99": 748.269
+          },
+          "requests_per_second": 17.7
+        }
+      }
+    },
+    {
+      "arm": "before",
+      "db_sessions_observed": 874,
+      "persisted": [
+        8,
+        144
+      ],
+      "rep": 1,
+      "routes": {
+        "acknowledge": {
+          "elapsed_seconds": 6.892367,
+          "latency_ms": {
+            "max": 647.243,
+            "p50": 420.018,
+            "p95": 538.171,
+            "p99": 584.931
+          },
+          "requests_per_second": 18.571
+        },
+        "correlate": {
+          "elapsed_seconds": 1.134476,
+          "latency_ms": {
+            "max": 119.208,
+            "p50": 68.191,
+            "p95": 97.064,
+            "p99": 114.646
+          },
+          "requests_per_second": 112.827
+        },
+        "count": {
+          "elapsed_seconds": 1.364598,
+          "latency_ms": {
+            "max": 222.163,
+            "p50": 168.839,
+            "p95": 200.874,
+            "p99": 222.163
+          },
+          "requests_per_second": 46.9
+        },
+        "create": {
+          "elapsed_seconds": 1.022067,
+          "latency_ms": {
+            "max": 102.629,
+            "p50": 61.724,
+            "p95": 89.95,
+            "p99": 96.303
+          },
+          "requests_per_second": 125.236
+        },
+        "detail": {
+          "elapsed_seconds": 3.444985,
+          "latency_ms": {
+            "max": 602.951,
+            "p50": 432.292,
+            "p95": 570.829,
+            "p99": 602.951
+          },
+          "requests_per_second": 18.578
+        },
+        "duplicate": {
+          "elapsed_seconds": 1.052673,
+          "latency_ms": {
+            "max": 108.867,
+            "p50": 63.761,
+            "p95": 87.716,
+            "p99": 95.153
+          },
+          "requests_per_second": 121.595
+        },
+        "list": {
+          "elapsed_seconds": 4.846934,
+          "latency_ms": {
+            "max": 982.912,
+            "p50": 545.678,
+            "p95": 873.01,
+            "p99": 982.912
+          },
+          "requests_per_second": 13.204
+        },
+        "search": {
+          "elapsed_seconds": 5.6808,
+          "latency_ms": {
+            "max": 1075.958,
+            "p50": 630.123,
+            "p95": 1009.91,
+            "p99": 1075.958
+          },
+          "requests_per_second": 11.266
+        }
+      }
+    },
+    {
+      "arm": "pgbouncer",
+      "db_sessions_observed": 9,
+      "persisted": [
+        8,
+        144
+      ],
+      "rep": 2,
+      "routes": {
+        "acknowledge": {
+          "elapsed_seconds": 6.910725,
+          "latency_ms": {
+            "max": 623.491,
+            "p50": 432.998,
+            "p95": 588.429,
+            "p99": 618.995
+          },
+          "requests_per_second": 18.522
+        },
+        "correlate": {
+          "elapsed_seconds": 1.350391,
+          "latency_ms": {
+            "max": 134.232,
+            "p50": 82.087,
+            "p95": 116.935,
+            "p99": 132.644
+          },
+          "requests_per_second": 94.787
+        },
+        "count": {
+          "elapsed_seconds": 1.129323,
+          "latency_ms": {
+            "max": 199.569,
+            "p50": 137.612,
+            "p95": 174.468,
+            "p99": 199.569
+          },
+          "requests_per_second": 56.671
+        },
+        "create": {
+          "elapsed_seconds": 1.270322,
+          "latency_ms": {
+            "max": 120.034,
+            "p50": 78.052,
+            "p95": 106.51,
+            "p99": 119.454
+          },
+          "requests_per_second": 100.762
+        },
+        "detail": {
+          "elapsed_seconds": 3.433837,
+          "latency_ms": {
+            "max": 650.77,
+            "p50": 417.873,
+            "p95": 522.507,
+            "p99": 650.77
+          },
+          "requests_per_second": 18.638
+        },
+        "duplicate": {
+          "elapsed_seconds": 1.292816,
+          "latency_ms": {
+            "max": 131.06,
+            "p50": 79.197,
+            "p95": 109.075,
+            "p99": 124.337
+          },
+          "requests_per_second": 99.009
+        },
+        "list": {
+          "elapsed_seconds": 3.907241,
+          "latency_ms": {
+            "max": 658.463,
+            "p50": 470.754,
+            "p95": 617.953,
+            "p99": 658.463
+          },
+          "requests_per_second": 16.38
+        },
+        "search": {
+          "elapsed_seconds": 4.021784,
+          "latency_ms": {
+            "max": 800.677,
+            "p50": 459.846,
+            "p95": 674.827,
+            "p99": 800.677
+          },
+          "requests_per_second": 15.913
+        }
+      }
+    },
+    {
+      "arm": "native",
+      "db_sessions_observed": 9,
+      "persisted": [
+        8,
+        144
+      ],
+      "rep": 2,
+      "routes": {
+        "acknowledge": {
+          "elapsed_seconds": 6.195536,
+          "latency_ms": {
+            "max": 539.164,
+            "p50": 393.951,
+            "p95": 479.574,
+            "p99": 507.009
+          },
+          "requests_per_second": 20.66
+        },
+        "correlate": {
+          "elapsed_seconds": 0.737492,
+          "latency_ms": {
+            "max": 89.073,
+            "p50": 43.955,
+            "p95": 62.375,
+            "p99": 84.902
+          },
+          "requests_per_second": 173.561
+        },
+        "count": {
+          "elapsed_seconds": 0.819577,
+          "latency_ms": {
+            "max": 146.447,
+            "p50": 100.798,
+            "p95": 130.247,
+            "p99": 146.447
+          },
+          "requests_per_second": 78.089
+        },
+        "create": {
+          "elapsed_seconds": 0.647093,
+          "latency_ms": {
+            "max": 74.401,
+            "p50": 39.899,
+            "p95": 55.11,
+            "p99": 69.242
+          },
+          "requests_per_second": 197.808
+        },
+        "detail": {
+          "elapsed_seconds": 3.265758,
+          "latency_ms": {
+            "max": 576.009,
+            "p50": 400.076,
+            "p95": 522.552,
+            "p99": 576.009
+          },
+          "requests_per_second": 19.597
+        },
+        "duplicate": {
+          "elapsed_seconds": 0.705415,
+          "latency_ms": {
+            "max": 86.916,
+            "p50": 40.714,
+            "p95": 68.658,
+            "p99": 82.722
+          },
+          "requests_per_second": 181.453
+        },
+        "list": {
+          "elapsed_seconds": 3.553663,
+          "latency_ms": {
+            "max": 790.904,
+            "p50": 415.978,
+            "p95": 567.479,
+            "p99": 790.904
+          },
+          "requests_per_second": 18.01
+        },
+        "search": {
+          "elapsed_seconds": 3.643073,
+          "latency_ms": {
+            "max": 779.955,
+            "p50": 392.043,
+            "p95": 726.865,
+            "p99": 779.955
+          },
+          "requests_per_second": 17.568
+        }
+      }
+    },
+    {
+      "arm": "before",
+      "db_sessions_observed": 874,
+      "persisted": [
+        8,
+        144
+      ],
+      "rep": 2,
+      "routes": {
+        "acknowledge": {
+          "elapsed_seconds": 6.81678,
+          "latency_ms": {
+            "max": 574.943,
+            "p50": 421.919,
+            "p95": 518.139,
+            "p99": 543.504
+          },
+          "requests_per_second": 18.777
+        },
+        "correlate": {
+          "elapsed_seconds": 1.09621,
+          "latency_ms": {
+            "max": 101.456,
+            "p50": 67.814,
+            "p95": 86.127,
+            "p99": 98.755
+          },
+          "requests_per_second": 116.766
+        },
+        "count": {
+          "elapsed_seconds": 1.372997,
+          "latency_ms": {
+            "max": 233.475,
+            "p50": 169.055,
+            "p95": 214.888,
+            "p99": 233.475
+          },
+          "requests_per_second": 46.613
+        },
+        "create": {
+          "elapsed_seconds": 1.019482,
+          "latency_ms": {
+            "max": 106.428,
+            "p50": 62.071,
+            "p95": 78.912,
+            "p99": 94.091
+          },
+          "requests_per_second": 125.554
+        },
+        "detail": {
+          "elapsed_seconds": 3.435993,
+          "latency_ms": {
+            "max": 547.022,
+            "p50": 422.837,
+            "p95": 520.901,
+            "p99": 547.022
+          },
+          "requests_per_second": 18.626
+        },
+        "duplicate": {
+          "elapsed_seconds": 1.040485,
+          "latency_ms": {
+            "max": 102.818,
+            "p50": 60.881,
+            "p95": 81.775,
+            "p99": 89.565
+          },
+          "requests_per_second": 123.02
+        },
+        "list": {
+          "elapsed_seconds": 4.788066,
+          "latency_ms": {
+            "max": 1047.81,
+            "p50": 547.669,
+            "p95": 942.954,
+            "p99": 1047.81
+          },
+          "requests_per_second": 13.367
+        },
+        "search": {
+          "elapsed_seconds": 5.610312,
+          "latency_ms": {
+            "max": 1127.609,
+            "p50": 643.94,
+            "p95": 997.015,
+            "p99": 1127.609
+          },
+          "requests_per_second": 11.408
+        }
+      }
+    },
+    {
+      "arm": "direct",
+      "db_sessions_observed": 874,
+      "persisted": [
+        8,
+        144
+      ],
+      "rep": 2,
+      "routes": {
+        "acknowledge": {
+          "elapsed_seconds": 6.837586,
+          "latency_ms": {
+            "max": 568.528,
+            "p50": 422.856,
+            "p95": 523.399,
+            "p99": 548.147
+          },
+          "requests_per_second": 18.72
+        },
+        "correlate": {
+          "elapsed_seconds": 1.102085,
+          "latency_ms": {
+            "max": 100.134,
+            "p50": 65.778,
+            "p95": 91.7,
+            "p99": 94.057
+          },
+          "requests_per_second": 116.143
+        },
+        "count": {
+          "elapsed_seconds": 1.13372,
+          "latency_ms": {
+            "max": 203.902,
+            "p50": 136.011,
+            "p95": 188.245,
+            "p99": 203.902
+          },
+          "requests_per_second": 56.451
+        },
+        "create": {
+          "elapsed_seconds": 1.037093,
+          "latency_ms": {
+            "max": 97.874,
+            "p50": 62.434,
+            "p95": 86.372,
+            "p99": 90.67
+          },
+          "requests_per_second": 123.422
+        },
+        "detail": {
+          "elapsed_seconds": 3.422597,
+          "latency_ms": {
+            "max": 506.626,
+            "p50": 432.896,
+            "p95": 497.083,
+            "p99": 506.626
+          },
+          "requests_per_second": 18.699
+        },
+        "duplicate": {
+          "elapsed_seconds": 1.015104,
+          "latency_ms": {
+            "max": 91.071,
+            "p50": 61.383,
+            "p95": 79.155,
+            "p99": 86.559
+          },
+          "requests_per_second": 126.095
+        },
+        "list": {
+          "elapsed_seconds": 3.971905,
+          "latency_ms": {
+            "max": 846.047,
+            "p50": 482.825,
+            "p95": 625.747,
+            "p99": 846.047
+          },
+          "requests_per_second": 16.113
+        },
+        "search": {
+          "elapsed_seconds": 3.988715,
+          "latency_ms": {
+            "max": 846.452,
+            "p50": 435.033,
+            "p95": 765.073,
+            "p99": 846.452
+          },
+          "requests_per_second": 16.045
+        }
+      }
+    },
+    {
+      "arm": "native",
+      "db_sessions_observed": 9,
+      "persisted": [
+        8,
+        144
+      ],
+      "rep": 3,
+      "routes": {
+        "acknowledge": {
+          "elapsed_seconds": 6.147419,
+          "latency_ms": {
+            "max": 575.668,
+            "p50": 408.988,
+            "p95": 510.547,
+            "p99": 567.794
+          },
+          "requests_per_second": 20.822
+        },
+        "correlate": {
+          "elapsed_seconds": 0.725106,
+          "latency_ms": {
+            "max": 65.907,
+            "p50": 42.725,
+            "p95": 60.706,
+            "p99": 65.575
+          },
+          "requests_per_second": 176.526
+        },
+        "count": {
+          "elapsed_seconds": 0.784976,
+          "latency_ms": {
+            "max": 119.93,
+            "p50": 98.23,
+            "p95": 109.784,
+            "p99": 119.93
+          },
+          "requests_per_second": 81.531
+        },
+        "create": {
+          "elapsed_seconds": 0.656921,
+          "latency_ms": {
+            "max": 75.543,
+            "p50": 38.179,
+            "p95": 59.303,
+            "p99": 69.44
+          },
+          "requests_per_second": 194.848
+        },
+        "detail": {
+          "elapsed_seconds": 3.072091,
+          "latency_ms": {
+            "max": 528.273,
+            "p50": 382.011,
+            "p95": 488.169,
+            "p99": 528.273
+          },
+          "requests_per_second": 20.833
+        },
+        "duplicate": {
+          "elapsed_seconds": 0.654777,
+          "latency_ms": {
+            "max": 85.325,
+            "p50": 37.691,
+            "p95": 57.943,
+            "p99": 78.966
+          },
+          "requests_per_second": 195.486
+        },
+        "list": {
+          "elapsed_seconds": 3.529704,
+          "latency_ms": {
+            "max": 633.941,
+            "p50": 415.849,
+            "p95": 601.946,
+            "p99": 633.941
+          },
+          "requests_per_second": 18.132
+        },
+        "search": {
+          "elapsed_seconds": 3.61375,
+          "latency_ms": {
+            "max": 827.026,
+            "p50": 403.963,
+            "p95": 665.704,
+            "p99": 827.026
+          },
+          "requests_per_second": 17.71
+        }
+      }
+    },
+    {
+      "arm": "before",
+      "db_sessions_observed": 874,
+      "persisted": [
+        8,
+        144
+      ],
+      "rep": 3,
+      "routes": {
+        "acknowledge": {
+          "elapsed_seconds": 6.806393,
+          "latency_ms": {
+            "max": 606.774,
+            "p50": 419.028,
+            "p95": 535.952,
+            "p99": 580.405
+          },
+          "requests_per_second": 18.806
+        },
+        "correlate": {
+          "elapsed_seconds": 1.117312,
+          "latency_ms": {
+            "max": 104.349,
+            "p50": 68.325,
+            "p95": 91.348,
+            "p99": 94.947
+          },
+          "requests_per_second": 114.561
+        },
+        "count": {
+          "elapsed_seconds": 1.406137,
+          "latency_ms": {
+            "max": 227.566,
+            "p50": 168.645,
+            "p95": 216.592,
+            "p99": 227.566
+          },
+          "requests_per_second": 45.515
+        },
+        "create": {
+          "elapsed_seconds": 0.969898,
+          "latency_ms": {
+            "max": 87.459,
+            "p50": 58.546,
+            "p95": 81.252,
+            "p99": 86.8
+          },
+          "requests_per_second": 131.973
+        },
+        "detail": {
+          "elapsed_seconds": 3.459067,
+          "latency_ms": {
+            "max": 561.305,
+            "p50": 418.98,
+            "p95": 534.434,
+            "p99": 561.305
+          },
+          "requests_per_second": 18.502
+        },
+        "duplicate": {
+          "elapsed_seconds": 1.003396,
+          "latency_ms": {
+            "max": 90.782,
+            "p50": 59.022,
+            "p95": 85.354,
+            "p99": 88.172
+          },
+          "requests_per_second": 127.567
+        },
+        "list": {
+          "elapsed_seconds": 4.810015,
+          "latency_ms": {
+            "max": 977.981,
+            "p50": 531.581,
+            "p95": 927.877,
+            "p99": 977.981
+          },
+          "requests_per_second": 13.306
+        },
+        "search": {
+          "elapsed_seconds": 5.537545,
+          "latency_ms": {
+            "max": 1202.912,
+            "p50": 621.263,
+            "p95": 1052.009,
+            "p99": 1202.912
+          },
+          "requests_per_second": 11.557
+        }
+      }
+    },
+    {
+      "arm": "direct",
+      "db_sessions_observed": 874,
+      "persisted": [
+        8,
+        144
+      ],
+      "rep": 3,
+      "routes": {
+        "acknowledge": {
+          "elapsed_seconds": 6.793328,
+          "latency_ms": {
+            "max": 564.426,
+            "p50": 420.885,
+            "p95": 525.721,
+            "p99": 550.451
+          },
+          "requests_per_second": 18.842
+        },
+        "correlate": {
+          "elapsed_seconds": 1.07683,
+          "latency_ms": {
+            "max": 120.099,
+            "p50": 64.807,
+            "p95": 90.647,
+            "p99": 99.367
+          },
+          "requests_per_second": 118.867
+        },
+        "count": {
+          "elapsed_seconds": 1.127735,
+          "latency_ms": {
+            "max": 222.937,
+            "p50": 137.643,
+            "p95": 182.425,
+            "p99": 222.937
+          },
+          "requests_per_second": 56.751
+        },
+        "create": {
+          "elapsed_seconds": 1.015481,
+          "latency_ms": {
+            "max": 99.273,
+            "p50": 61.02,
+            "p95": 84.705,
+            "p99": 97.565
+          },
+          "requests_per_second": 126.049
+        },
+        "detail": {
+          "elapsed_seconds": 3.406841,
+          "latency_ms": {
+            "max": 578.729,
+            "p50": 422.665,
+            "p95": 561.942,
+            "p99": 578.729
+          },
+          "requests_per_second": 18.786
+        },
+        "duplicate": {
+          "elapsed_seconds": 1.004873,
+          "latency_ms": {
+            "max": 91.181,
+            "p50": 61.784,
+            "p95": 81.866,
+            "p99": 88.319
+          },
+          "requests_per_second": 127.379
+        },
+        "list": {
+          "elapsed_seconds": 3.830812,
+          "latency_ms": {
+            "max": 821.683,
+            "p50": 452.465,
+            "p95": 619.563,
+            "p99": 821.683
+          },
+          "requests_per_second": 16.707
+        },
+        "search": {
+          "elapsed_seconds": 3.923886,
+          "latency_ms": {
+            "max": 815.957,
+            "p50": 443.77,
+            "p95": 742.079,
+            "p99": 815.957
+          },
+          "requests_per_second": 16.31
+        }
+      }
+    },
+    {
+      "arm": "pgbouncer",
+      "db_sessions_observed": 9,
+      "persisted": [
+        8,
+        144
+      ],
+      "rep": 3,
+      "routes": {
+        "acknowledge": {
+          "elapsed_seconds": 6.851308,
+          "latency_ms": {
+            "max": 613.42,
+            "p50": 424.646,
+            "p95": 565.239,
+            "p99": 610.818
+          },
+          "requests_per_second": 18.683
+        },
+        "correlate": {
+          "elapsed_seconds": 1.359378,
+          "latency_ms": {
+            "max": 133.942,
+            "p50": 84.572,
+            "p95": 106.453,
+            "p99": 124.879
+          },
+          "requests_per_second": 94.161
+        },
+        "count": {
+          "elapsed_seconds": 1.11985,
+          "latency_ms": {
+            "max": 203.591,
+            "p50": 136.597,
+            "p95": 173.945,
+            "p99": 203.591
+          },
+          "requests_per_second": 57.15
+        },
+        "create": {
+          "elapsed_seconds": 1.227353,
+          "latency_ms": {
+            "max": 125.488,
+            "p50": 75.459,
+            "p95": 101.494,
+            "p99": 116.486
+          },
+          "requests_per_second": 104.289
+        },
+        "detail": {
+          "elapsed_seconds": 3.431315,
+          "latency_ms": {
+            "max": 577.367,
+            "p50": 418.348,
+            "p95": 541.834,
+            "p99": 577.367
+          },
+          "requests_per_second": 18.652
+        },
+        "duplicate": {
+          "elapsed_seconds": 1.251306,
+          "latency_ms": {
+            "max": 119.985,
+            "p50": 77.428,
+            "p95": 103.591,
+            "p99": 113.958
+          },
+          "requests_per_second": 102.293
+        },
+        "list": {
+          "elapsed_seconds": 3.81726,
+          "latency_ms": {
+            "max": 669.514,
+            "p50": 463.656,
+            "p95": 599.485,
+            "p99": 669.514
+          },
+          "requests_per_second": 16.766
+        },
+        "search": {
+          "elapsed_seconds": 3.921768,
+          "latency_ms": {
+            "max": 841.043,
+            "p50": 445.92,
+            "p95": 657.125,
+            "p99": 841.043
+          },
+          "requests_per_second": 16.319
+        }
+      }
+    }
+  ],
+  "rows": 100000,
+  "schema": 1,
+  "source": "c9a647662e3555334135b131e8e29be0e7147a1f",
+  "writes": 128
+}
