@@ -284,6 +284,16 @@ class Alert:
 
         return current_status, current_value, h_loop[1].status, h_loop[1].timeout
 
+    def _ingest_status_hook(self, matched, new_status):
+        if isinstance(matched, IngestMatch):
+            sender = Alert.from_db(db.load_ingest_sender(matched, self.customer))
+            with db.hold_ingest_lock():
+                responses = status_change_hook.send(sender, status=new_status, text=self.text)
+        else:
+            responses = status_change_hook.send(matched, status=new_status, text=self.text)
+        _, (_, status, text) = responses[0]
+        return status, text
+
     # de-duplicate an alert
     def deduplicate(self, duplicate_of) -> 'Alert':
         now = datetime.utcnow()
@@ -301,10 +311,7 @@ class Alert:
         self.last_receive_time = now
 
         if new_status != status:
-            if isinstance(duplicate_of, IngestMatch):
-                duplicate_of = Alert.from_db(db.load_ingest_sender(duplicate_of, self.customer))
-            r = status_change_hook.send(duplicate_of, status=new_status, text=self.text)
-            _, (_, new_status, text) = r[0]
+            new_status, text = self._ingest_status_hook(duplicate_of, new_status)
             self.update_time = now
 
             history = History(
@@ -362,10 +369,7 @@ class Alert:
         self.last_receive_time = now
 
         if new_status != status:
-            if isinstance(correlate_with, IngestMatch):
-                correlate_with = Alert.from_db(db.load_ingest_sender(correlate_with, self.customer))
-            r = status_change_hook.send(correlate_with, status=new_status, text=self.text)
-            _, (_, new_status, text) = r[0]
+            new_status, text = self._ingest_status_hook(correlate_with, new_status)
             self.update_time = now
         else:
             text = self.text

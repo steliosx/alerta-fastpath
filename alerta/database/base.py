@@ -1,3 +1,4 @@
+from contextlib import nullcontext
 from importlib import import_module
 from importlib.metadata import entry_points as _entry_points
 from typing import NamedTuple
@@ -58,6 +59,9 @@ class Database(Base):
     def match_for_ingest(self, alert):
         """Backends can classify ordinary intake without hydrating a complete alert."""
         return NotImplemented
+
+    def hold_ingest_lock(self):
+        return nullcontext()
 
     def patch_plugin_fields(self, alert, add_tags, remove_tags, set_attrs, remove_attrs):
         """Allow custom backends to keep their existing plugin-write methods."""

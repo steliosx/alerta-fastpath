@@ -64,6 +64,8 @@ def tls_sink(lab, token):
 
 
 def run(args, lab, env, key, cmd, sql, baseline, source):
+    if not __debug__:
+        raise RuntimeError('Run with Python assertions enabled to check benchmark outcomes.')
     results = []
     cmd('createdb', '-T', 'seed', 'shift')
     for tenant in ('east', 'west'):
@@ -99,6 +101,18 @@ def run(args, lab, env, key, cmd, sql, baseline, source):
             template = {'alarm': 'Backup', 'state': 'Error', 'object': {'name': 'invalid-batch'}}
             assert request(port, east, 'POST', '/webhooks/generic/veeam', [template, {}])[0] == 400
             assert sql('shift', "SELECT count(*) FROM alerts WHERE resource='invalid-batch'") == '0'
+            sql('shift', """INSERT INTO blackouts (id, priority, environment, resource, customer, start_time, end_time)
+                    VALUES ('fixture-blackout', 1, 'Production', 'blocked-item', 'east',
+                            timezone('utc',now()) - interval '1 hour', timezone('utc',now()) + interval '1 hour')""")
+            mixed = [dict(template, object={'name': n}) for n in ('saved-item','blocked-item','unreached-item')]
+            code, reply = request(port, east, 'POST', '/webhooks/generic/veeam', mixed)
+            assert code == 202 and reply['status'] == 'ok'
+            assert sql('shift', "SELECT string_agg(resource, ',') FROM alerts WHERE resource LIKE '%-item'") == 'saved-item'
+            assert zabbix(west, host='blocked-item')['customer'] == 'west'
+            sql('shift', "DELETE FROM blackouts WHERE id='fixture-blackout'")
+            send(east, 'generic/veeam', mixed)
+            assert sql('shift', """SELECT count(*),sum(duplicate_count) FROM alerts
+                                    WHERE resource LIKE '%-item' AND customer='east'""") == '3|1'
             for rep in range(args.repetitions):
                 sizes = (32, 8, 1) if rep % 2 == 0 else (1, 8, 32)
                 for size in sizes:
@@ -122,13 +136,14 @@ def run(args, lab, env, key, cmd, sql, baseline, source):
                     results.append(dict(rep=rep, chunk=size, alerts=33, elapsed_ms=(time.monotonic()-start)*1000,
                                         urgent_readback_ms=urgent_ms))
             receipts = [x[0]['lastReceiveId'] for x in received]
-            expected = 2 + 99*args.repetitions
+            expected = 6 + 99*args.repetitions
             assert len(received) == len(set(receipts)) == expected and all(e[0]['customer']=='east' for e in received)
             counts = Counter(x[1] for x in received)
             assert len(counts) < expected and max(counts.values()) >= 8, "TLS connection reuse failed"
     return dict(source=source, postgres=cmd('postgres','--version'), rows=args.rows, results=results,
                 notifications=expected, tls_connections=len(counts), max_notifications_per_connection=max(counts.values()),
-                foreign_deliveries=0, invalid_batch_writes=0, registered_receivers=['zabbix','generic'])
+                foreign_deliveries=0, invalid_batch_writes=0, partial_batch_writes=1, replay_duplicate_count=1,
+                registered_receivers=['zabbix','generic'])
 
 
 if __name__ == '__main__':

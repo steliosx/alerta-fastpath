@@ -3,7 +3,8 @@ import os
 import re
 import time
 from collections import namedtuple
-from contextlib import closing
+from contextlib import closing, contextmanager
+from contextvars import ContextVar
 from datetime import datetime
 from weakref import WeakValueDictionary
 
@@ -22,6 +23,9 @@ from alerta.utils.response import absolute_url
 
 from .pool import PostgresEngine, pool_settings
 from .utils import Alerts, Query
+
+# Status hooks triggered during intake share the locked alert transaction.
+_ingest_hook_connection = ContextVar('ingest_hook_connection', default=None)
 
 MAX_RETRIES = 5
 CANONICAL_UUID = re.compile(r'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}')
@@ -1728,6 +1732,24 @@ class Backend(Database):
         """.format(timeout=current_app.config['ACK_TIMEOUT'])
         return self._fetchall(select, {})
 
+    @contextmanager
+    def hold_ingest_lock(self):
+        conn = self.get_db()
+        token = _ingest_hook_connection.set(conn)
+        try:
+            yield
+        except BaseException:
+            conn.rollback()
+            raise
+        finally:
+            _ingest_hook_connection.reset(token)
+        # The enclosing deduplication or correlation commits the complete transition.
+
+    def _commit_statement(self):
+        conn = self.get_db()
+        if _ingest_hook_connection.get() is not conn:
+            conn.commit()
+
     # SQL HELPERS
 
     def _insert(self, query, vars):
@@ -1737,7 +1759,7 @@ class Backend(Database):
         cursor = self.get_db().cursor()
         self._log(cursor, query, vars)
         cursor.execute(query, vars)
-        self.get_db().commit()
+        self._commit_statement()
         return cursor.fetchone()
 
     def _fetchone(self, query, vars):
@@ -1770,7 +1792,7 @@ class Backend(Database):
         cursor = self.get_db().cursor()
         self._log(cursor, query, vars)
         cursor.execute(query, vars)
-        self.get_db().commit()
+        self._commit_statement()
         return cursor.fetchone() if returning else None
 
     def _updateall(self, query, vars, returning=False):
@@ -1780,7 +1802,7 @@ class Backend(Database):
         cursor = self.get_db().cursor()
         self._log(cursor, query, vars)
         cursor.execute(query, vars)
-        self.get_db().commit()
+        self._commit_statement()
         return cursor.fetchall() if returning else None
 
     def _upsert(self, query, vars):
@@ -1796,7 +1818,7 @@ class Backend(Database):
         cursor = self.get_db().cursor()
         self._log(cursor, query, vars)
         cursor.execute(query, vars)
-        self.get_db().commit()
+        self._commit_statement()
         return cursor.fetchone() if returning else None
 
     def _deleteall(self, query, vars, returning=False):
@@ -1806,7 +1828,7 @@ class Backend(Database):
         cursor = self.get_db().cursor()
         self._log(cursor, query, vars)
         cursor.execute(query, vars)
-        self.get_db().commit()
+        self._commit_statement()
         return cursor.fetchall() if returning else None
 
     def _log(self, cursor, query, vars):

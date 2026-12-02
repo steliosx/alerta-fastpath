@@ -102,6 +102,46 @@ class IngestStormTest(unittest.TestCase):
         self.assertEqual(self.lab.query('a', 'SELECT count(*), sum(duplicate_count) FROM pool_test.alerts'),
                          [(1, repeats + 1)])
 
+    def test_recovery_keeps_row_locked_after_status_hooks(self):
+        from psycopg2.errors import LockNotAvailable
+        from alerta.app import db, plugins
+
+        first = self.send()
+        before_update = threading.Event()
+        release = threading.Event()
+        original = db.correlate_alert
+
+        def paused(alert, history):
+            before_update.set()
+            self.assertTrue(release.wait(6))
+            return original(alert, history)
+
+        class Hook:
+            name = 'site-recovery'
+
+            def pre_receive(self, alert, **kwargs):
+                return alert
+
+            def status_change(self, alert, status, text, **kwargs):
+                alert.tags.append('recovery-seen')
+                return alert, status, text
+
+            def post_receive(self, alert, **kwargs):
+                return None
+
+        with ThreadPoolExecutor(1) as workers, patch.object(db, 'correlate_alert', paused), patch.object(
+                plugins, 'routing', return_value=([Hook()], {})):
+            done = workers.submit(self.send, severity='normal')
+            try:
+                self.assertTrue(before_update.wait(6))
+                with self.assertRaises(LockNotAvailable):
+                    self.lab.query('a', 'SELECT id FROM pool_test.alerts WHERE id=%s FOR UPDATE NOWAIT', (first['id'],))
+            finally:
+                release.set()
+            closed = done.result(timeout=6)
+        self.assertEqual((closed['id'], closed['status']), (first['id'], 'closed'))
+        self.assertIn('recovery-seen', closed['tags'])
+
     def test_overlapping_first_receipts_create_one_alert(self):
         from alerta.app import db
 
