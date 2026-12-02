@@ -1,68 +1,178 @@
-// Exercise the real client while holding one response and dropping one confirmed write response.
+// Exercise two authenticated desks against a committed write whose response is lost.
 const {chromium} = require(process.env.PLAYWRIGHT_CORE || 'playwright-core');
 const {readFileSync} = require('node:fs');
 const assert = require('node:assert/strict');
-const {port, key, rows} = JSON.parse(readFileSync(0, 'utf8'));
+const {port, key, colleagueKey, rows, targetId, decoyId} = JSON.parse(readFileSync(0, 'utf8'));
 assert(Number.isInteger(port) && port > 0 && port < 65536);
+assert(key && colleagueKey && key !== colleagueKey);
+assert(targetId && decoyId && targetId !== decoyId);
+const oldResource = 'node-' + (rows - 2);
+const currentResource = 'node-' + (rows - 4);
 let stage = 'launch browser';
+
+function gate() {
+    let open;
+    const opened = new Promise(resolve => { open = resolve; });
+    return {open, opened};
+}
+
+async function openDesk(browser, credential) {
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    page.setDefaultTimeout(6000);
+    const writes = [];
+    page.on('request', request => {
+        const path = new URL(request.url()).pathname;
+        if (request.method() === 'PUT' && path.endsWith('/action')) writes.push(path);
+    });
+    await page.goto('http://127.0.0.1:' + port + '/operator/');
+    await page.locator('#credential').fill(credential);
+    await page.locator('#access button').click();
+    await page.locator('#rows tr').nth(9).waitFor();
+    const firstIds = await page.locator('#rows tr').evaluateAll(entries => entries.map(row => row.dataset.id));
+    assert(firstIds.includes(targetId));
+    assert(!firstIds.includes(decoyId));
+    await page.locator('#field').selectOption('resource');
+    return {page, writes};
+}
+
+// Serialized into each page by Playwright. The other tenant has the same resource.
+function showsOnlyTarget({resource, id, status}) {
+    const displayed = document.querySelectorAll('#rows tr');
+    return displayed.length === 1 && displayed[0].dataset.id === id &&
+        displayed[0].children[1].textContent === resource && displayed[0].children[4].textContent === status;
+}
 
 async function run() {
     const browser = await chromium.launch({executablePath: process.env.CHROMIUM_PATH, chromiumSandbox: true,
         headless: true, args: ['--disable-background-networking', '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1']});
+    const releaseOld = gate();
+    const releaseRetryRead = gate();
+    const releaseRecovery = gate();
     try {
-        const page = await browser.newPage();
-        page.setDefaultTimeout(6000);
-        await page.goto('http://127.0.0.1:' + port + '/operator/');
-        await page.locator('#credential').fill(key);
-        await page.locator('#access button').click();
-        await page.locator('#rows tr').nth(9).waitFor();
-        const oldResource = 'node-' + (rows - 2);
-        const currentResource = 'node-' + (rows - 4);
-        let fetched, release, delivered;
-        const oldFetched = new Promise(resolve => { fetched = resolve; });
-        const releaseOld = new Promise(resolve => { release = resolve; });
-        const deliveredOld = new Promise(resolve => { delivered = resolve; });
-        await page.route('**/queue/changes*', async route => {
-            if (new URL(route.request().url()).searchParams.get('resource') !== oldResource) {
-                await route.continue();
+        stage = 'open two customer-scoped desks';
+        const first = await openDesk(browser, key);
+        const colleague = await openDesk(browser, colleagueKey);
+        const page = first.page;
+        const openTarget = {id: targetId, resource: currentResource, status: 'open'};
+        const ackTarget = {...openTarget, status: 'ack'};
+        await colleague.page.locator('#query').fill(currentResource);
+        await colleague.page.waitForFunction(showsOnlyTarget, openTarget);
+
+        const oldFetched = gate();
+        const deliveredOld = gate();
+        const queuePattern = '**/queue/changes*';
+        await page.route(queuePattern, async route => {
+            const request = route.request();
+            const resource = new URL(request.url()).searchParams.get('resource');
+            if (resource === oldResource) {
+                const response = await route.fetch();
+                oldFetched.open(response.status());
+                await releaseOld.opened;
+                try { await route.fulfill({response}); } finally { deliveredOld.open(); }
                 return;
             }
-            const response = await route.fetch();
-            assert.equal(response.status(), 200);
-            fetched();
-            await releaseOld;
-            try { await route.fulfill({response}); } finally { delivered(); }
+            await route.continue();
         });
         stage = 'hold old query and deliver new query';
-        await page.locator('#field').selectOption('resource');
         await page.locator('#query').fill(oldResource);
-        await oldFetched;
+        assert.equal(await oldFetched.opened, 200);
         await page.locator('#query').fill(currentResource);
-        const shown = resource => document.querySelectorAll('#rows tr').length === 1 &&
-            document.querySelector('#rows tr').children[1].textContent === resource;
-        await page.waitForFunction(shown, currentResource);
-        release();
-        await deliveredOld;
+        await page.waitForFunction(showsOnlyTarget, openTarget);
+        releaseOld.open();
+        await deliveredOld.opened;
         await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
-        assert(await page.evaluate(shown, currentResource));
-        stage = 'drop action response after server confirms the write';
-        let writes = 0;
-        await page.route('**/action', async route => {
-            writes++;
+        assert(await page.evaluate(showsOnlyTarget, openTarget));
+        await page.unroute(queuePattern);
+
+        stage = 'lose first action before forwarding and fail the first reconciliation read';
+        let forward = false;
+        let failedRead = false;
+        let droppedBeforeForward = 0;
+        const forwarded = [];
+        const confirmed = gate();
+        const isTargetReset = request => {
+            const url = new URL(request.url());
+            return url.pathname.endsWith('/queue/changes') && url.searchParams.get('resource') === currentResource &&
+                request.method() === 'POST' && request.postDataJSON()?.snapshot === null;
+        };
+        await page.route(queuePattern, async route => {
+            if (forward) {
+                // Hold scheduled polls too, so none can reveal the committed ACK before the repeat-click check.
+                await releaseRecovery.opened;
+            } else if (droppedBeforeForward && isTargetReset(route.request())) {
+                if (!failedRead) {
+                    failedRead = true;
+                    await route.abort('failed');
+                    return;
+                }
+                await releaseRetryRead.opened;
+            }
+            await route.continue();
+        });
+        const actionPattern = '**/action';
+        await page.route(actionPattern, async route => {
+            if (!forward) {
+                droppedBeforeForward++;
+                await route.abort('failed');
+                return;
+            }
             const result = await route.fetch();
-            assert.equal(result.ok(), true);
+            forwarded.push(result.status());
+            confirmed.open(result.status());
             await route.abort('failed');
         });
-        await page.locator('#rows button').click();
+        const ackButton = page.locator('#rows button');
+        const actionPath = '/alert/' + targetId + '/action';
+        await ackButton.click();
+        await page.waitForFunction(() => document.querySelector('#notice').textContent.includes('Queue refresh failed'));
+        assert(failedRead);
+        assert(await page.evaluate(showsOnlyTarget, openTarget));
+        stage = 'keep acknowledgement disabled on the stale open row after a failed refresh';
+        assert(await ackButton.isDisabled());
+        releaseRetryRead.open();
+        await page.waitForFunction(() => document.querySelector('#rows button')?.disabled === false);
+        assert(await page.evaluate(showsOnlyTarget, openTarget));
+        assert(await colleague.page.evaluate(showsOnlyTarget, openTarget));
+        assert.equal(droppedBeforeForward, 1);
+        assert.deepEqual(first.writes, [actionPath]);
+        assert.deepEqual(forwarded, []);
+
+        stage = 'explicitly retry after fresh open read and lose the committed action response';
+        forward = true;
+        const recoveryRequested = page.waitForRequest(isTargetReset);
+        await ackButton.click();
+        await recoveryRequested;
+        assert.equal(await confirmed.opened, 200);
         await page.waitForFunction(() => document.querySelector('#action-message').textContent.includes('requires confirmation'));
-        await page.waitForFunction(() => document.querySelector('#rows tr')?.children[4].textContent === 'ack');
-        const quiet = page.waitForResponse(r => r.url().includes('/queue/changes') && r.status() === 204);
-        await quiet;
-        assert.equal(writes, 1);
-        assert.equal(await page.locator('#rows button').isDisabled(), true);
-        return {chromium: browser.version(), superseded_search_overwrites: 0, ambiguous_action_requests: writes,
-            reconciled_status: 'ack', observed_subsequent_unchanged_poll: true};
+        stage = 'verify second desk and block repeat acknowledgement during reconciliation';
+        await colleague.page.waitForFunction(showsOnlyTarget, ackTarget);
+        assert(await page.evaluate(showsOnlyTarget, openTarget));
+        assert(await ackButton.isDisabled());
+        // HTMLElement.click respects the native disabled state without Playwright retrying until enabled.
+        await ackButton.evaluate(button => button.click());
+
+        stage = 'release recovery read and verify both desks';
+        releaseRecovery.open();
+        await page.waitForFunction(showsOnlyTarget, ackTarget);
+        await page.waitForResponse(r => r.url().includes('/queue/changes') && r.status() === 204);
+        assert(await ackButton.isDisabled());
+        assert(await colleague.page.evaluate(showsOnlyTarget, ackTarget));
+        assert.deepEqual(first.writes, [actionPath, actionPath]);
+        assert.deepEqual(colleague.writes, []);
+        assert.deepEqual(forwarded, [200]);
+        await page.unroute(actionPattern);
+        await page.unroute(queuePattern);
+        return {chromium: browser.version(), superseded_search_overwrites: 0,
+            ambiguous_action_requests: forwarded.length, dropped_before_forward_requests: droppedBeforeForward,
+            total_action_requests: first.writes.length + colleague.writes.length,
+            failed_reconciliation_kept_ack_disabled: true, explicit_retry_after_open_read: true,
+            reconciled_status: 'ack', observed_subsequent_unchanged_poll: true,
+            blocked_duplicate_while_reconciling: true, colleague_reconciled: true};
     } finally {
+        releaseOld.open();
+        releaseRetryRead.open();
+        releaseRecovery.open();
         await browser.close();
     }
 }
