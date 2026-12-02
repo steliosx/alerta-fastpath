@@ -1,6 +1,6 @@
 # Fastpath for Alerta
 
-Fastpath is a Python fork of Alerta 9.1.0 for teams that depend on their existing Python plugins. It supports a single PostgreSQL writer and offers native connection pooling. The deployment targets are one site or two data sites with an etcd witness in a third site. The Rust implementation and its benchmark archive live in Alrust.
+Fastpath is a Python fork of Alerta 9.1.0 for service desks using PostgreSQL and site-owned Python hooks. Its first-party integrations are Zabbix 7.0 LTS (7.0.25+), a generic inbound mapper for Veeam ONE and other sources, and a customer-routed outbound webhook. It supports a single PostgreSQL writer and offers native connection pooling. The deployment targets are one site or two data sites with an etcd witness in a third site. The Rust implementation and its benchmark archive live in Alrust.
 
 ## Get started
 
@@ -15,6 +15,8 @@ python -m unittest tests.test_queryparser.PostgresQueryTestCase
 ```
 
 Configure the PostgreSQL URL, authentication and secret as described in the [run guide](docs/run.md). The supported WSGI entry point is `alerta.fastpath:create_app()`. Use a fresh database to evaluate the fork. Upstream startup initializes and updates its schema.
+
+[Supported integrations, payload examples and qualification](docs/integrations.md) · [Service desk experiments and measurements](bench/results/2026-12-02-operator-shift.md)
 
 ## What to evaluate
 

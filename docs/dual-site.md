@@ -23,3 +23,15 @@ Terminate TLS at the trusted ingress and protect inter-site HTTP, SQL, replicati
 5. Repeat with only the witness unavailable and with each single data site unavailable. Record observed quorum and operator intervention. Verify that restoring the former primary cannot reintroduce a second writer.
 
 The disposable native-pool test starts two worker processes, physically streams WAL to a standby, fences the writer and promotes in both directions. It checks outage responses, alert and duplicate persistence and revocation after confirmed replay. Run it with `FASTPATH_HA_SMOKE=1` and `FASTPATH_PG_BINDIR` set to a local PostgreSQL server's binary directory. The test uses private Unix sockets. Quorum, partition, unplanned async loss and WAN recovery still require the topology drill above. The earlier healthy-site test measured placement using emulated links. [Integration tests](../fastpath_tests/test_pool_postgres.py) · [Placement experiment](https://github.com/steliosx/alrust/blob/b298edece349eea50b3c1f2346e7654c5bde5be2/docs/performance/2026-11-22-two-site-placement.md)
+
+## Place the application near the primary
+
+A laptop trial measured what a remote operator sees when the application and database sit on opposite ends of the same emulated link. Each cell gives the median for three fresh Chromium desks in milliseconds. The unchanged local path took 129 ms to open the first ten alerts and 207 ms to confirm an acknowledgement. Small differences at 10 ms include laptop and browser timing noise.
+
+| Injected round trip | HTTP crosses sites, first ten | HTTP crosses sites, confirmed ACK | SQL crosses sites, first ten | SQL crosses sites, confirmed ACK |
+| ---: | ---: | ---: | ---: | ---: |
+| 10 ms | 118 | 145 | 251 | 522 |
+| 50 ms | 128 | 234 | 840 | 1,920 |
+| 100 ms | 223 | 254 | 844 | 3,589 |
+
+The acknowledgement includes normal authorization, hooks and an immediate detail read. Placing the application beside the writer made both desk operations faster at each tested RTT. All 21 acknowledged updates were independently counted on PostgreSQL 18.6. The single-writer lab used a native pool of four and 1,000 synthetic alerts. It did not exercise failover, TLS, packet loss or the etcd witness. Repeat with local customizations before choosing the ingress routing policy. [Raw measurements and source revision](../bench/results/2026-12-02-operator-placement-laptop.json) · [Local replication instructions](operator-console.md#compare-placement-across-two-data-sites)

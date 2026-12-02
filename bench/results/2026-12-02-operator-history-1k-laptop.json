@@ -1,0 +1,182 @@
+{
+  "source": "f3dea77a0c6f6d740766b994ee957ca746ccacb7",
+  "postgres": "postgres (PostgreSQL) 18.6",
+  "fixture_alerts": 1000,
+  "retained_entries": 21018,
+  "long_arrays": 24,
+  "null_arrays": 27,
+  "empty_arrays": 56,
+  "storage_bytes": {
+    "alerts_including_indexes_and_toast": 1949696,
+    "history_projection": 10665984,
+    "severity_summary": 204800
+  },
+  "reads": {
+    "history_all_10": {
+      "rows": 10,
+      "array": {
+        "samples": 9,
+        "p50_ms": 14.609,
+        "p95_ms": 15.736
+      },
+      "projected": {
+        "samples": 9,
+        "p50_ms": 0.427,
+        "p95_ms": 0.533
+      }
+    },
+    "history_all_100": {
+      "rows": 100,
+      "array": {
+        "samples": 9,
+        "p50_ms": 18.641,
+        "p95_ms": 19.572
+      },
+      "projected": {
+        "samples": 9,
+        "p50_ms": 0.962,
+        "p95_ms": 1.349
+      }
+    },
+    "history_blue_10": {
+      "rows": 10,
+      "array": {
+        "samples": 9,
+        "p50_ms": 4.566,
+        "p95_ms": 4.672
+      },
+      "projected": {
+        "samples": 9,
+        "p50_ms": 0.437,
+        "p95_ms": 0.48
+      }
+    },
+    "history_blue_100": {
+      "rows": 100,
+      "array": {
+        "samples": 9,
+        "p50_ms": 6.29,
+        "p95_ms": 7.101
+      },
+      "projected": {
+        "samples": 9,
+        "p50_ms": 0.802,
+        "p95_ms": 1.037
+      }
+    },
+    "history_single_10": {
+      "rows": 8,
+      "array": {
+        "samples": 9,
+        "p50_ms": 0.266,
+        "p95_ms": 0.36
+      },
+      "projected": {
+        "samples": 9,
+        "p50_ms": 0.371,
+        "p95_ms": 0.527
+      }
+    },
+    "history_single_100": {
+      "rows": 8,
+      "array": {
+        "samples": 9,
+        "p50_ms": 0.208,
+        "p95_ms": 0.245
+      },
+      "projected": {
+        "samples": 9,
+        "p50_ms": 0.295,
+        "p95_ms": 0.334
+      }
+    },
+    "flapping_ranking": {
+      "rows": 6,
+      "array": {
+        "samples": 9,
+        "p50_ms": 8.253,
+        "p95_ms": 10.24
+      },
+      "projected": {
+        "samples": 9,
+        "p50_ms": 1.596,
+        "p95_ms": 1.815
+      }
+    },
+    "flapping_detail": {
+      "rows": 1,
+      "array": {
+        "samples": 9,
+        "p50_ms": 1.553,
+        "p95_ms": 1.816
+      },
+      "projected": {
+        "samples": 9,
+        "p50_ms": 0.8,
+        "p95_ms": 1.05
+      }
+    },
+    "standing_ranking": {
+      "rows": 6,
+      "array": {
+        "samples": 9,
+        "p50_ms": 8.368,
+        "p95_ms": 8.734
+      },
+      "projected": {
+        "samples": 9,
+        "p50_ms": 1.718,
+        "p95_ms": 1.869
+      }
+    },
+    "standing_detail": {
+      "rows": 1,
+      "array": {
+        "samples": 9,
+        "p50_ms": 1.723,
+        "p95_ms": 2.051
+      },
+      "projected": {
+        "samples": 9,
+        "p50_ms": 0.868,
+        "p95_ms": 1.232
+      }
+    }
+  },
+  "writes": {
+    "array": {
+      "samples": 60,
+      "p50_ms": 15.648,
+      "p95_ms": 22.513,
+      "wal_bytes_p50": 776,
+      "wal_bytes_total": 59960
+    },
+    "projected": {
+      "samples": 60,
+      "p50_ms": 15.906,
+      "p95_ms": 21.552,
+      "wal_bytes_p50": 16452,
+      "wal_bytes_total": 1038768
+    },
+    "summary_only": {
+      "samples": 60,
+      "p50_ms": 15.572,
+      "p95_ms": 19.872,
+      "wal_bytes_p50": 932,
+      "wal_bytes_total": 70280
+    }
+  },
+  "equivalent_after_mutation": [
+    "history_all_10",
+    "history_all_100",
+    "history_blue_10",
+    "history_blue_100",
+    "history_single_10",
+    "history_single_100",
+    "flapping_ranking",
+    "flapping_detail",
+    "standing_ranking",
+    "standing_detail"
+  ],
+  "method": "Warm SQL + result decoding, alternating arms, fixed tenant or all-authorized. No HTTP/auth time."
+}

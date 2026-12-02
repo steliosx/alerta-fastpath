@@ -160,13 +160,20 @@ def run_arm(lab, name, batch, snapshot, requests, clients, rows):
 
 
 def main():
+    if not __debug__:
+        raise RuntimeError('Correctness gates require Python without -O.')
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--requests', type=int, default=49, choices=range(8, 129), metavar='8..128')
     parser.add_argument('--clients', type=int, default=4, choices=range(1, 9), metavar='1..8')
     parser.add_argument('--rows', type=int, default=1000, choices=range(1, 10001), metavar='1..10000')
-    parser.add_argument('--reverse', action='store_true', help='measure batched first')
+    parser.add_argument('--reverse', action='store_true', help='reverse measurement order')
+    parser.add_argument('--contention', action='store_true', help='run fixed-budget pool and scrape-alignment trial')
     parser.add_argument('--output', type=Path, required=True)
     args = parser.parse_args()
+    if args.contention:
+        from bench.worker_contention import run_contention
+        run_contention(args)
+        return
     with ExitStack() as cleanup, patch.dict(os.environ, {k: v for k, v in os.environ.items() if not k.startswith('PG')}, clear=True):
         class Resources:
             addCleanup = staticmethod(cleanup.callback)

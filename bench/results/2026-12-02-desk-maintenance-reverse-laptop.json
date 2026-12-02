@@ -1,0 +1,279 @@
+{
+  "git_head": "dc652783b5dd0482f04c2b2186ac7e34bfc0fbbf",
+  "source_sha256": "0c2ccb414c3844b3289bfd51f7d6d5ad911bc3e72c6e303290e2df4d82819a8f",
+  "python": "3.12.16",
+  "postgres": "18.6",
+  "rows_per_tenant": 4096,
+  "clients": 2,
+  "minimum_requests_per_client": 64,
+  "order": [
+    "backup",
+    "checkpoint",
+    "vacuum",
+    "housekeeping_1024",
+    "housekeeping_256",
+    "housekeeping_32",
+    "control"
+  ],
+  "arms": {
+    "backup": {
+      "maintenance_seconds": 16.0465,
+      "all_foreground": {
+        "n": 3502,
+        "p50_ms": 0.333,
+        "p95_ms": 38.333
+      },
+      "overlapping_foreground": {
+        "n": 3502,
+        "p50_ms": 0.333,
+        "p95_ms": 38.333
+      },
+      "committed_desk_writes": 877,
+      "primary_and_replica_verified": true,
+      "replay_samples": 1043,
+      "max_observed_replay_gap_bytes": 520680,
+      "post_phase_catchup_check_ms": 8.989,
+      "before": {
+        "est_live": 16384,
+        "est_dead": 16384,
+        "heap_bytes": 5185536,
+        "indexes_bytes": 1081344
+      },
+      "after": {
+        "est_live": 16384,
+        "est_dead": 16368,
+        "heap_bytes": 5185536,
+        "indexes_bytes": 1081344
+      },
+      "backup_bytes": 54703287,
+      "pg_verifybackup": "passed"
+    },
+    "checkpoint": {
+      "maintenance_seconds": 0.4056,
+      "all_foreground": {
+        "n": 128,
+        "p50_ms": 0.288,
+        "p95_ms": 35.206
+      },
+      "overlapping_foreground": {
+        "n": 103,
+        "p50_ms": 0.31,
+        "p95_ms": 35.474
+      },
+      "committed_desk_writes": 32,
+      "primary_and_replica_verified": true,
+      "replay_samples": 27,
+      "max_observed_replay_gap_bytes": 15936,
+      "post_phase_catchup_check_ms": 4.268,
+      "before": {
+        "est_live": 16384,
+        "est_dead": 16384,
+        "heap_bytes": 5185536,
+        "indexes_bytes": 1081344
+      },
+      "after": {
+        "est_live": 16384,
+        "est_dead": 16368,
+        "heap_bytes": 5185536,
+        "indexes_bytes": 1081344
+      }
+    },
+    "vacuum": {
+      "maintenance_seconds": 0.0761,
+      "all_foreground": {
+        "n": 128,
+        "p50_ms": 0.39,
+        "p95_ms": 41.008
+      },
+      "overlapping_foreground": {
+        "n": 19,
+        "p50_ms": 0.423,
+        "p95_ms": 39.685
+      },
+      "committed_desk_writes": 32,
+      "primary_and_replica_verified": true,
+      "replay_samples": 5,
+      "max_observed_replay_gap_bytes": 158984,
+      "post_phase_catchup_check_ms": 6.993,
+      "before": {
+        "est_live": 16384,
+        "est_dead": 16384,
+        "heap_bytes": 5185536,
+        "indexes_bytes": 1081344
+      },
+      "after": {
+        "est_live": 8192,
+        "est_dead": 4,
+        "heap_bytes": 5185536,
+        "indexes_bytes": 1081344
+      }
+    },
+    "housekeeping_1024": {
+      "maintenance_seconds": 0.0452,
+      "all_foreground": {
+        "n": 128,
+        "p50_ms": 0.329,
+        "p95_ms": 35.223
+      },
+      "overlapping_foreground": {
+        "n": 9,
+        "p50_ms": 0.488,
+        "p95_ms": 51.206
+      },
+      "committed_desk_writes": 32,
+      "primary_and_replica_verified": true,
+      "replay_samples": 3,
+      "max_observed_replay_gap_bytes": 872,
+      "post_phase_catchup_check_ms": 57.019,
+      "before": {
+        "est_live": 16384,
+        "est_dead": 16384,
+        "heap_bytes": 5185536,
+        "indexes_bytes": 1081344
+      },
+      "after": {
+        "est_live": 15360,
+        "est_dead": 17392,
+        "heap_bytes": 5185536,
+        "indexes_bytes": 1081344
+      },
+      "deletes_per_commit": [
+        1024
+      ],
+      "removed": 1024
+    },
+    "housekeeping_256": {
+      "maintenance_seconds": 0.1099,
+      "all_foreground": {
+        "n": 128,
+        "p50_ms": 0.297,
+        "p95_ms": 38.256
+      },
+      "overlapping_foreground": {
+        "n": 33,
+        "p50_ms": 0.328,
+        "p95_ms": 32.243
+      },
+      "committed_desk_writes": 32,
+      "primary_and_replica_verified": true,
+      "replay_samples": 8,
+      "max_observed_replay_gap_bytes": 30944,
+      "post_phase_catchup_check_ms": 56.614,
+      "before": {
+        "est_live": 16384,
+        "est_dead": 16384,
+        "heap_bytes": 5185536,
+        "indexes_bytes": 1081344
+      },
+      "after": {
+        "est_live": 15360,
+        "est_dead": 17392,
+        "heap_bytes": 5185536,
+        "indexes_bytes": 1081344
+      },
+      "deletes_per_commit": [
+        256,
+        256,
+        256,
+        256
+      ],
+      "removed": 1024
+    },
+    "housekeeping_32": {
+      "maintenance_seconds": 1.0627,
+      "all_foreground": {
+        "n": 250,
+        "p50_ms": 0.335,
+        "p95_ms": 36.01
+      },
+      "overlapping_foreground": {
+        "n": 250,
+        "p50_ms": 0.335,
+        "p95_ms": 36.01
+      },
+      "committed_desk_writes": 64,
+      "primary_and_replica_verified": true,
+      "replay_samples": 70,
+      "max_observed_replay_gap_bytes": 4184,
+      "post_phase_catchup_check_ms": 56.239,
+      "before": {
+        "est_live": 16384,
+        "est_dead": 16384,
+        "heap_bytes": 5185536,
+        "indexes_bytes": 1081344
+      },
+      "after": {
+        "est_live": 15360,
+        "est_dead": 17392,
+        "heap_bytes": 5185536,
+        "indexes_bytes": 1081344
+      },
+      "deletes_per_commit": [
+        32,
+        32,
+        32,
+        32,
+        32,
+        32,
+        32,
+        32,
+        32,
+        32,
+        32,
+        32,
+        32,
+        32,
+        32,
+        32,
+        32,
+        32,
+        32,
+        32,
+        32,
+        32,
+        32,
+        32,
+        32,
+        32,
+        32,
+        32,
+        32,
+        32,
+        32,
+        32
+      ],
+      "removed": 1024
+    },
+    "control": {
+      "maintenance_seconds": 0.1501,
+      "all_foreground": {
+        "n": 128,
+        "p50_ms": 0.395,
+        "p95_ms": 41.397
+      },
+      "overlapping_foreground": {
+        "n": 33,
+        "p50_ms": 0.445,
+        "p95_ms": 40.981
+      },
+      "committed_desk_writes": 32,
+      "primary_and_replica_verified": true,
+      "replay_samples": 10,
+      "max_observed_replay_gap_bytes": 1344,
+      "post_phase_catchup_check_ms": 56.559,
+      "before": {
+        "est_live": 16384,
+        "est_dead": 16384,
+        "heap_bytes": 5185536,
+        "indexes_bytes": 1081344
+      },
+      "after": {
+        "est_live": 16384,
+        "est_dead": 16368,
+        "heap_bytes": 5185536,
+        "indexes_bytes": 1081344
+      },
+      "maintenance": "none"
+    }
+  }
+}

@@ -12,10 +12,10 @@ Measure the ID-prefix index separately from application changes. Next profile tr
 
 | Case | Evidence required before rollout |
 | --- | --- |
-| Custom Python plugins | Replay representative pre/post hooks, modifications, rejection, timeout, history, errors and outbound delivery. Treat in-process Python plugins as trusted code. Confirm packaging and entry-point discovery in an installed wheel. |
+| Site-owned Python hooks | Replay representative pre/post hooks, modifications, rejection, timeout, history, errors and outbound delivery. Treat in-process Python plugins as trusted code. Confirm packaging and entry-point discovery in an installed wheel. |
 | Integrations | Replay Zabbix 7.0.25+ events, the generic inbound mapper with a Veeam ONE example, and the generic outbound webhook. Capture request, committed row and expected outbound effect using synthetic data. These are qualification targets. |
 | Deduplication and correlation | Verify IDs, duplicate count, history, concurrent retries and correlation with multiple matches. Use stock Python outcomes as the reference and document any intentional difference separately. |
-| Search and access control | Same-customer decoy missing the third term, foreign-customer exact match, list/count agreement, direct-ID access, restricted readers, expired and revoked keys. Exercise stock and representative plugins. |
+| Search and access control | Same-customer decoy missing the third term, foreign-customer exact match, list/count agreement, direct-ID access, restricted readers, expired and revoked keys. Exercise the core policy hooks and representative site-owned hooks. |
 | Operations | Bound request cost, review key management and log redaction, check dependencies, exercise both failover directions, confirm recovery on both sites and measure async loss. |
 
 A passing HTTP status alone earns no throughput result. Report accepted, persisted and mismatched writes separately. Report per-workload gains, error rate and p99 alongside the baseline; show costs in CPU, WAL and connections. Keep release notes clear about any workload that regresses.

@@ -29,12 +29,18 @@ async function connectionTrial(browser, rtt) {
         const response = await tab.goto(url);
         assert.equal(response.status(), 200);
         assert.equal((await response.json()).alerts.length, 10);
-        const count = await tab.evaluate(async path => {
-            const result = await fetch(path, {cache: "no-store", credentials: "omit"});
-            return (await result.json()).alerts.length;
+        // Navigation may have used a speculative socket. Compare successive same-mode
+        // fetches and retain the actual connection IDs and reuse flags from Chromium.
+        const counts = await tab.evaluate(async path => {
+            const received = [];
+            for (let i = 0; i < 3; i++) {
+                const result = await fetch(path, {cache: "no-store", credentials: "omit"});
+                received.push((await result.json()).alerts.length);
+            }
+            return received;
         }, url);
-        assert.equal(count, 10);
-        assert.equal(connections.length, 2);
+        assert.deepEqual(counts, [10, 10, 10]);
+        assert.equal(connections.length, 4);
         return connections;
     } finally {
         await context.close();
@@ -121,8 +127,7 @@ async function run() {
             stage = "measure compressed and identity transfers";
             const transport = [];
             await first.cdp.send("Network.setCacheDisabled", {cacheDisabled: true});
-            for (const encodings of [[], ["gzip"]]) {
-
+            for (const encoding of ["identity", "gzip"]) {
                 for (const size of [10, 100]) {
                     const sample = await page.evaluate(async ({credential, size, encoding}) => {
                         const url = location.origin + "/alerts/queue?page-size=" + size;
@@ -146,8 +151,8 @@ async function run() {
                         return {rows: size, encoding: res.headers.get("content-encoding") || "identity",
                             body_bytes: metric.encodedBodySize, transfer_bytes: metric.transferSize,
                             response_ms: Math.round(received - start), next_frame_ms: Math.round(performance.now() - start)};
-                    }, {credential: key, size, encoding: encodings[0] || "identity"});
-                    assert.equal(sample.encoding, encodings[0] || "identity");
+                    }, {credential: key, size, encoding});
+                    assert.equal(sample.encoding, encoding);
                     transport.push(sample);
                 }
             }

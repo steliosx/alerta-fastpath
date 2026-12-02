@@ -35,6 +35,7 @@ def main():
     parser.add_argument('--disposable-local', required=True, action='store_true')
     parser.add_argument('--rows', type=int, choices=(1000, 100000), default=1000)
     parser.add_argument('--working-tree', action='store_true', help='Unpinned developer smoke only')
+    parser.add_argument('--recovery', action='store_true', help='Run search cancellation and ambiguous write checks')
     args = parser.parse_args()
     browser = shutil.which(os.environ.get('CHROMIUM_PATH', 'chromium'))
     if not browser or not shutil.which('node'):
@@ -65,16 +66,22 @@ def create_app():
 ''')
         cmd('createdb', '-T', 'seed', 'sample')
         with lab_api(source, lab, env, key, db_url('sample', lab)) as port:
+            script = 'operator_recovery.cjs' if args.recovery else 'operator_browser.cjs'
             result = subprocess.run(
-                    ['node', str(ROOT / 'bench/operator_browser.cjs')],
-                    input=json.dumps(dict(port=port, key=key, rows=args.rows)),
-                    env=dict(os.environ, CHROMIUM_PATH=browser), capture_output=True,
-                    text=True, timeout=110, check=False,
-                )
+                ['node', str(ROOT / 'bench' / script)],
+                input=json.dumps(dict(port=port, key=key, rows=args.rows)),
+                env=dict(os.environ, CHROMIUM_PATH=browser), capture_output=True,
+                text=True, timeout=110, check=False,
+            )
             if result.returncode:
                 # The harness only reports sanitized step names and failure types.
                 raise RuntimeError(result.stderr.strip() or 'Chromium check failed')
             measurements = json.loads(result.stdout)
+        if args.recovery:
+            persisted = int(sql('sample', "SELECT count(*) FROM alerts WHERE status='ack'"))
+            if persisted != 1:
+                raise RuntimeError('Recovery fixture must contain exactly one persisted acknowledgement')
+            measurements['persisted_ack_rows'] = persisted
         return dict(source=head, working_tree=args.working_tree, rows=args.rows, postgres=cmd('postgres', '--version'),
                     **measurements)
 
