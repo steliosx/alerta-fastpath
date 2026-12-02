@@ -11,7 +11,52 @@ import subprocess
 import sys
 import tempfile
 
-from pool_matrix import ROOT, daemon, db_url, matrix, transport, wait_ready
+from pool_matrix import ROOT, command, daemon, db_url, matrix, row_id, transport, wait_ready
+
+
+DESK_USERS = ('desk-one@example.invalid', 'desk-two@example.invalid')
+
+
+def prepare_recovery(lab, env, source, sql, rows):
+    target = row_id(rows - 4)
+    decoy = row_id(rows)
+    # Put the decoy first in an unscoped queue and give it the target's exact search value.
+    sql('sample', f"""
+        UPDATE alerts SET customer = 'west';
+        UPDATE alerts SET customer = 'east', resource = 'node-{rows - 4}' WHERE id = '{decoy}';
+        CREATE TABLE recovery_decoy AS SELECT * FROM alerts WHERE id = '{decoy}' AND status = 'open';
+        ANALYZE alerts;
+    """)
+    # The CLI issues keys for configured admins. Only its provisioning processes
+    # see this override. Both users are ordinary operators in the HTTP workers.
+    key_env = dict(env, ADMIN_USERS=','.join(DESK_USERS), DATABASE_URL=db_url('sample', lab), PYTHONPATH=str(source))
+    keys = [
+        command([str(Path(sys.executable).parent / 'alertad'), 'key', '--username', user, '--customer', 'west',
+                 '--scope', 'read:alerts', '--scope', 'write:alerts', '--duration', '3600'], key_env, lab)
+        for user in DESK_USERS
+    ]
+    if len(set(keys)) != 2 or any(len(value) != 40 for value in keys):
+        raise RuntimeError('Expected distinct disposable credentials for both desks')
+    return dict(key=keys[0], colleagueKey=keys[1], targetId=target, decoyId=decoy)
+
+
+def check_recovery(sql, target, decoy):
+    ack_rows = int(sql('sample', "SELECT count(*) FROM alerts WHERE status = 'ack'"))
+    target_history = int(sql('sample', f"""
+        SELECT count(*)
+        FROM alerts a CROSS JOIN LATERAL unnest(a.history) h
+        WHERE a.id = '{target}' AND a.customer = 'west' AND a.status = 'ack' AND cardinality(a.history) = 1
+          AND h.id = a.id AND h.status = 'ack' AND h.type = 'ack' AND h."user" = '{DESK_USERS[0]}'
+    """))
+    if ack_rows != 1 or target_history != 1:
+        raise RuntimeError('Expected only the target to be acknowledged with one action by the first desk')
+    unchanged = int(sql('sample', f"""
+        SELECT count(*) FROM alerts a JOIN recovery_decoy d ON a.id = d.id
+        WHERE a.id = '{decoy}' AND a.customer = 'east' AND a.status = 'open' AND to_jsonb(a) = to_jsonb(d)
+    """))
+    if unchanged != 1:
+        raise RuntimeError('The foreign-tenant decoy changed during recovery')
+    return dict(persisted_ack_rows=ack_rows, target_ack_history_entries=target_history, unchanged_foreign_decoys=unchanged)
 
 
 @contextmanager
@@ -47,6 +92,8 @@ def main():
             raise RuntimeError('The selected source has no operator console.')
         with (lab / 'conf.py').open('a') as conf:
             conf.write('\nFASTPATH_OPERATOR_CONSOLE = True\nAUTO_REFRESH_INTERVAL = 700\n')
+            if args.recovery:
+                conf.write('CUSTOMER_VIEWS = True\n')
         # Select the benchmark encoding at the private WSGI ingress. Browsers reserve
         # Accept-Encoding for their network stack. The application still compresses
         # the real response and Chromium still transfers and decodes it.
@@ -65,11 +112,14 @@ def create_app():
     return app
 ''')
         cmd('createdb', '-T', 'seed', 'sample')
-        with lab_api(source, lab, env, key, db_url('sample', lab)) as port:
+        inputs = dict(key=key, rows=args.rows)
+        if args.recovery:
+            inputs.update(prepare_recovery(lab, env, source, sql, args.rows))
+        with lab_api(source, lab, env, inputs['key'], db_url('sample', lab)) as port:
             script = 'operator_recovery.cjs' if args.recovery else 'operator_browser.cjs'
             result = subprocess.run(
                 ['node', str(ROOT / 'bench' / script)],
-                input=json.dumps(dict(port=port, key=key, rows=args.rows)),
+                input=json.dumps(dict(port=port, **inputs)),
                 env=dict(os.environ, CHROMIUM_PATH=browser), capture_output=True,
                 text=True, timeout=110, check=False,
             )
@@ -78,10 +128,7 @@ def create_app():
                 raise RuntimeError(result.stderr.strip() or 'Chromium check failed')
             measurements = json.loads(result.stdout)
         if args.recovery:
-            persisted = int(sql('sample', "SELECT count(*) FROM alerts WHERE status='ack'"))
-            if persisted != 1:
-                raise RuntimeError('Recovery fixture must contain exactly one persisted acknowledgement')
-            measurements['persisted_ack_rows'] = persisted
+            measurements.update(check_recovery(sql, inputs['targetId'], inputs['decoyId']))
         return dict(source=head, working_tree=args.working_tree, rows=args.rows, postgres=cmd('postgres', '--version'),
                     **measurements)
 
