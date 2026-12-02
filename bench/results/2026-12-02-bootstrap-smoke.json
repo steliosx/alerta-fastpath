@@ -1,0 +1,97 @@
+{
+  "schema": 1,
+  "workload": "independent-resource duplicate ingest",
+  "clients": 2,
+  "order": [
+    "stock",
+    "tuned",
+    "candidate"
+  ],
+  "warmup": 1,
+  "duplicates": 4,
+  "seconds_per_variant": 15,
+  "comparison_passed": true,
+  "variants": {
+    "stock": {
+      "passed": true,
+      "phase": "complete",
+      "planned_measured": 4,
+      "attempted_measured": 4,
+      "accepted_measured": 4,
+      "failed_measured": 0,
+      "measured_error_rate": 0.0,
+      "errors": 0,
+      "error_counts": {},
+      "http_statuses": {
+        "200": 6,
+        "201": 8
+      },
+      "persisted_rows": 2,
+      "persisted_duplicates": 6,
+      "metrics": {
+        "elapsed_seconds": 0.036769,
+        "requests_per_second": 108.787,
+        "latency_ms": {
+          "p50": 16.181,
+          "p95": 20.516,
+          "p99": 20.516,
+          "max": 20.516
+        }
+      }
+    },
+    "tuned": {
+      "passed": true,
+      "phase": "complete",
+      "planned_measured": 4,
+      "attempted_measured": 4,
+      "accepted_measured": 4,
+      "failed_measured": 0,
+      "measured_error_rate": 0.0,
+      "errors": 0,
+      "error_counts": {},
+      "http_statuses": {
+        "200": 6,
+        "201": 8
+      },
+      "persisted_rows": 2,
+      "persisted_duplicates": 6,
+      "metrics": {
+        "elapsed_seconds": 0.032309,
+        "requests_per_second": 123.806,
+        "latency_ms": {
+          "p50": 15.667,
+          "p95": 16.543,
+          "p99": 16.543,
+          "max": 16.543
+        }
+      }
+    },
+    "candidate": {
+      "passed": true,
+      "phase": "complete",
+      "planned_measured": 4,
+      "attempted_measured": 4,
+      "accepted_measured": 4,
+      "failed_measured": 0,
+      "measured_error_rate": 0.0,
+      "errors": 0,
+      "error_counts": {},
+      "http_statuses": {
+        "200": 6,
+        "201": 8
+      },
+      "persisted_rows": 2,
+      "persisted_duplicates": 6,
+      "metrics": {
+        "elapsed_seconds": 0.033275,
+        "requests_per_second": 120.211,
+        "latency_ms": {
+          "p50": 16.261,
+          "p95": 17.125,
+          "p99": 17.125,
+          "max": 17.125
+        }
+      }
+    }
+  }
+}
