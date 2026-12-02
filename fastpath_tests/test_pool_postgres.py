@@ -27,7 +27,7 @@ PORT = '55439'  # Separate private socket directories, with TCP disabled.
 
 class PgLab:
     def __init__(self, case):
-        temporary = tempfile.TemporaryDirectory(prefix='fastpath-ha-', dir='/tmp')
+        temporary = tempfile.TemporaryDirectory(prefix='fastpath-ha-', dir=os.environ.get('FASTPATH_PG_TMPDIR', '/tmp'))
         case.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
         self.env = dict(os.environ, LC_ALL='C')

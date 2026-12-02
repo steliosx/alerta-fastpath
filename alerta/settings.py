@@ -273,6 +273,12 @@ ROUTING_DIST = 'alerta-routing'
 
 # Plugins
 PLUGINS = ['remote_ip', 'reject', 'heartbeat', 'blackout', 'forwarder']
+FASTPATH_POOL_TIMING = False  # log pool stages and SQL execution time in the lab
+FASTPATH_MONITOR_SNAPSHOT = False  # exact, read-only PostgreSQL metrics snapshot
+FASTPATH_TIMER_BATCH_SIZE = 1  # one durable write per decorated request by default
+FASTPATH_ATOMIC_KEY_USAGE = False  # PostgreSQL validated lookup and usage accounting
+FASTPATH_BULK_ID_BATCHES = False  # PostgreSQL ID selection and 64-row bulk hydration
+FASTPATH_HOOK_TIMING = False  # opt-in INFO timings for each configured hook invocation
 PLUGINS_RAISE_ON_ERROR = True  # raise RuntimeError exception on first failure
 
 # reject plugin settings

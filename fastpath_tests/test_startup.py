@@ -171,6 +171,17 @@ class StartupTest(unittest.TestCase):
                 self.init_db.assert_not_called()
                 serve.assert_not_called()
 
+    def test_receiver_size_limit_precedes_authentication_and_honors_lower_app_limit(self):
+        for configured, maximum in ((None, 262144), (512, 512)):
+            with self.subTest(maximum=maximum):
+                app = create_app({'MAX_CONTENT_LENGTH': configured})
+                with patch('alerta.auth.decorators.HmacAuth.authenticate') as authenticate:
+                    response = app.test_client().post('/webhooks/zabbix', data=b'x' * (maximum + 1),
+                                                      headers={'Authorization': 'Hawk example'},
+                                                      content_type='application/json')
+                    self.assertEqual(response.status_code, 413)
+                    authenticate.assert_not_called()
+
     def test_custom_python_plugin_receives_site_config_in_both_hooks(self):
         plugin = Mock()
         plugin.pre_receive.side_effect = lambda alert, **kwargs: alert

@@ -40,7 +40,14 @@ def create_app(config_override: Optional[Dict[str, Any]] = None, environment: Op
     if ctx is not None and ctx.command is run_command and ctx.params.get('debugger'):
         raise RuntimeError('Fastpath requires the Flask interactive debugger to be disabled.')
 
+    from alerta.models.metrics import configure_timer_batches
+    configure_timer_batches(app)
     config['ALLOW_APPENGINE_CRON'] = False
+    app.extensions['fastpath_integrations'] = True
+
+    if config.get('FASTPATH_OPERATOR_CONSOLE') is True:
+        from alerta.views.operator import operator
+        app.register_blueprint(operator)
 
     # Flask runs app-level after_request hooks in reverse registration order.
     # Register first so a view or extension cannot leave a cacheable response.

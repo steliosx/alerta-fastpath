@@ -1,0 +1,79 @@
+{
+  "source": "5a88c0c91b2ae0779711c831c33108568d9fb11c",
+  "postgres": "postgres (PostgreSQL) 16.16 (Ubuntu 16.16-1.pgdg24.04+1)",
+  "rows": 1000,
+  "results": [
+    {
+      "rep": 0,
+      "chunk": 32,
+      "alerts": 33,
+      "elapsed_ms": 76.04381199996624,
+      "urgent_readback_ms": 18.731494000007842
+    },
+    {
+      "rep": 0,
+      "chunk": 8,
+      "alerts": 33,
+      "elapsed_ms": 81.79946399997107,
+      "urgent_readback_ms": 15.598340999986249
+    },
+    {
+      "rep": 0,
+      "chunk": 1,
+      "alerts": 33,
+      "elapsed_ms": 148.98396400002412,
+      "urgent_readback_ms": 12.343362000024172
+    },
+    {
+      "rep": 1,
+      "chunk": 1,
+      "alerts": 33,
+      "elapsed_ms": 145.6935519999547,
+      "urgent_readback_ms": 12.781540999981189
+    },
+    {
+      "rep": 1,
+      "chunk": 8,
+      "alerts": 33,
+      "elapsed_ms": 79.41818199998352,
+      "urgent_readback_ms": 9.590029999969829
+    },
+    {
+      "rep": 1,
+      "chunk": 32,
+      "alerts": 33,
+      "elapsed_ms": 76.20732999998836,
+      "urgent_readback_ms": 10.729846999993242
+    },
+    {
+      "rep": 2,
+      "chunk": 32,
+      "alerts": 33,
+      "elapsed_ms": 77.47253000002274,
+      "urgent_readback_ms": 11.286325000014585
+    },
+    {
+      "rep": 2,
+      "chunk": 8,
+      "alerts": 33,
+      "elapsed_ms": 82.83490600001642,
+      "urgent_readback_ms": 12.035212000000683
+    },
+    {
+      "rep": 2,
+      "chunk": 1,
+      "alerts": 33,
+      "elapsed_ms": 146.09418600002755,
+      "urgent_readback_ms": 11.850262999985262
+    }
+  ],
+  "notifications": 299,
+  "tls_connections": 4,
+  "max_notifications_per_connection": 134,
+  "foreign_deliveries": 0,
+  "invalid_batch_writes": 0,
+  "registered_receivers": [
+    "zabbix",
+    "generic"
+  ]
+}

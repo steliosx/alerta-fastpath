@@ -1,7 +1,7 @@
 from importlib.metadata import entry_points as _entry_points
 from typing import TYPE_CHECKING, Iterator
 
-from flask import Flask
+from flask import Flask, current_app, has_app_context
 
 if TYPE_CHECKING:
     from typing import Dict  # noqa
@@ -22,7 +22,19 @@ class CustomWebhooks:
     def __init__(self) -> None:
         self.webhooks = dict()  # type: Dict[str, WebhookBase]
 
+    def for_request(self):
+        if has_app_context() and 'fastpath_receivers' in current_app.extensions:
+            return current_app.extensions['fastpath_receivers']
+        return self.webhooks
+
     def register(self, app: Flask) -> None:
+        if app.extensions.get('fastpath_integrations'):
+            from alerta.webhooks.essential import GenericMapper, ZabbixReceiver
+            app.extensions['fastpath_receivers'] = {
+                'zabbix': ZabbixReceiver(),
+                'generic': GenericMapper(app.config.get('FASTPATH_INBOUND_PROFILES', {})),
+            }
+            return
         try:
             eps = _entry_points(group='alerta.webhooks')
         except TypeError:
@@ -42,5 +54,5 @@ class CustomWebhooks:
             WebhookRule(
                 rule=f'/webhooks/{name}',
                 endpoint=f'webhooks.{name}',
-                methods=['POST', 'GET']
-            ) for name, ep in self.webhooks.items()])
+                methods=['POST'] if current_app.extensions.get('fastpath_integrations') else ['POST', 'GET']
+            ) for name in self.for_request()])

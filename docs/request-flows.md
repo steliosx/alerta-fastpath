@@ -1,6 +1,6 @@
 # HTTP request flows
 
-The basic-auth Fastpath factory registers **108 Flask rules**. Its URL map contains 82 API, 14 authentication, nine management, two webhook and one static rule. This count includes aliases and distinct handlers on the same path. Flask supplies HEAD and OPTIONS where applicable. The inventory was taken with database initialization stubbed, the real PostgreSQL query builder enabled and no server plugins. SAML adds provider-specific handlers. Installed webhook adapters share the two dispatcher rules. [Application factory](../alerta/app.py) · [Blueprint registration](../alerta/views/__init__.py) · [Auth registration](../alerta/auth/__init__.py)
+The pooled baseline at `f61981b` registered **108 Flask rules** with basic auth. Its URL map contains 82 API, 14 authentication, nine management, two webhook and one static rule. This count includes aliases and distinct handlers on the same path. Flask supplies HEAD and OPTIONS where applicable. The inventory was taken with database initialization stubbed, the real PostgreSQL query builder enabled and no server plugins. SAML adds provider-specific handlers. The operator candidate adds queue routes and registers the Zabbix and generic receivers behind the two dispatcher rules. [Application factory](../alerta/app.py) · [Blueprint registration](../alerta/views/__init__.py) · [Auth registration](../alerta/auth/__init__.py)
 
 ## Costs shared across routes
 

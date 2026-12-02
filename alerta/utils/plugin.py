@@ -4,7 +4,7 @@ from importlib.metadata import PackageNotFoundError
 from importlib.metadata import entry_points as _entry_points
 from typing import TYPE_CHECKING
 
-from flask import Config, Flask
+from flask import Config, Flask, current_app, has_app_context
 
 from alerta.plugins import app
 
@@ -19,15 +19,24 @@ if TYPE_CHECKING:
 
 class Plugins:
 
-    def __init__(self) -> None:
+    def __init__(self, *, legacy=True) -> None:
         self.plugins = OrderedDict()  # type: OrderedDict[str, PluginBase]
         self.rules = None  # entry point
 
         self.config = Config('/')
 
-        app.init_app()  # fake app for plugin config (deprecated)
+        if legacy:
+            app.init_app()  # fake app for plugin config (deprecated)
 
     def register(self, app: Flask) -> None:
+        if app.extensions.get('fastpath_integrations'):
+            registry = Plugins(legacy=False)
+            registry._load(app)
+            app.extensions['fastpath_plugins'] = registry
+        else:
+            self._load(app)
+
+    def _load(self, app: Flask) -> None:
         self.config = app.config
 
         try:
@@ -47,6 +56,11 @@ class Plugins:
                     LOG.info(f"Server plugin '{name}' loaded.")
             except Exception as e:
                 LOG.error(f"Failed to load plugin '{name}': {str(e)}")
+        if app.extensions.get('fastpath_integrations') and self.config.get('FASTPATH_OUTBOUND_TARGETS'):
+            from alerta.plugins.essential_outbound import NotificationWebhook
+            outbound = NotificationWebhook(self.config['FASTPATH_OUTBOUND_TARGETS'])
+            self.plugins['fastpath_outbound'] = outbound
+            app.extensions['fastpath_outbound'] = outbound
         LOG.info(f"All server plugins enabled: {', '.join(self.plugins.keys())}")
         try:
             try:
@@ -61,6 +75,10 @@ class Plugins:
             LOG.info('No plugin routing rules found. All plugins will be evaluated.')
 
     def routing(self, alert: 'Alert') -> 'Tuple[Iterable[PluginBase], Config]':
+        registry = current_app.extensions.get('fastpath_plugins') if has_app_context() else None
+        return (registry or self)._route(alert)
+
+    def _route(self, alert):
         try:
             if self.plugins and self.rules:
                 try:

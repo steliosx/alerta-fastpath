@@ -1,0 +1,283 @@
+const element = id => document.getElementById(id);
+const root = new URL(document.body.dataset.apiRoot, location.origin);
+const configuredInterval = Number(document.body.dataset.interval);
+const interval = Number.isFinite(configuredInterval) && configuredInterval > 0
+    ? configuredInterval : 5000;
+
+let authorization = "";
+let rows = new Map();
+let order = [];
+let snapshot = null;
+let nextCursor = null;
+let pageCursor = null;
+let timer;
+let activeRead;
+let generation = 0;
+let session = 0;
+const writes = new Set();
+const ackEligible = status => ["open", "UNACK", "RTNUN"].includes(status);
+
+function stopRead() {
+    ++generation;
+    clearTimeout(timer);
+    activeRead?.abort();
+    activeRead = null;
+}
+
+function clearWindow() {
+    snapshot = null;
+    nextCursor = null;
+    pageCursor = null;
+    rows.clear();
+    order = [];
+    element("rows").replaceChildren();
+    element("older").disabled = element("newest").disabled = true;
+}
+
+function signOut(message = "Signed out.") {
+    ++session;
+    stopRead();
+    authorization = "";
+    element("credential").value = "";
+    element("query").value = "";
+    element("action-message").textContent = "";
+    element("timings").textContent = "";
+    writes.clear();
+    clearWindow();
+    element("access").hidden = false;
+    element("desk").hidden = true;
+    element("notice").textContent = message;
+}
+
+async function api(path, {method = "GET", data, signal} = {}) {
+    const url = new URL(path, root);
+    const headers = {Authorization: authorization, Accept: "application/json"};
+    if (data !== undefined) headers["Content-Type"] = "application/json";
+    const response = await fetch(url, {
+        method, signal, headers, body: data === undefined ? undefined : JSON.stringify(data),
+        cache: "no-store", credentials: "omit", redirect: "error", referrerPolicy: "no-referrer",
+    });
+    if (!response.ok) {
+        const error = new Error("HTTP " + response.status);
+        error.status = response.status;
+        throw error;
+    }
+    const value = response.status === 204 ? null : await response.json();
+    return {status: response.status, value, url: url.href};
+}
+
+function filters() {
+    const params = new URLSearchParams();
+    const text = element("query").value.trim();
+    if (text) params.set(element("field").value, text);
+    return params;
+}
+
+function render() {
+    const fragment = document.createDocumentFragment();
+    for (const id of order) {
+        const row = rows.get(id);
+        const tr = document.createElement("tr");
+        tr.dataset.id = id;
+        for (const name of ["severity", "resource", "event", "environment", "status", "lastReceiveTime"]) {
+            const td = document.createElement("td");
+            td.textContent = row[name] ?? "";
+            if (name === "severity") td.dataset.severity = row[name];
+            tr.append(td);
+        }
+        const action = document.createElement("td");
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = writes.has(id) ? "Checking…" : "Acknowledge";
+        button.disabled = writes.has(id) || !ackEligible(row.status);
+        button.setAttribute("aria-label", "Acknowledge " + row.resource + " " + row.event);
+        action.append(button);
+        tr.append(action);
+        fragment.append(tr);
+    }
+    element("rows").replaceChildren(fragment);
+    element("older").disabled = !nextCursor;
+    element("newest").disabled = !pageCursor;
+}
+
+function applyWindow(value) {
+    const updated = value.reset ? new Map() : new Map(rows);
+    const current = new Set(value.order);
+    for (const id of updated.keys()) if (!current.has(id)) updated.delete(id);
+    for (const row of value.upserts) updated.set(row.id, row);
+    if (value.order.length !== updated.size || current.size !== updated.size
+            || value.order.some(id => !updated.has(id))) {
+        snapshot = null;
+        throw new Error("Queue snapshot could not be reconciled");
+    }
+    rows = updated;
+    order = value.order;
+    nextCursor = value.nextCursor;
+    snapshot = value.snapshot;
+}
+
+function schedule() {
+    clearTimeout(timer);
+    if (authorization && !document.hidden && !pageCursor) {
+        timer = setTimeout(refresh, interval * (0.85 + Math.random() * 0.30));
+    }
+}
+
+function timings(start, received, url, version) {
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+        if (version !== generation || !authorization) return;
+        const entry = performance.getEntriesByName(url, "resource").at(-1);
+        const network = entry ? entry.transferSize + " B transferred" : "transfer size unavailable";
+        const paint = Math.round(performance.now() - start);
+        element("timings").textContent = Math.round(received - start) + " ms to response · " +
+            paint + " ms through the next rendered frame · " + network;
+        performance.measure("fastpath.queue.frame", {start, end: performance.now()});
+        performance.clearMeasures("fastpath.queue.frame");
+    }));
+}
+
+async function refresh() {
+    if (!authorization || document.hidden || activeRead) return;
+    const version = ++generation;
+    const controller = new AbortController();
+    activeRead = controller;
+    const start = performance.now();
+    try {
+        const params = filters();
+        let result;
+        if (pageCursor) {
+            params.set("page-size", "10");
+            params.set("cursor", pageCursor);
+            result = await api("alerts/queue?" + params, {signal: controller.signal});
+        } else {
+            result = await api("alerts/queue/changes?" + params, {
+                method: "POST", data: {snapshot}, signal: controller.signal,
+            });
+        }
+        const received = performance.now();
+        if (generation !== version) return;
+        if (pageCursor) {
+            rows = new Map(result.value.alerts.map(row => [row.id, row]));
+            order = [...rows.keys()];
+            nextCursor = result.value.nextCursor;
+        } else if (result.status !== 204) {
+            applyWindow(result.value);
+        }
+        if (result.status !== 204) render();
+        const label = pageCursor ? "Older alerts" : "Newest alerts";
+        element("notice").textContent = label + " · " + order.length +
+            " shown · checked " + new Date().toLocaleTimeString();
+        timings(start, received, result.url, version);
+    } catch (error) {
+        if (generation !== version) return;
+        if (error.status === 401 || error.status === 403) {
+            signOut("Queue access denied. Enter a credential with read access.");
+        } else {
+            snapshot = null;
+            element("notice").textContent = "Queue refresh failed. Displayed rows may be stale.";
+        }
+    } finally {
+        if (activeRead === controller) {
+            activeRead = null;
+            schedule();
+        }
+    }
+}
+
+function replaceRead(delay = 0, resetPage = true) {
+    stopRead();
+    snapshot = null;
+    if (resetPage) clearWindow();
+    if (!document.hidden) timer = setTimeout(refresh, delay);
+}
+
+async function acknowledge(id) {
+    if (!authorization || writes.has(id) || !ackEligible(rows.get(id)?.status)) return;
+    const identity = session;
+    writes.add(id);
+    render();
+    const path = "alert/" + encodeURIComponent(id);
+    const message = element("action-message");
+    let submitted = false;
+    const start = performance.now();
+    try {
+        const action = await api(path + "/action", {method: "PUT", data: {action: "ack"}});
+        submitted = true;
+        if (identity !== session) return;
+        const detail = await api(path);
+        if (identity !== session) return;
+        const actual = detail.value.alert;
+        if (actual.id !== id) throw new Error("Alert identity changed");
+        stopRead(); // Older reads may finish after the action's confirmed readback.
+        snapshot = null;
+        if (rows.has(id)) rows.set(id, {...rows.get(id), status: actual.status, updateTime: actual.updateTime});
+        render();
+        const elapsed = Math.round(performance.now() - start);
+        message.textContent = (action.status === 202 ? "Action accepted" : "Action read back") +
+            " · " + actual.resource + " · " + actual.status + " · " + elapsed + " ms";
+    } catch (error) {
+        if (identity !== session) return;
+        if (error.status === 401) {
+            signOut("Credential expired. Sign in again before checking the action.");
+        } else if (error.status === 403 && !submitted) {
+            message.textContent = "Your credential cannot acknowledge this alert.";
+        } else {
+            message.textContent = "Action outcome requires confirmation. Check the refreshed alert before retrying.";
+        }
+    } finally {
+        if (identity === session) {
+            writes.delete(id);
+            render();
+            // A read reconciles membership after action or ambiguous transport failure.
+            // Never replay an action on an HTTP or network error.
+            replaceRead(0, false);
+        }
+    }
+}
+
+element("access").addEventListener("submit", event => {
+    event.preventDefault();
+    const input = element("credential");
+    if (!window.isSecureContext) {
+        input.value = "";
+        element("notice").textContent = "Open this console over HTTPS to use a desk credential.";
+        return;
+    }
+    if (!input.value.trim()) return;
+    authorization = element("method").value + " " + input.value.trim();
+    input.value = "";
+    ++session;
+    clearWindow();
+    element("access").hidden = true;
+    element("desk").hidden = false;
+    element("notice").textContent = "Opening the queue…";
+    replaceRead(0);
+});
+element("logout").addEventListener("click", () => signOut());
+element("field").addEventListener("change", () => replaceRead(0));
+element("query").addEventListener("input", () => {
+    element("notice").textContent = "Searching…";
+    replaceRead(250);
+});
+element("refresh").addEventListener("click", () => replaceRead(0, false));
+element("newest").addEventListener("click", () => replaceRead(0));
+element("older").addEventListener("click", () => {
+    if (nextCursor) {
+        pageCursor = nextCursor;
+        nextCursor = null;
+        element("older").disabled = true;
+        replaceRead(0, false);
+    }
+});
+element("rows").addEventListener("click", event => {
+    const row = event.target.closest("button")?.closest("tr");
+    if (row) acknowledge(row.dataset.id);
+});
+document.addEventListener("visibilitychange", () => {
+    if (document.hidden) stopRead();
+    else replaceRead(0, false);
+});
+window.addEventListener("focus", () => {
+    if (!document.hidden && authorization) replaceRead(0, false);
+});
+window.addEventListener("pagehide", () => signOut());

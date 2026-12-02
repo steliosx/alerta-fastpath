@@ -1,0 +1,214 @@
+{
+  "git_head": "66493819cd317a2e7557eea0777da11fbff640af",
+  "source_sha256": {
+    "alerta/database/backends/postgres/base.py": "2f03978e218e2f2ca42be0e705aa5c0f82e2cdfce1339228d6a0a6a6ee9e9aef",
+    "alerta/database/backends/postgres/pool.py": "bb2f5a3a601fc20925c1a5284cc9afee15675996f85014452bb032aeed38b85a",
+    "alerta/management/views.py": "1abe5abb36dbcad7ef2c29b0edecd9233bea0bb3425d6f7cacc9f0dc30a28890",
+    "alerta/models/metrics.py": "13466520539fbc6c35a3becdb65f6dafe33a52c3ab7a9eba14455a09cad13c78",
+    "alerta/fastpath.py": "b4993912995ab2e25005f6b36789ff4cbd6621853c9272aefd089f10896734a4",
+    "bench/worker_metrics_trial.py": "75a3b6634caf2fd4c58f8881b25fef7b1b58cb218d3a2cd63b02849a84c32f35"
+  },
+  "python": "3.12.16",
+  "postgres": "18.6",
+  "clients": 4,
+  "rows": 1000,
+  "run_order": [
+    "immediate",
+    "batched"
+  ],
+  "transport": "Flask test client and private PostgreSQL Unix sockets",
+  "arms": {
+    "immediate": {
+      "timer_batch_size": 1,
+      "snapshot": false,
+      "count": {
+        "requests": 49,
+        "timer_upserts": 49,
+        "requests_per_s": 29.35,
+        "p95_ms": 152.789,
+        "pool_stages": {
+          "connect": {
+            "n": 3,
+            "p95_ms": 3.2676,
+            "total_ms": 7.432
+          },
+          "reset": {
+            "n": 49,
+            "p95_ms": 0.4693,
+            "total_ms": 13.099
+          },
+          "slot_wait": {
+            "n": 49,
+            "p95_ms": 0.8287,
+            "total_ms": 21.665
+          },
+          "sql_execute": {
+            "n": 196,
+            "p95_ms": 51.7952,
+            "total_ms": 3163.594
+          },
+          "writer_check": {
+            "n": 49,
+            "p95_ms": 0.6042,
+            "total_ms": 12.268
+          }
+        }
+      },
+      "durable_after_count": 49,
+      "scrape_flushes": 0,
+      "durable_after_scrape": 49,
+      "gtg": {
+        "requests": 49,
+        "timer_upserts": 0,
+        "requests_per_s": 521.42,
+        "p95_ms": 32.814,
+        "pool_stages": {
+          "reset": {
+            "n": 49,
+            "p95_ms": 29.3145,
+            "total_ms": 133.179
+          },
+          "slot_wait": {
+            "n": 49,
+            "p95_ms": 28.9835,
+            "total_ms": 191.896
+          },
+          "sql_execute": {
+            "n": 49,
+            "p95_ms": 1.917,
+            "total_ms": 28.422
+          },
+          "writer_check": {
+            "n": 49,
+            "p95_ms": 1.9938,
+            "total_ms": 42.009
+          }
+        }
+      },
+      "scrapes": {
+        "requests": 49,
+        "timer_upserts": 0,
+        "requests_per_s": 28.41,
+        "p95_ms": 205.009,
+        "pool_stages": {
+          "reset": {
+            "n": 49,
+            "p95_ms": 0.2687,
+            "total_ms": 8.065
+          },
+          "slot_wait": {
+            "n": 49,
+            "p95_ms": 0.4375,
+            "total_ms": 14.896
+          },
+          "sql_execute": {
+            "n": 343,
+            "p95_ms": 49.9439,
+            "total_ms": 3274.236
+          },
+          "writer_check": {
+            "n": 49,
+            "p95_ms": 0.3973,
+            "total_ms": 9.82
+          }
+        }
+      }
+    },
+    "batched": {
+      "timer_batch_size": 8,
+      "snapshot": true,
+      "count": {
+        "requests": 49,
+        "timer_upserts": 6,
+        "requests_per_s": 93.31,
+        "p95_ms": 72.167,
+        "pool_stages": {
+          "connect": {
+            "n": 3,
+            "p95_ms": 2.1197,
+            "total_ms": 5.769
+          },
+          "reset": {
+            "n": 49,
+            "p95_ms": 0.2096,
+            "total_ms": 7.204
+          },
+          "slot_wait": {
+            "n": 49,
+            "p95_ms": 0.4158,
+            "total_ms": 15.433
+          },
+          "sql_execute": {
+            "n": 153,
+            "p95_ms": 38.33,
+            "total_ms": 1297.523
+          },
+          "writer_check": {
+            "n": 49,
+            "p95_ms": 0.3849,
+            "total_ms": 9.059
+          }
+        }
+      },
+      "durable_after_count": 48,
+      "scrape_flushes": 1,
+      "durable_after_scrape": 49,
+      "gtg": {
+        "requests": 49,
+        "timer_upserts": 0,
+        "requests_per_s": 474.98,
+        "p95_ms": 35.143,
+        "pool_stages": {
+          "reset": {
+            "n": 49,
+            "p95_ms": 2.8218,
+            "total_ms": 114.789
+          },
+          "slot_wait": {
+            "n": 49,
+            "p95_ms": 32.3396,
+            "total_ms": 183.501
+          },
+          "sql_execute": {
+            "n": 49,
+            "p95_ms": 1.6928,
+            "total_ms": 33.878
+          },
+          "writer_check": {
+            "n": 49,
+            "p95_ms": 2.4081,
+            "total_ms": 44.739
+          }
+        }
+      },
+      "scrapes": {
+        "requests": 49,
+        "timer_upserts": 0,
+        "requests_per_s": 68.44,
+        "p95_ms": 83.09,
+        "pool_stages": {
+          "reset": {
+            "n": 49,
+            "p95_ms": 0.3321,
+            "total_ms": 8.339
+          },
+          "slot_wait": {
+            "n": 49,
+            "p95_ms": 0.406,
+            "total_ms": 14.889
+          },
+          "sql_execute": {
+            "n": 147,
+            "p95_ms": 57.9059,
+            "total_ms": 1952.938
+          },
+          "writer_check": {
+            "n": 49,
+            "p95_ms": 0.8245,
+            "total_ms": 11.276
+          }
+        }
+      }
+    }
+  }
+}

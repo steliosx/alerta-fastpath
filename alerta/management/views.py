@@ -12,7 +12,7 @@ from alerta.exceptions import ApiError, RejectException
 from alerta.models.alert import Alert
 from alerta.models.enums import Scope
 from alerta.models.heartbeat import Heartbeat
-from alerta.models.metrics import Counter, Gauge, Timer
+from alerta.models.metrics import Counter, Gauge, Timer, flush_local_timers
 from alerta.models.switch import Switch, SwitchState
 from alerta.utils.api import process_action
 from alerta.utils.audit import write_audit_trail
@@ -83,6 +83,8 @@ def manifest():
 @cross_origin()
 @permission(Scope.admin_management)
 def properties():
+    if current_app.extensions.get('fastpath_integrations'):
+        return Response('Process properties are private.\n', status=404, content_type='text/plain')
 
     properties = ''
 
@@ -225,17 +227,23 @@ def housekeeping():
         )
 
 
+def _management_metrics():
+    if current_app.config.get('FASTPATH_MONITOR_SNAPSHOT') is True and hasattr(db, 'management_snapshot'):
+        flush_local_timers()
+        models = {'counter': Counter, 'gauge': Gauge, 'timer': Timer}
+        return [models[row.type].from_record(row) for row in db.management_snapshot(total_alert_gauge)]
+
+    total_alert_gauge.set(Alert.get_count())
+    return Gauge.find_all() + Counter.find_all() + Timer.find_all()
+
+
 @mgmt.route('/management/status', methods=['OPTIONS', 'GET'])
 @cross_origin()
 @permission(Scope.read_management)
 def status():
 
     now = int(time.time() * 1000)
-    total_alert_gauge.set(Alert.get_count())
-
-    metrics = Gauge.find_all()
-    metrics.extend(Counter.find_all())
-    metrics.extend(Timer.find_all())
+    metrics = _management_metrics()
     metrics.extend(Switch.find_all())
 
     return jsonify(application='alerta', version=version_info(), time=now, uptime=int(now - started),
@@ -248,14 +256,10 @@ def status():
 def prometheus_metrics():
 
     now = int(time.time() * 1000)
-    total_alert_gauge.set(Alert.get_count())
-
-    metrics = Gauge.find_all()
-    metrics += Counter.find_all()
-    metrics += Timer.find_all()
+    metrics = _management_metrics()
 
     output = [metric.serialize(format='prometheus') for metric in metrics]
-    output += (
+    output.append(
         '# HELP alerta_uptime_msecs milliseconds since app has started\n'
         '# TYPE alerta_uptime_msecs counter\n'
         'alerta_uptime_msecs {uptime}\n'.format(

@@ -25,7 +25,7 @@ setuptools.setup(
         'blinker',
         'cryptography',
         'defusedxml',
-        'Flask>=2.0.1',
+        'Flask>=3.1',
         'Flask-Compress>=1.4.0',
         'Flask-Cors>=3.0.2',
         'gunicorn',

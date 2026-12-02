@@ -9,7 +9,7 @@ from uuid import uuid4
 from flask import current_app, g
 
 from alerta.app import alarm_model, db
-from alerta.database.base import Query
+from alerta.database.base import IngestMatch, Query
 from alerta.models.enums import ChangeType
 from alerta.models.history import History, RichHistory
 from alerta.models.note import Note
@@ -284,6 +284,16 @@ class Alert:
 
         return current_status, current_value, h_loop[1].status, h_loop[1].timeout
 
+    def _ingest_status_hook(self, matched, new_status):
+        if isinstance(matched, IngestMatch):
+            sender = Alert.from_db(db.load_ingest_sender(matched, self.customer))
+            with db.hold_ingest_lock():
+                responses = status_change_hook.send(sender, status=new_status, text=self.text)
+        else:
+            responses = status_change_hook.send(matched, status=new_status, text=self.text)
+        _, (_, status, text) = responses[0]
+        return status, text
+
     # de-duplicate an alert
     def deduplicate(self, duplicate_of) -> 'Alert':
         now = datetime.utcnow()
@@ -301,8 +311,7 @@ class Alert:
         self.last_receive_time = now
 
         if new_status != status:
-            r = status_change_hook.send(duplicate_of, status=new_status, text=self.text)
-            _, (_, new_status, text) = r[0]
+            new_status, text = self._ingest_status_hook(duplicate_of, new_status)
             self.update_time = now
 
             history = History(
@@ -341,7 +350,8 @@ class Alert:
     def update(self, correlate_with) -> 'Alert':
         now = datetime.utcnow()
 
-        self.previous_severity = db.get_severity(self)
+        self.previous_severity = (correlate_with.severity if isinstance(correlate_with, IngestMatch)
+                                  else db.get_severity(self))
         self.trend_indication = alarm_model.trend(self.previous_severity, self.severity)
 
         status, _, previous_status, _ = self._get_hist_info()
@@ -359,8 +369,7 @@ class Alert:
         self.last_receive_time = now
 
         if new_status != status:
-            r = status_change_hook.send(correlate_with, status=new_status, text=self.text)
-            _, (_, new_status, text) = r[0]
+            new_status, text = self._ingest_status_hook(correlate_with, new_status)
             self.update_time = now
         else:
             text = self.text

@@ -1,0 +1,548 @@
+{
+  "git_head": "35c73f5fc7582dd1c4d7b635f19e7566aeee1852",
+  "source_sha256": {
+    "bench/worker_contention.py": "7972be3e3b6cfa0326e7ba623fd394cea73abf19c92e2e94103a49d8d98b4a3c",
+    "bench/worker_metrics_trial.py": "fbbcf147a33e05b99f9c0b64efe6daf77b2429b741d82221a8872d1650d30b15",
+    "alerta/database/backends/postgres/pool.py": "bb2f5a3a601fc20925c1a5284cc9afee15675996f85014452bb032aeed38b85a"
+  },
+  "python": "3.12.16",
+  "postgres": "18.6",
+  "method": "separate Flask OS processes, threaded test clients, private PostgreSQL Unix sockets",
+  "pool_budget": 4,
+  "threads_total": 8,
+  "pool_timeout_seconds": 0.3,
+  "cycles": 12,
+  "period_seconds": 0.16,
+  "rows": 1000,
+  "order_workers": [
+    1,
+    2,
+    4
+  ],
+  "layouts": {
+    "1w_8t_4p": {
+      "alone": {
+        "foreground": {
+          "completed": 48,
+          "503": 0,
+          "successful_latency": {
+            "n": 48,
+            "p50_ms": 21.391,
+            "p95_ms": 34.613
+          },
+          "dispatch_lateness": {
+            "n": 48,
+            "p50_ms": 1.506,
+            "p95_ms": 2.813
+          }
+        },
+        "scrape": {
+          "completed": 0,
+          "503": 0,
+          "successful_latency": {
+            "n": 0,
+            "p50_ms": null,
+            "p95_ms": null
+          },
+          "dispatch_lateness": {
+            "n": 0,
+            "p50_ms": null,
+            "p95_ms": null
+          }
+        },
+        "scrape_wave_span": {
+          "n": 0,
+          "p50_ms": null,
+          "p95_ms": null
+        },
+        "pool_stages": {
+          "slot_wait": {
+            "n": 48,
+            "p50_ms": 0.005,
+            "p95_ms": 0.008
+          },
+          "writer_check": {
+            "n": 48,
+            "p50_ms": 0.651,
+            "p95_ms": 2.104
+          },
+          "sql_execute": {
+            "n": 150,
+            "p50_ms": 0.448,
+            "p95_ms": 1.585
+          },
+          "connect": {
+            "n": 2,
+            "p50_ms": 2.221,
+            "p95_ms": 2.871
+          },
+          "reset": {
+            "n": 48,
+            "p50_ms": 0.198,
+            "p95_ms": 0.859
+          }
+        }
+      },
+      "aligned": {
+        "foreground": {
+          "completed": 48,
+          "503": 0,
+          "successful_latency": {
+            "n": 48,
+            "p50_ms": 40.169,
+            "p95_ms": 94.147
+          },
+          "dispatch_lateness": {
+            "n": 48,
+            "p50_ms": 2.834,
+            "p95_ms": 6.13
+          }
+        },
+        "scrape": {
+          "completed": 48,
+          "503": 0,
+          "successful_latency": {
+            "n": 48,
+            "p50_ms": 63.05,
+            "p95_ms": 107.02
+          },
+          "dispatch_lateness": {
+            "n": 48,
+            "p50_ms": 2.68,
+            "p95_ms": 5.822
+          }
+        },
+        "scrape_wave_span": {
+          "n": 12,
+          "p50_ms": 3.316,
+          "p95_ms": 5.753
+        },
+        "pool_stages": {
+          "slot_wait": {
+            "n": 96,
+            "p50_ms": 0.013,
+            "p95_ms": 54.063
+          },
+          "writer_check": {
+            "n": 96,
+            "p50_ms": 0.344,
+            "p95_ms": 3.198
+          },
+          "sql_execute": {
+            "n": 312,
+            "p50_ms": 0.355,
+            "p95_ms": 1.478
+          },
+          "reset": {
+            "n": 96,
+            "p50_ms": 0.181,
+            "p95_ms": 1.138
+          }
+        }
+      },
+      "staggered": {
+        "foreground": {
+          "completed": 48,
+          "503": 0,
+          "successful_latency": {
+            "n": 48,
+            "p50_ms": 34.789,
+            "p95_ms": 52.293
+          },
+          "dispatch_lateness": {
+            "n": 48,
+            "p50_ms": 1.696,
+            "p95_ms": 4.069
+          }
+        },
+        "scrape": {
+          "completed": 48,
+          "503": 0,
+          "successful_latency": {
+            "n": 48,
+            "p50_ms": 25.597,
+            "p95_ms": 72.413
+          },
+          "dispatch_lateness": {
+            "n": 48,
+            "p50_ms": 0.08,
+            "p95_ms": 2.606
+          }
+        },
+        "scrape_wave_span": {
+          "n": 12,
+          "p50_ms": 118.062,
+          "p95_ms": 120.027
+        },
+        "pool_stages": {
+          "slot_wait": {
+            "n": 96,
+            "p50_ms": 0.006,
+            "p95_ms": 16.021
+          },
+          "writer_check": {
+            "n": 96,
+            "p50_ms": 0.286,
+            "p95_ms": 1.826
+          },
+          "sql_execute": {
+            "n": 309,
+            "p50_ms": 0.358,
+            "p95_ms": 1.39
+          },
+          "reset": {
+            "n": 96,
+            "p50_ms": 0.143,
+            "p95_ms": 0.685
+          }
+        }
+      }
+    },
+    "2w_4t_2p": {
+      "alone": {
+        "foreground": {
+          "completed": 48,
+          "503": 0,
+          "successful_latency": {
+            "n": 48,
+            "p50_ms": 27.242,
+            "p95_ms": 47.831
+          },
+          "dispatch_lateness": {
+            "n": 48,
+            "p50_ms": 0.119,
+            "p95_ms": 1.382
+          }
+        },
+        "scrape": {
+          "completed": 0,
+          "503": 0,
+          "successful_latency": {
+            "n": 0,
+            "p50_ms": null,
+            "p95_ms": null
+          },
+          "dispatch_lateness": {
+            "n": 0,
+            "p50_ms": null,
+            "p95_ms": null
+          }
+        },
+        "scrape_wave_span": {
+          "n": 0,
+          "p50_ms": null,
+          "p95_ms": null
+        },
+        "pool_stages": {
+          "slot_wait": {
+            "n": 48,
+            "p50_ms": 0.005,
+            "p95_ms": 0.009
+          },
+          "writer_check": {
+            "n": 48,
+            "p50_ms": 0.245,
+            "p95_ms": 0.854
+          },
+          "sql_execute": {
+            "n": 150,
+            "p50_ms": 0.272,
+            "p95_ms": 1.224
+          },
+          "reset": {
+            "n": 48,
+            "p50_ms": 0.146,
+            "p95_ms": 0.322
+          }
+        }
+      },
+      "aligned": {
+        "foreground": {
+          "completed": 48,
+          "503": 0,
+          "successful_latency": {
+            "n": 48,
+            "p50_ms": 42.785,
+            "p95_ms": 93.219
+          },
+          "dispatch_lateness": {
+            "n": 48,
+            "p50_ms": 1.617,
+            "p95_ms": 3.485
+          }
+        },
+        "scrape": {
+          "completed": 48,
+          "503": 0,
+          "successful_latency": {
+            "n": 48,
+            "p50_ms": 76.742,
+            "p95_ms": 133.19
+          },
+          "dispatch_lateness": {
+            "n": 48,
+            "p50_ms": 1.684,
+            "p95_ms": 4.657
+          }
+        },
+        "scrape_wave_span": {
+          "n": 12,
+          "p50_ms": 2.453,
+          "p95_ms": 5.257
+        },
+        "pool_stages": {
+          "slot_wait": {
+            "n": 96,
+            "p50_ms": 0.045,
+            "p95_ms": 60.754
+          },
+          "writer_check": {
+            "n": 96,
+            "p50_ms": 0.34,
+            "p95_ms": 2.68
+          },
+          "sql_execute": {
+            "n": 321,
+            "p50_ms": 0.311,
+            "p95_ms": 1.897
+          },
+          "reset": {
+            "n": 96,
+            "p50_ms": 0.169,
+            "p95_ms": 0.441
+          }
+        }
+      },
+      "staggered": {
+        "foreground": {
+          "completed": 48,
+          "503": 0,
+          "successful_latency": {
+            "n": 48,
+            "p50_ms": 35.83,
+            "p95_ms": 48.801
+          },
+          "dispatch_lateness": {
+            "n": 48,
+            "p50_ms": 0.904,
+            "p95_ms": 1.791
+          }
+        },
+        "scrape": {
+          "completed": 48,
+          "503": 0,
+          "successful_latency": {
+            "n": 48,
+            "p50_ms": 37.977,
+            "p95_ms": 93.891
+          },
+          "dispatch_lateness": {
+            "n": 48,
+            "p50_ms": 0.083,
+            "p95_ms": 2.165
+          }
+        },
+        "scrape_wave_span": {
+          "n": 12,
+          "p50_ms": 118.518,
+          "p95_ms": 120.04
+        },
+        "pool_stages": {
+          "slot_wait": {
+            "n": 96,
+            "p50_ms": 0.006,
+            "p95_ms": 35.185
+          },
+          "writer_check": {
+            "n": 96,
+            "p50_ms": 0.241,
+            "p95_ms": 1.578
+          },
+          "sql_execute": {
+            "n": 312,
+            "p50_ms": 0.278,
+            "p95_ms": 1.031
+          },
+          "reset": {
+            "n": 96,
+            "p50_ms": 0.169,
+            "p95_ms": 0.544
+          }
+        }
+      }
+    },
+    "4w_2t_1p": {
+      "alone": {
+        "foreground": {
+          "completed": 48,
+          "503": 0,
+          "successful_latency": {
+            "n": 48,
+            "p50_ms": 21.275,
+            "p95_ms": 38.748
+          },
+          "dispatch_lateness": {
+            "n": 48,
+            "p50_ms": 0.107,
+            "p95_ms": 0.145
+          }
+        },
+        "scrape": {
+          "completed": 0,
+          "503": 0,
+          "successful_latency": {
+            "n": 0,
+            "p50_ms": null,
+            "p95_ms": null
+          },
+          "dispatch_lateness": {
+            "n": 0,
+            "p50_ms": null,
+            "p95_ms": null
+          }
+        },
+        "scrape_wave_span": {
+          "n": 0,
+          "p50_ms": null,
+          "p95_ms": null
+        },
+        "pool_stages": {
+          "slot_wait": {
+            "n": 48,
+            "p50_ms": 0.007,
+            "p95_ms": 0.019
+          },
+          "writer_check": {
+            "n": 48,
+            "p50_ms": 0.219,
+            "p95_ms": 0.738
+          },
+          "sql_execute": {
+            "n": 148,
+            "p50_ms": 0.303,
+            "p95_ms": 1.187
+          },
+          "reset": {
+            "n": 48,
+            "p50_ms": 0.153,
+            "p95_ms": 0.592
+          }
+        }
+      },
+      "aligned": {
+        "foreground": {
+          "completed": 48,
+          "503": 0,
+          "successful_latency": {
+            "n": 48,
+            "p50_ms": 32.203,
+            "p95_ms": 73.22
+          },
+          "dispatch_lateness": {
+            "n": 48,
+            "p50_ms": 0.91,
+            "p95_ms": 1.401
+          }
+        },
+        "scrape": {
+          "completed": 48,
+          "503": 0,
+          "successful_latency": {
+            "n": 48,
+            "p50_ms": 48.467,
+            "p95_ms": 73.945
+          },
+          "dispatch_lateness": {
+            "n": 48,
+            "p50_ms": 0.115,
+            "p95_ms": 3.374
+          }
+        },
+        "scrape_wave_span": {
+          "n": 12,
+          "p50_ms": 1.048,
+          "p95_ms": 4.018
+        },
+        "pool_stages": {
+          "slot_wait": {
+            "n": 96,
+            "p50_ms": 0.022,
+            "p95_ms": 45.671
+          },
+          "writer_check": {
+            "n": 96,
+            "p50_ms": 0.172,
+            "p95_ms": 1.275
+          },
+          "sql_execute": {
+            "n": 326,
+            "p50_ms": 0.287,
+            "p95_ms": 8.957
+          },
+          "reset": {
+            "n": 96,
+            "p50_ms": 0.142,
+            "p95_ms": 0.389
+          }
+        }
+      },
+      "staggered": {
+        "foreground": {
+          "completed": 48,
+          "503": 0,
+          "successful_latency": {
+            "n": 48,
+            "p50_ms": 21.746,
+            "p95_ms": 46.414
+          },
+          "dispatch_lateness": {
+            "n": 48,
+            "p50_ms": 0.099,
+            "p95_ms": 3.1
+          }
+        },
+        "scrape": {
+          "completed": 48,
+          "503": 0,
+          "successful_latency": {
+            "n": 48,
+            "p50_ms": 24.157,
+            "p95_ms": 40.454
+          },
+          "dispatch_lateness": {
+            "n": 48,
+            "p50_ms": 0.089,
+            "p95_ms": 0.998
+          }
+        },
+        "scrape_wave_span": {
+          "n": 12,
+          "p50_ms": 119.187,
+          "p95_ms": 120.033
+        },
+        "pool_stages": {
+          "slot_wait": {
+            "n": 96,
+            "p50_ms": 0.007,
+            "p95_ms": 30.047
+          },
+          "writer_check": {
+            "n": 96,
+            "p50_ms": 0.276,
+            "p95_ms": 0.879
+          },
+          "sql_execute": {
+            "n": 334,
+            "p50_ms": 0.337,
+            "p95_ms": 0.957
+          },
+          "reset": {
+            "n": 96,
+            "p50_ms": 0.17,
+            "p95_ms": 0.572
+          }
+        }
+      }
+    }
+  }
+}

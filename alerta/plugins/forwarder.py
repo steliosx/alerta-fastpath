@@ -35,7 +35,7 @@ class Forwarder(PluginBase):
 
     def pre_receive(self, alert: 'Alert', **kwargs) -> 'Alert':
 
-        if is_in_xloop(base_url()):
+        if request.headers.get(X_LOOP_HEADER) and is_in_xloop(base_url()):
             http_origin = request.origin or '(unknown)'  # type: ignore
             raise ForwardingLoop(f'Alert forwarded by {http_origin} already processed by {base_url()}')
         return alert
@@ -71,7 +71,7 @@ class Forwarder(PluginBase):
 
     def take_action(self, alert: 'Alert', action: str, text: str, **kwargs) -> Any:
 
-        if is_in_xloop(base_url()):
+        if request.headers.get(X_LOOP_HEADER) and is_in_xloop(base_url()):
             http_origin = request.origin or '(unknown)'  # type: ignore
             raise ForwardingLoop('Action {} forwarded by {} already processed by {}'.format(
                 action, http_origin, base_url())
@@ -100,7 +100,7 @@ class Forwarder(PluginBase):
 
     def delete(self, alert: 'Alert', **kwargs) -> bool:
 
-        if is_in_xloop(base_url()):
+        if request.headers.get(X_LOOP_HEADER) and is_in_xloop(base_url()):
             http_origin = request.origin or '(unknown)'  # type: ignore
             raise ForwardingLoop(f'Delete forwarded by {http_origin} already processed by {base_url()}')
 

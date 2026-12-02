@@ -58,7 +58,9 @@ Fastpath sends `Cache-Control: private, no-store` on every application response,
 
 For the example local administrator, run `alertad user --email operator@example.org` once in the same configured environment and enter the password at the prompt. Check the account with `curl --user operator@example.org http://127.0.0.1:8080/alerts`, which also prompts for the password.
 
-## Custom Python plugins
+## Site-owned Python hooks
+
+Zabbix 7.0 LTS, the generic inbound mapper and tenant-routed outbound notifications are the supported external integrations. The production factory skips discovery of legacy vendor receivers. Use the [integration guide](integrations.md) for payloads, authentication, batching and delivery behavior. The Fastpath management properties endpoint returns 404 so receiver credentials, process environment and request headers stay private.
 
 Install each site's plugin distribution into its Fastpath virtual environment, keeping the fork as the provider of the `alerta` Python package. The plugin publishes its class under the existing `alerta.plugins` entry-point group. Add its name to the configured `PLUGINS` list in the desired execution order and keep any site-specific settings in the same Python configuration. Setting `PLUGINS` replaces the entire list, so include the built-in plugins the site uses.
 

@@ -1,0 +1,214 @@
+{
+  "source": "a75c7194a949d7b48c2a0ebfc57d49205fdc90d1",
+  "working_tree": false,
+  "rows": 1000,
+  "postgres": "postgres (PostgreSQL) 18.6",
+  "chromium": "158.0.8127.107",
+  "scenarios": [
+    {
+      "http_connections": [
+        {
+          "connection_id": 238,
+          "reused": true,
+          "connect_ms": 0,
+          "response_headers_ms": 14.764,
+          "protocol": "http/1.1"
+        },
+        {
+          "connection_id": 260,
+          "reused": false,
+          "connect_ms": 0.506,
+          "response_headers_ms": 15.229,
+          "protocol": "http/1.1"
+        },
+        {
+          "connection_id": 260,
+          "reused": true,
+          "connect_ms": 0,
+          "response_headers_ms": 17.155,
+          "protocol": "http/1.1"
+        },
+        {
+          "connection_id": 260,
+          "reused": true,
+          "connect_ms": 0,
+          "response_headers_ms": 15.094,
+          "protocol": "http/1.1"
+        }
+      ],
+      "browser_rtt_ms": 0,
+      "capped_down_mbps": 10,
+      "capped_up_mbps": 5,
+      "first_ten_visible_ms": [
+        110,
+        121
+      ],
+      "click_to_confirmed_readback_ms": 190,
+      "click_to_colleague_visible_ms": 373,
+      "resource_timing": [
+        {
+          "status": 200,
+          "transferred": 1633,
+          "encodedBody": 1333,
+          "decodedBody": 4563,
+          "responseMs": 24
+        },
+        {
+          "status": 204,
+          "transferred": 300,
+          "encodedBody": 0,
+          "decodedBody": 0,
+          "responseMs": 21
+        }
+      ],
+      "initial_and_poll_request_body_bytes": [
+        17,
+        617
+      ],
+      "table_transport": [
+        {
+          "rows": 10,
+          "encoding": "identity",
+          "body_bytes": 3533,
+          "transfer_bytes": 3833,
+          "response_ms": 22,
+          "next_frame_ms": 46
+        },
+        {
+          "rows": 100,
+          "encoding": "identity",
+          "body_bytes": 32601,
+          "transfer_bytes": 32901,
+          "response_ms": 44,
+          "next_frame_ms": 65
+        },
+        {
+          "rows": 10,
+          "encoding": "gzip",
+          "body_bytes": 814,
+          "transfer_bytes": 1114,
+          "response_ms": 17,
+          "next_frame_ms": 31
+        },
+        {
+          "rows": 100,
+          "encoding": "gzip",
+          "body_bytes": 3888,
+          "transfer_bytes": 4188,
+          "response_ms": 31,
+          "next_frame_ms": 39
+        }
+      ],
+      "action_writes": 1,
+      "hidden_refreshes": 0
+    },
+    {
+      "http_connections": [
+        {
+          "connection_id": 478,
+          "reused": true,
+          "connect_ms": 0,
+          "response_headers_ms": 52.664,
+          "protocol": "http/1.1"
+        },
+        {
+          "connection_id": 488,
+          "reused": false,
+          "connect_ms": 0.201,
+          "response_headers_ms": 51.899,
+          "protocol": "http/1.1"
+        },
+        {
+          "connection_id": 488,
+          "reused": true,
+          "connect_ms": 0,
+          "response_headers_ms": 52.197,
+          "protocol": "http/1.1"
+        },
+        {
+          "connection_id": 488,
+          "reused": true,
+          "connect_ms": 0,
+          "response_headers_ms": 52.252,
+          "protocol": "http/1.1"
+        }
+      ],
+      "browser_rtt_ms": 50,
+      "capped_down_mbps": 10,
+      "capped_up_mbps": 5,
+      "first_ten_visible_ms": [
+        132,
+        133
+      ],
+      "click_to_confirmed_readback_ms": 177,
+      "click_to_colleague_visible_ms": 460,
+      "resource_timing": [
+        {
+          "status": 200,
+          "transferred": 1662,
+          "encodedBody": 1362,
+          "decodedBody": 4563,
+          "responseMs": 57
+        },
+        {
+          "status": 204,
+          "transferred": 300,
+          "encodedBody": 0,
+          "decodedBody": 0,
+          "responseMs": 55
+        }
+      ],
+      "initial_and_poll_request_body_bytes": [
+        17,
+        618
+      ],
+      "table_transport": [
+        {
+          "rows": 10,
+          "encoding": "identity",
+          "body_bytes": 3532,
+          "transfer_bytes": 3832,
+          "response_ms": 57,
+          "next_frame_ms": 80
+        },
+        {
+          "rows": 100,
+          "encoding": "identity",
+          "body_bytes": 32599,
+          "transfer_bytes": 32899,
+          "response_ms": 82,
+          "next_frame_ms": 99
+        },
+        {
+          "rows": 10,
+          "encoding": "gzip",
+          "body_bytes": 815,
+          "transfer_bytes": 1115,
+          "response_ms": 55,
+          "next_frame_ms": 81
+        },
+        {
+          "rows": 100,
+          "encoding": "gzip",
+          "body_bytes": 3903,
+          "transfer_bytes": 4203,
+          "response_ms": 57,
+          "next_frame_ms": 68
+        }
+      ],
+      "action_writes": 1,
+      "hidden_refreshes": 0
+    }
+  ],
+  "driver_git_blobs": {
+    "bench/operator_browser.py": "956cf229b23969af96501408b073921128f79a0b",
+    "bench/operator_browser.cjs": "9389460fefbe4e5122be716ad29661bbc90220f4"
+  },
+  "lab_refresh_base_ms": 700,
+  "driver_resources": {
+    "cpu_quota_percent": 120,
+    "memory_max_MiB": 1250,
+    "nice": 12
+  },
+  "postgres_cluster": "disposable single writer, native pool 4, one Gunicorn worker with four threads"
+}

@@ -1,7 +1,7 @@
-from flask import g, jsonify, request
+from flask import current_app, g, jsonify, request
 from flask_cors import cross_origin
 
-from alerta.app import qb
+from alerta.app import db, qb
 from alerta.auth.decorators import permission
 from alerta.exceptions import ApiError, RejectException
 from alerta.models.alert import Alert
@@ -27,6 +27,20 @@ def task_status(task_id):
     return jsonify(status=task.status.lower(), id=task.id)
 
 
+def _bulk_ids(query):
+    if current_app.config.get('FASTPATH_BULK_ID_BATCHES'):
+        read_ids = getattr(db, 'get_bulk_alert_ids', None)
+        if read_ids is not None:
+            return read_ids(query)
+    return NotImplemented
+
+
+def _alert_batches(ids, customers):
+    for start in range(0, len(ids), 64):
+        for record in db.get_bulk_alert_batch(ids[start:start + 64], customers):
+            yield Alert.from_db(record)
+
+
 @api.route('/_bulk/alerts/status', methods=['OPTIONS', 'PUT'])
 @cross_origin()
 @permission(Scope.write_alerts)
@@ -40,11 +54,17 @@ def bulk_set_status():
     if not status:
         raise ApiError("must supply 'status' as json data", 400)
 
-    query = qb.alerts.from_params(request.args, customers=g.get('customers'))
-    alerts = Alert.find_all(query)
-
-    if not alerts:
-        raise ApiError('not found', 404)
+    customers = g.get('customers')
+    query = qb.alerts.from_params(request.args, customers=customers)
+    ids = _bulk_ids(query)
+    if ids is NotImplemented:
+        alerts = Alert.find_all(query)
+        if not alerts:
+            raise ApiError('not found', 404)
+    else:
+        if not ids:
+            raise ApiError('not found', 404)
+        alerts = _alert_batches(ids, customers)
 
     updated = []
     errors = []
@@ -82,7 +102,9 @@ def bulk_action_alert():
 
     customers = g.get('customers')
     query = qb.alerts.from_params(request.args, customers=customers)
-    alerts = [alert.id for alert in Alert.find_all(query)]
+    alerts = _bulk_ids(query)
+    if alerts is NotImplemented:
+        alerts = [alert.id for alert in Alert.find_all(query)]
 
     if not alerts:
         raise ApiError('not found', 404)

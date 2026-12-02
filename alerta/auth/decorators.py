@@ -42,7 +42,7 @@ def permission(scope=None):
             if key:
                 key_info = ApiKey.verify_key(key)
                 if not key_info:
-                    raise ApiError(f"API key parameter '{key}' is invalid", 401)
+                    raise ApiError('Invalid API key.', 401)
                 g.user_id = None
                 g.login = key_info.user
                 g.customers = [key_info.customer] if key_info.customer else []

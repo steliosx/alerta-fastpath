@@ -1,0 +1,12 @@
+{
+  "source": "5a88c0c91b2ae0779711c831c33108568d9fb11c",
+  "working_tree": false,
+  "rows": 1000,
+  "postgres": "postgres (PostgreSQL) 18.6",
+  "chromium": "158.0.8127.107",
+  "superseded_search_overwrites": 0,
+  "ambiguous_action_requests": 1,
+  "reconciled_status": "ack",
+  "observed_subsequent_unchanged_poll": true,
+  "persisted_ack_rows": 1
+}

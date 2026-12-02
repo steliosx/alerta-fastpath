@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Operator queue · Fastpath</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='operator/console.css') }}">
+  <script type="module" src="{{ url_for('static', filename='operator/console.js') }}"></script>
+</head>
+<body data-api-root="{{ request.script_root }}/" data-interval="{{ interval }}">
+<main>
+  <header><span class="brand">Fastpath</span><h1>Operator queue</h1></header>
+  <form id="access">
+    <label for="method">Credential type</label>
+    <select id="method"><option value="Key">API key</option><option value="Bearer">Bearer token</option></select>
+    <label for="credential">Credential</label>
+    <input id="credential" type="password" required autocomplete="off" spellcheck="false">
+    <button>Open queue</button>
+  </form>
+  <p id="notice" role="status" aria-live="polite">Use your desk credential to open the queue.</p>
+  <section id="desk" hidden aria-label="Alert queue">
+    <div class="toolbar">
+      <label>Filter <select id="field"><option value="q">Search expression</option><option value="resource">Exact resource</option><option value="event">Exact event</option><option value="environment">Exact environment</option><option value="severity">Exact severity</option><option value="status">Exact status</option><option value="service">Exact service</option><option value="receipt-id">Receipt ID</option><option value="id-prefix">ID prefix</option></select></label>
+      <label>Value <input type="search" id="query" autocomplete="off"></label>
+      <button id="refresh" type="button">Refresh</button>
+      <button id="logout" type="button">Sign out</button>
+    </div>
+    <p id="action-message" role="status" aria-live="polite"></p>
+    <div class="scroll"><table>
+      <thead><tr><th>Severity</th><th>Resource</th><th>Event</th><th>Environment</th><th>Status</th><th>Last received</th><th>Action</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table></div>
+    <div class="pages"><button id="newest" disabled>Newest</button><button id="older" disabled>Older</button></div>
+    <details><summary>Request timings</summary><p id="timings">Waiting for a request.</p></details>
+  </section>
+</main>
+</body></html>

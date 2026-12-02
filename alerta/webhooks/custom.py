@@ -1,4 +1,4 @@
-from flask import current_app, g, jsonify, request
+from flask import abort, after_this_request, current_app, g, jsonify, request
 from flask_cors import cross_origin
 
 from alerta.app import custom_webhooks
@@ -14,35 +14,50 @@ from alerta.utils.audit import write_audit_trail
 from . import webhooks
 
 
+@webhooks.before_request
+def bound_receiver_body():
+    if current_app.extensions.get('fastpath_integrations'):
+        limit = request.max_content_length
+        request.max_content_length = 262144 if limit is None else min(limit, 262144)
+        if request.content_length is not None and request.content_length > request.max_content_length:
+            abort(413)
+
+
 @webhooks.route('/webhooks/<webhook>', defaults={'path': ''}, methods=['OPTIONS', 'GET', 'POST'])
 @webhooks.route('/webhooks/<webhook>/<path:path>', methods=['OPTIONS', 'GET', 'POST'])
 @cross_origin()
 @permission(Scope.write_webhooks)
 def custom(webhook, path):
-    if webhook not in custom_webhooks.webhooks:
+    receivers = custom_webhooks.for_request()
+    if webhook not in receivers:
         raise ApiError(f"Custom webhook '{webhook}' not found.", 404)
 
-    try:
-        rv = custom_webhooks.webhooks[webhook].incoming(
-            path=path or request.path,
-            query_string=request.args,
-            payload=request.get_json(silent=True) or request.form or request.get_data(as_text=True)
-        )
-    except TypeError:
-        rv = custom_webhooks.webhooks[webhook].incoming(
-            query_string=request.args,
-            payload=request.get_json(silent=True) or request.form or request.get_data(as_text=True)
-        )
-    except AlertaException as e:
-        raise ApiError(e.message, code=e.code, errors=e.errors)
-    except Exception as e:
-        raise ApiError(str(e), 400)
+    if current_app.extensions.get('fastpath_integrations'):
+        if request.method != 'POST':
+            raise ApiError('Receiver requires POST.', 405)
+        if not request.is_json:
+            raise ApiError('Receiver requires JSON.', 415)
+        payload = request.get_json()
+        try:
+            rv = receivers[webhook].incoming(path, request.args, payload)
+        except ValueError as e:
+            raise ApiError(str(e), 400) from e
+    else:
+        rv = _legacy_receive(receivers[webhook], path)
 
     if isinstance(rv, Alert):
         rv = [rv]
 
     if isinstance(rv, list):
         alerts = []
+        if current_app.extensions.get('fastpath_integrations') and len(rv) > 1:
+            @after_this_request
+            def record_batch_progress(response):
+                # Only completed items form a retry-safe prefix. A failing item
+                # may already have committed before a later hook raised.
+                response.headers['X-Fastpath-Completed-Items'] = str(len(alerts))
+                return response
+
         for alert in rv:
             alert.customer = assign_customer(wanted=alert.customer)
 
@@ -89,3 +104,21 @@ def custom(webhook, path):
                                user=g.login, customers=g.customers, scopes=g.scopes, resource_id=None,
                                type='user-defined', request=request)
         return rv
+
+
+def _legacy_receive(receiver, path):
+    try:
+        return receiver.incoming(
+            path=path or request.path,
+            query_string=request.args,
+            payload=request.get_json(silent=True) or request.form or request.get_data(as_text=True)
+        )
+    except TypeError:
+        return receiver.incoming(
+            query_string=request.args,
+            payload=request.get_json(silent=True) or request.form or request.get_data(as_text=True)
+        )
+    except AlertaException as e:
+        raise ApiError(e.message, code=e.code, errors=e.errors)
+    except Exception as e:
+        raise ApiError(str(e), 400)

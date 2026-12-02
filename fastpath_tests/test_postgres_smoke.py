@@ -97,14 +97,57 @@ class PostgresSmokeTest(unittest.TestCase):
                 self.assertEqual(response.get_json()['alert']['id'], target['id'])
                 self.assertEqual(self.client.get(f'/alert/{value}', headers=east).status_code, 404)
 
+        self.check_operator_queue(west, east, target, decoy, repeated)
         self.check_counts_and_bulk(west, east, target, decoy, foreign)
         self.check_alert_notes(west, east, target, foreign)
         for kind, payload in [('heartbeat', {'origin': 'scope-probe'}), ('blackout', {'environment': 'Test'})]:
             self.check_customer_records(kind, payload, west, east)
         self.check_environment_and_service_counts(west, east)
+        self.check_atomic_key_usage()
+        self.check_bulk_id_work(west, east, target, decoy, foreign)
 
         self.assertEqual(self.client.delete(f'/key/{west_key}', headers=self.admin_headers).status_code, 200)
         self.assertEqual(self.client.get('/alerts', headers=west, query_string=query).status_code, 401)
+
+    def check_operator_queue(self, west, east, target, decoy, repeated):
+        import psycopg2
+
+        with closing(psycopg2.connect(self.uri)) as conn, conn.cursor() as cur:
+            cur.execute("UPDATE public.alerts SET last_receive_time='2026-01-01 00:00:00.123001' WHERE customer='west'")
+            conn.commit()
+
+        def get(route='/alerts/queue', headers=west, **params):
+            response = self.client.get(route, headers=headers, query_string=params)
+            self.assertEqual(response.status_code, 200)
+            return response.get_json()
+
+        first = get(**{'page-size': 1})
+        second = get(cursor=first['nextCursor'], **{'page-size': 1})
+        ids = [page['alerts'][0]['id'] for page in (first, second)]
+        self.assertEqual(ids, sorted([target['id'], decoy['id']], reverse=True))
+        self.assertEqual(first['asOf'], second['asOf'])
+        self.assertIsNone(second['nextCursor'])
+        self.assertNotIn('total', first)
+        self.assertEqual(set(first['alerts'][0]), {
+            'id', 'resource', 'event', 'severity', 'status', 'service', 'environment', 'customer',
+            'lastReceiveTime', 'updateTime', 'duplicateCount',
+        })
+        count = get('/alerts/queue/count', **{'as-of': first['asOf']})
+        self.assertEqual(count['total'], 2)
+        self.assertEqual(self.client.get('/alerts/queue', query_string={'cursor': first['nextCursor']},
+                                         headers=east).status_code, 400)
+        for params in [{'resource': 'node-alpha', 'service': 'Compute'},
+                       {'q': 'event:HighLoad AND resource:node-alpha'},
+                       {'receipt-id': repeated['lastReceiveId']}, {'id-prefix': repeated['lastReceiveId'][:12].upper()},
+                       {'resource': 'node-alpha', 'service-contains': 'OMP'}]:
+            with self.subTest(queue=params):
+                self.assertEqual([a['id'] for a in get(**params)['alerts']], [target['id']])
+        self.assertEqual(get(headers=east, **{'receipt-id': repeated['lastReceiveId']})['alerts'], [])
+        self.assertEqual(get(**{'id-prefix': '%'})['alerts'], [])
+        self.assertEqual(get(resource='~node')['alerts'], [])
+        self.assertEqual(get(**{'service-contains': '%'})['alerts'], [])
+        self.assertEqual(get(service='omp')['alerts'], [])
+        self.assertEqual(self.client.get('/alerts/queue').status_code, 401)
 
     def check_environment_and_service_counts(self, west, east):
         west_env = "Lab's west"
@@ -183,3 +226,73 @@ class PostgresSmokeTest(unittest.TestCase):
             self.assertEqual(self.client.get(path, headers=self.admin_headers).status_code, 200)
         self.assertEqual(self.client.delete(own, headers=west).status_code, 200)
         self.assertEqual(self.client.delete(global_record, headers=self.admin_headers).status_code, 200)
+
+    def check_atomic_key_usage(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from unittest.mock import patch
+
+        import psycopg2
+
+        from alerta.app import key_helper
+        from alerta.models.key import ApiKey
+
+        app = self.client.application
+        with app.app_context():
+            key = ApiKey(user='desk', customer='west', scopes=['read:alerts']).create()
+        headers = {'Authorization': 'Key ' + key.key}
+        with patch.dict(app.config, FASTPATH_ATOMIC_KEY_USAGE=True), closing(psycopg2.connect(self.uri)) as conn, conn.cursor() as cur:
+            def usage():
+                cur.execute('SELECT count, last_used_time FROM keys WHERE id=%s', (key.id,))
+                return cur.fetchone()
+
+            with app.test_request_context('/'):
+                first = ApiKey.verify_key(key.id)
+            self.assertEqual((first.id, first.count, first.last_used_time), (key.id, 0, None))
+            self.assertIsNotNone(usage()[1])
+            self.assertEqual(self.client.put('/_bulk/alerts/status', headers=headers, json={'status': 'ack'}).status_code, 403)
+            def get(_):
+                return app.test_client().get('/alerts/queue?page-size=1', headers=headers).status_code
+            with ThreadPoolExecutor(max_workers=4) as executor:
+                self.assertEqual(list(executor.map(get, range(12))), [200] * 12)
+            self.assertEqual(usage()[0], 14)
+            cur.execute("UPDATE keys SET expire_time='2000-01-01' WHERE id=%s", (key.id,))
+            conn.commit()
+            self.assertEqual(get(None), 401)
+            self.assertEqual(usage()[0], 14)
+            cur.execute("UPDATE keys SET expire_time=NULL, count=NULL WHERE id=%s", (key.id,))
+            conn.commit()
+            with app.test_request_context('/'):
+                self.assertIsNotNone(ApiKey.verify_key(key.key))
+                with patch.object(key_helper, 'api_key_expire_days', 0):
+                    self.assertIsNone(ApiKey.verify_key(key.key))
+            self.assertIsNone(usage()[0])
+            cur.execute('DELETE FROM keys WHERE id=%s', (key.id,))
+            conn.commit()
+            self.assertEqual(get(None), 401)
+
+    def check_bulk_id_work(self, west, east, target, decoy, foreign):
+        from types import SimpleNamespace
+        from unittest.mock import Mock, patch
+
+        from alerta.app import db
+        from alerta.views.bulk import _alert_batches
+        app = self.client.application
+        query = {'environment': 'Production', 'sort-by': 'resource'}
+        with patch.dict(app.config, FASTPATH_BULK_ID_BATCHES=True):
+            args = dict(headers=west, query_string=query)
+            updated = self.client.put('/_bulk/alerts/status', json={'status': 'ack'}, **args)
+            self.assertEqual(updated.status_code, 200)
+            self.assertCountEqual(updated.get_json()['updated'], [target['id'], decoy['id']])
+            self.assertEqual(self.client.get('/alert/' + foreign['id'], headers=east).get_json()['alert']['status'], foreign['status'])
+            missing = self.client.put('/_bulk/alerts/status', headers=west, query_string={'resource': 'missing'}, json={'status': 'ack'})
+            self.assertEqual(missing.status_code, 404)
+            delay = Mock(return_value=SimpleNamespace(id='sample-task'))
+            tasks = SimpleNamespace(action_alerts=SimpleNamespace(delay=delay))
+            with patch.dict('sys.modules', {'alerta.tasks': tasks}), patch.object(db, 'get_bulk_alert_batch', side_effect=AssertionError):
+                queued = self.client.put('/_bulk/alerts/action', json={'action': 'ack'}, **args)
+            self.assertEqual(queued.status_code, 202)
+            self.assertEqual(delay.call_args.args[0], updated.get_json()['updated'])
+            self.assertEqual(delay.call_args.args[-1], ['west'])
+            with app.app_context():
+                rows = list(_alert_batches([foreign['id'], decoy['id']], ['west']))
+                self.assertEqual([row.id for row in rows], [decoy['id']])

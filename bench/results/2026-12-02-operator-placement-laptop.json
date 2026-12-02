@@ -1,0 +1,160 @@
+{
+  "source": "66493819cd317a2e7557eea0777da11fbff640af",
+  "postgres": "postgres (PostgreSQL) 18.6",
+  "rows": 1000,
+  "profiles": [
+    {
+      "http_rtt_ms": 0,
+      "sql_rtt_ms": 0,
+      "persisted": 3,
+      "chromium": "158.0.8127.107",
+      "samples": [
+        {
+          "first_ten_visible_ms": 129,
+          "click_to_confirmed_ack_ms": 204
+        },
+        {
+          "first_ten_visible_ms": 115,
+          "click_to_confirmed_ack_ms": 217
+        },
+        {
+          "first_ten_visible_ms": 194,
+          "click_to_confirmed_ack_ms": 207
+        }
+      ]
+    },
+    {
+      "http_rtt_ms": 10,
+      "sql_rtt_ms": 0,
+      "persisted": 3,
+      "chromium": "158.0.8127.107",
+      "samples": [
+        {
+          "first_ten_visible_ms": 98,
+          "click_to_confirmed_ack_ms": 179
+        },
+        {
+          "first_ten_visible_ms": 123,
+          "click_to_confirmed_ack_ms": 145
+        },
+        {
+          "first_ten_visible_ms": 118,
+          "click_to_confirmed_ack_ms": 129
+        }
+      ]
+    },
+    {
+      "http_rtt_ms": 0,
+      "sql_rtt_ms": 10,
+      "persisted": 3,
+      "chromium": "158.0.8127.107",
+      "samples": [
+        {
+          "first_ten_visible_ms": 252,
+          "click_to_confirmed_ack_ms": 570
+        },
+        {
+          "first_ten_visible_ms": 229,
+          "click_to_confirmed_ack_ms": 522
+        },
+        {
+          "first_ten_visible_ms": 251,
+          "click_to_confirmed_ack_ms": 522
+        }
+      ]
+    },
+    {
+      "http_rtt_ms": 0,
+      "sql_rtt_ms": 50,
+      "persisted": 3,
+      "chromium": "158.0.8127.107",
+      "samples": [
+        {
+          "first_ten_visible_ms": 847,
+          "click_to_confirmed_ack_ms": 2073
+        },
+        {
+          "first_ten_visible_ms": 840,
+          "click_to_confirmed_ack_ms": 1862
+        },
+        {
+          "first_ten_visible_ms": 824,
+          "click_to_confirmed_ack_ms": 1920
+        }
+      ]
+    },
+    {
+      "http_rtt_ms": 50,
+      "sql_rtt_ms": 0,
+      "persisted": 3,
+      "chromium": "158.0.8127.107",
+      "samples": [
+        {
+          "first_ten_visible_ms": 128,
+          "click_to_confirmed_ack_ms": 231
+        },
+        {
+          "first_ten_visible_ms": 137,
+          "click_to_confirmed_ack_ms": 234
+        },
+        {
+          "first_ten_visible_ms": 128,
+          "click_to_confirmed_ack_ms": 238
+        }
+      ]
+    },
+    {
+      "http_rtt_ms": 100,
+      "sql_rtt_ms": 0,
+      "persisted": 3,
+      "chromium": "158.0.8127.107",
+      "samples": [
+        {
+          "first_ten_visible_ms": 225,
+          "click_to_confirmed_ack_ms": 254
+        },
+        {
+          "first_ten_visible_ms": 214,
+          "click_to_confirmed_ack_ms": 261
+        },
+        {
+          "first_ten_visible_ms": 223,
+          "click_to_confirmed_ack_ms": 228
+        }
+      ]
+    },
+    {
+      "http_rtt_ms": 0,
+      "sql_rtt_ms": 100,
+      "persisted": 3,
+      "chromium": "158.0.8127.107",
+      "samples": [
+        {
+          "first_ten_visible_ms": 844,
+          "click_to_confirmed_ack_ms": 3918
+        },
+        {
+          "first_ten_visible_ms": 863,
+          "click_to_confirmed_ack_ms": 3589
+        },
+        {
+          "first_ten_visible_ms": 830,
+          "click_to_confirmed_ack_ms": 3587
+        }
+      ]
+    }
+  ],
+  "method": "Private single writer, local HTTP and SQL; synthetic WAN on one leg per profile.",
+  "driver_revision": "a75c7194a949d7b48c2a0ebfc57d49205fdc90d1",
+  "driver_paths": [
+    "bench/site_placement.py",
+    "bench/operator_placement.cjs"
+  ],
+  "driver_resources": {
+    "cpu_quota_percent": 120,
+    "memory_max_MiB": 1250,
+    "nice": 12
+  },
+  "postgres_cluster": "disposable single writer, native pool 4, one Gunicorn worker with four threads",
+  "repetitions": 3
+}
