@@ -1,9 +1,16 @@
 # Modified for Alerta Fastpath: preserve all operands in PostgreSQL boolean searches.
+import re
+
 from pyparsing import (Forward, Group, Keyword, Literal, Optional,
                        ParseException, ParserElement, QuotedString, Regex,
                        Suppress, Word, infixNotation, opAssoc, printables)
 
 ParserElement.enablePackrat()
+
+
+def _validate_field_name(field):
+    if not isinstance(field, str) or not re.fullmatch(r'[A-Za-z_][A-Za-z_0-9]{0,62}', field):
+        raise ParseException('Expected a PostgreSQL field name.')
 
 
 def _next_param(params):
@@ -85,7 +92,7 @@ class SearchTerm:
             elif self.tokens.fieldname in ['correlate', 'service', 'tags']:
                 return f'\'{self.tokens.singleterm}\'=ANY("{self.tokens.field[0]}")'
             elif self.tokens.attr:
-                tokens_attr = self.tokens.attr.replace('_', 'attributes')
+                tokens_attr = 'attributes' if self.tokens.attr == '_' else self.tokens.attr
                 return f'"{tokens_attr}"::jsonb ->>\'{self.tokens.fieldname}\' ILIKE \'%%{self.tokens.singleterm}%%\''
             else:
                 return f'"{self.tokens.field[0]}" ILIKE \'%%{self.tokens.singleterm}%%\''
@@ -95,7 +102,7 @@ class SearchTerm:
             elif self.tokens.field[0] in ['correlate', 'service', 'tags']:
                 return f'\'{self.tokens.phrase}\'=ANY("{self.tokens.field[0]}")'
             elif self.tokens.attr:
-                tokens_attr = self.tokens.attr.replace('_', 'attributes')
+                tokens_attr = 'attributes' if self.tokens.attr == '_' else self.tokens.attr
                 return f'"{tokens_attr}"::jsonb ->>\'{self.tokens.fieldname}\' ~* \'\\y{self.tokens.phrase}\\y\''
             else:
                 return f'"{self.tokens.field[0]}" ~* \'\\y{self.tokens.phrase}\\y\''
@@ -139,6 +146,9 @@ class SearchTerm:
         raise ParseException(f'Search term did not match query syntax: {self.tokens}')
 
     def to_sql(self, params):
+        # JSON member names are bound as values below. Only a simple column
+        # identifier may appear in the generated SQL itself.
+        _validate_field_name(self.tokens.field[0])
         if 'singleterm' in self.tokens:
             if self.tokens.fieldname == '_exists_':
                 p = _next_param(params)
@@ -149,7 +159,7 @@ class SearchTerm:
                 params[p] = self.tokens.singleterm
                 return f'%({p})s=ANY("{self.tokens.field[0]}")'
             elif self.tokens.attr:
-                tokens_attr = self.tokens.attr.replace('_', 'attributes')
+                tokens_attr = 'attributes' if self.tokens.attr == '_' else self.tokens.attr
                 p_key = _next_param(params)
                 params[p_key] = self.tokens.fieldname
                 p_val = _next_param(params)
@@ -169,7 +179,7 @@ class SearchTerm:
                 params[p] = self.tokens.phrase
                 return f'%({p})s=ANY("{self.tokens.field[0]}")'
             elif self.tokens.attr:
-                tokens_attr = self.tokens.attr.replace('_', 'attributes')
+                tokens_attr = 'attributes' if self.tokens.attr == '_' else self.tokens.attr
                 p_key = _next_param(params)
                 params[p_key] = self.tokens.fieldname
                 p_val = _next_param(params)
@@ -289,7 +299,8 @@ class QueryParser:
 
     def parse(self, query, default_field=None):
         default_field = default_field or QueryParser.DEFAULT_FIELD
+        _validate_field_name(default_field)
         params = {}
         parsed = query_expr.parseString(query)[0]
         sql = parsed.to_sql(params)
-        return sql.replace('__default_field__', default_field), params
+        return sql.replace('"__default_field__"', f'"{default_field}"'), params

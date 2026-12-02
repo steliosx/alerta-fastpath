@@ -254,7 +254,10 @@ class Alert:
         return [(h.status, h.value) for h in self.get_alert_history(self, page=1, page_size=10) if h.status]
 
     def _get_hist_info(self, action=None):
-        h_loop = self.get_alert_history(alert=self)
+        if action in (ChangeType.unack, ChangeType.unshelve) or self.get_alert_history is not Alert.get_alert_history:
+            h_loop = self.get_alert_history(alert=self)
+        else:
+            h_loop = [RichHistory.from_db(row) for row in db.get_recent_alert_history(self)]
         if not h_loop:
             return None, None, None, None
 
@@ -516,6 +519,10 @@ class Alert:
     @staticmethod
     def get_counts_by_status(query: Query = None) -> Dict[str, Any]:
         return db.get_counts_by_status(query)
+
+    @staticmethod
+    def get_severity_status_counts(query: Query = None) -> Tuple[Dict[str, int], Dict[str, int]]:
+        return db.get_severity_status_counts(query)
 
     # top 10 alerts
     @staticmethod

@@ -131,7 +131,9 @@ class Logger:
     @staticmethod
     def log_response(response):
         request_protocol = request.environ['SERVER_PROTOCOL']
-        current_app.logger.info(f'"{request.method} {request.path} {request_protocol}" {response.status_code} {response.content_length}')
+        path = request.url_rule.rule if request.blueprint == 'webhooks' else request.path
+        current_app.logger.info('"%s %s %s" %s %s', request.method, path, request_protocol,
+                                response.status_code, response.content_length)
         return response
 
 
@@ -158,9 +160,14 @@ class ContextFilter(logging.Filter):
             record.request_id = g.request_id if hasattr(g, 'request_id') else '-'
             record.endpoint = request.endpoint
             record.method = request.method
-            record.url = request.url
-            record.reqargs = request.args
-            record.data = request.get_data(as_text=True)
+            if request.blueprint == 'webhooks':
+                record.url = request.url_rule.rule
+                record.reqargs = {}
+                record.data = None
+            else:
+                record.url = request.url
+                record.reqargs = request.args
+                record.data = request.get_data(as_text=True)
             record.remote_addr = request.remote_addr
             record.user = g.login if hasattr(g, 'login') else None
         else:

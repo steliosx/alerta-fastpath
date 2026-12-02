@@ -52,3 +52,18 @@ The example issues one seed and five warm-up duplicates per client, then distrib
 The driver reads its credential exclusively from the explicit owner-only regular file, uses direct loopback connections and closes responses to redirects. Its JSON includes aggregate measurements and benchmark-generated error codes. Keep the databases, key file and service logs inside the disposable lab.
 
 For offline checks from the checkout, run `python3 -m unittest discover -s fastpath_tests -p test_bench.py`.
+
+## Compare native pooling, PgBouncer and direct connections
+
+Run the four-arm HTTP comparison as an unprivileged user on a dedicated Linux lab host. Install the Fastpath wheel in the active virtual environment, install PostgreSQL server and client tools, and put `pgbouncer` on PATH. The checkout needs the baseline Git object `317457e5d530a49e02811e50101fc9eb5123ed30`. Set `FASTPATH_PG_BINDIR` if `pg_config --bindir` points to a different server installation.
+
+```bash
+.venv/bin/python bench/pool_matrix.py --disposable-local \
+  --rows 100000 --repetitions 4 --reads 64 --writes 128 > matrix.json
+```
+
+The harness creates its own PostgreSQL cluster and expiring API key. Each arm gets a fresh clone of the same analyzed seed, an ID-prefix index, one Gunicorn process with eight threads, eight clients and the same alert plugin configuration. One arm loads the original Fastpath source at the pinned commit with direct connections. The three candidate arms use direct connections, transaction-mode PgBouncer capped at eight database connections, or a native pool of eight. Every worker checks its imported source. PostgreSQL and PgBouncer listen on private local sockets. HTTP stays on loopback.
+
+Each rotation changes which arm runs first. Read cases cover exact ID, whole-table count, the first sorted page and a selective three-term search. Write cases cover fresh alerts, duplicates, changed-severity correlations and operator acknowledgements. The driver verifies IDs, ordering and distributions on reads, validates write responses and queries PostgreSQL independently for persisted state. Warm-up requests are excluded from latency and throughput. The PostgreSQL session counter is an observed delta and includes verification traffic. Use end-to-end throughput and tail latency to make the pooling decision. A single host cannot supply evidence about a WAN partition, a production plugin or a different database connection budget.
+
+Add `--index-trial` on a server with `pg_trgm` available to compare the seed indexes, a covering timestamp index, a severity trigram index and their combination. Each treatment gets a distinct clone. The report includes query plans, measured execution time and buffers, ordered IDs, bucket counts, index storage and WAL for a 256-row update. These SQL measurements supplement the HTTP results. They apply no migration to a deployed database.

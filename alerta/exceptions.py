@@ -65,6 +65,13 @@ class ApiError(BaseError):
     pass
 
 
+class DatabaseUnavailable(ApiError):
+    code = 503
+
+    def __init__(self):
+        super().__init__('A writable database connection is unavailable.')
+
+
 class BasicAuthError(BaseError):
     pass
 
@@ -96,7 +103,10 @@ def handle_http_error(error: HTTPException) -> Tuple[Response, int]:
 
 
 def handle_api_error(error: ApiError) -> Tuple[Response, int]:
-    if error.code >= 500:
+    if g.get('db_unavailable'):
+        error = DatabaseUnavailable()
+        current_app.logger.warning(error.message)
+    elif error.code >= 500:
         current_app.logger.exception(error)
     return jsonify({
         'status': 'error',
@@ -123,6 +133,8 @@ def handle_exception(error: Exception) -> Union[Tuple[Response, int], Exception]
     if isinstance(error, RoutingException):
         return error
 
+    if g.get('db_unavailable'):
+        return handle_api_error(DatabaseUnavailable())
     current_app.logger.exception(error)
     current_app.logger.exception(traceback.format_exc())
     return jsonify({

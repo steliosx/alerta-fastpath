@@ -40,6 +40,10 @@ class Config:
         config['DATABASE_NAME'] = get_config('DATABASE_NAME', default=None, type=str, config=config)
         config['DATABASE_SCHEMA'] = get_config('DATABASE_SCHEMA', default='public', type=str, config=config)
 
+        # Keep raw environment values until PostgreSQL validates the final config.
+        for key in ('FASTPATH_POOL_SIZE', 'FASTPATH_POOL_TIMEOUT'):
+            config[key] = get_config(key, config=config)
+
         config['AUTH_REQUIRED'] = get_config('AUTH_REQUIRED', default=None, type=bool, config=config)
         config['AUTH_PROVIDER'] = get_config('AUTH_PROVIDER', default=None, type=str, config=config)
         config['ADMIN_USERS'] = get_config('ADMIN_USERS', default=[], type=list, config=config)

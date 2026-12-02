@@ -42,15 +42,17 @@ class PostgresSmokeTest(unittest.TestCase):
 
     def issue_key(self, customer):
         response = self.client.post('/key', headers=self.admin_headers, json={
-            'user': f'{customer}-writer', 'customer': customer, 'scopes': ['read:alerts', 'write:alerts'],
+            'user': f'{customer}-writer', 'customer': customer,
+            'scopes': ['read:alerts', 'write:alerts', 'read:oembed', 'read:heartbeats', 'write:heartbeats',
+                       'read:blackouts', 'write:blackouts'],
         })
         self.assertEqual(response.status_code, 201)
         return response.get_json()['key']
 
-    def post_alert(self, headers, resource):
+    def post_alert(self, headers, resource, **fields):
         response = self.client.post('/alert', headers=headers, json={
             'resource': resource, 'environment': 'Production', 'event': 'HighLoad',
-            'severity': 'major', 'service': ['Compute'],
+            'severity': 'major', 'service': ['Compute'], **fields,
         })
         self.assertEqual(response.status_code, 201)
         return response.get_json()['alert']
@@ -83,8 +85,101 @@ class PostgresSmokeTest(unittest.TestCase):
                 self.assertEqual(response.status_code, 200)
                 body = response.get_json()
                 self.assertEqual(body['total'], 1)
+                self.assertEqual(body['severityCounts'], {expected['severity']: 1})
+                self.assertEqual(body['statusCounts'], {expected['status']: 1})
                 self.assertEqual([row['id'] for row in body['alerts']], [expected['id']])
         self.assertEqual(self.client.get(f'/alert/{foreign["id"]}', headers=west).status_code, 404)
+        self.assertNotEqual(repeated['lastReceiveId'], target['id'])
+        for value in (target['id'], target['id'].upper(), target['id'][:-1], repeated['lastReceiveId']):
+            with self.subTest(lookup=value):
+                response = self.client.get(f'/alert/{value}', headers=west)
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.get_json()['alert']['id'], target['id'])
+                self.assertEqual(self.client.get(f'/alert/{value}', headers=east).status_code, 404)
+
+        self.check_counts_and_bulk(west, east, target, decoy, foreign)
+        self.check_alert_notes(west, east, target, foreign)
+        for kind, payload in [('heartbeat', {'origin': 'scope-probe'}), ('blackout', {'environment': 'Test'})]:
+            self.check_customer_records(kind, payload, west, east)
+        self.check_environment_and_service_counts(west, east)
 
         self.assertEqual(self.client.delete(f'/key/{west_key}', headers=self.admin_headers).status_code, 200)
         self.assertEqual(self.client.get('/alerts', headers=west, query_string=query).status_code, 401)
+
+    def check_environment_and_service_counts(self, west, east):
+        west_env = "Lab's west"
+        services = [f'service-{n:04d}' for n in range(1001)]
+        first = self.post_alert(west, 'list-one', environment=west_env, service=services)
+        second = self.post_alert(west, 'list-two', environment=west_env, severity='warning', service=[services[0]])
+        self.post_alert(east, 'east-only', environment='A-foreign', service=['private-east'])
+
+        def listing(route, **params):
+            response = self.client.get('/' + route, headers=west, query_string=params)
+            self.assertEqual(response.status_code, 200)
+            return response.get_json()
+
+        expected = {'environment': west_env, 'count': 2, 'severityCounts': {'major': 1, 'warning': 1},
+                    'statusCounts': {first['status']: 2}}
+        self.assertEqual(first['status'], second['status'])
+        page = listing('environments', **{'page-size': 1})
+        self.assertEqual((page['total'], page['pages'], page['more'], page['environments']), (2, 2, True, [expected]))
+        page = listing('environments', **{'page-size': 1, 'page': 2, 'environment': west_env})
+        self.assertEqual(page['environments'], [
+            {'environment': 'Production', 'count': 0, 'severityCounts': {}, 'statusCounts': {}},
+        ])
+
+        result = listing('services')
+        self.assertEqual(result['total'], 1000)
+        self.assertEqual(result['services'][0], {**expected, 'service': services[0]})
+        self.assertEqual([(row['environment'], row['service']) for row in result['services']],
+                         [(west_env, service) for service in services[:1000]])
+        self.assertEqual(result['services'][-1], {
+            'environment': west_env, 'service': services[999], 'count': 1,
+            'severityCounts': {'major': 1}, 'statusCounts': {first['status']: 1},
+        })
+
+    def check_counts_and_bulk(self, west, east, target, decoy, foreign):
+        self.post_alert(self.admin_headers, 'global-row')
+        for headers, total in [(west, 2), (east, 1), (self.admin_headers, 4)]:
+            counts = self.client.get('/alerts/count', headers=headers).get_json()
+            self.assertEqual((counts['total'], counts['severityCounts'], counts['statusCounts']),
+                             (total, {'major': total}, {target['status']: total}))
+            embed = self.client.get('/oembed', query_string={
+                'url': '/alerts/count?severity=major&severity=minor', 'title': 'Fixture',
+            }, headers=headers)
+            self.assertEqual(embed.status_code, 200)
+            self.assertIn(f'<b>{total}</b>', embed.get_json()['html'])
+        for path in ['/alerts', '/alerts/count']:
+            empty = self.client.get(path, headers=west, query_string={'resource': 'absent'}).get_json()
+            self.assertEqual((empty['total'], empty['severityCounts'], empty['statusCounts']), (0, {}, {}))
+        response = self.client.put('/_bulk/alerts/tag', headers=west, json={'tags': ['scoped']})
+        self.assertEqual(response.status_code, 200)
+        self.assertCountEqual(response.get_json()['updated'], [target['id'], decoy['id']])
+        self.assertNotIn('scoped', self.client.get(f'/alert/{foreign["id"]}', headers=east).get_json()['alert']['tags'])
+
+    def check_alert_notes(self, west, east, target, foreign):
+        parent = f'/alert/{foreign["id"]}'
+        created = self.client.put(f'{parent}/note', headers=east, json={'text': 'original'})
+        self.assertEqual(created.status_code, 201)
+        note_id = created.get_json()['id']
+        wrong_parent = f'/alert/{target["id"]}/note/{note_id}'
+        self.assertEqual(self.client.put(wrong_parent, headers=west, json={'text': 'update'}).status_code, 404)
+        self.assertEqual(self.client.delete(wrong_parent, headers=west).status_code, 404)
+        notes = self.client.get(f'{parent}/notes', headers=east).get_json()['notes']
+        self.assertEqual([(n['id'], n['text']) for n in notes], [(note_id, 'original')])
+        self.assertEqual(self.client.delete(f'{parent}/note/{note_id}', headers=east).status_code, 200)
+
+    def check_customer_records(self, kind, payload, west, east):
+        def create(headers):
+            response = self.client.post(f'/{kind}', headers=headers, json=payload)
+            self.assertEqual(response.status_code, 201)
+            return f'/{kind}/{response.get_json()["id"]}'
+
+        own, other, global_record = [create(headers) for headers in (west, east, self.admin_headers)]
+        self.assertEqual(self.client.get(own, headers=west).status_code, 200)
+        for path in (other, global_record):
+            self.assertEqual(self.client.get(path, headers=west).status_code, 404)
+            self.assertEqual(self.client.delete(path, headers=west).status_code, 404)
+            self.assertEqual(self.client.get(path, headers=self.admin_headers).status_code, 200)
+        self.assertEqual(self.client.delete(own, headers=west).status_code, 200)
+        self.assertEqual(self.client.delete(global_record, headers=self.admin_headers).status_code, 200)
