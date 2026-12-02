@@ -1,5 +1,6 @@
 import logging
 import os
+import re
 import time
 from collections import namedtuple
 from contextlib import closing
@@ -23,6 +24,7 @@ from .pool import PostgresEngine, pool_settings
 from .utils import Alerts, Query
 
 MAX_RETRIES = 5
+CANONICAL_UUID = re.compile(r'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}')
 
 
 class HistoryAdapter:
@@ -315,11 +317,19 @@ class Backend(Database):
                                         'change': history}, returning=True)
 
     def get_alert(self, id, customers=None):
-        select = """
+        customer = 'customer=ANY(%(customers)s)' if customers else '1=1'
+        if CANONICAL_UUID.fullmatch(id):
+            record = self._fetchone(f'SELECT * FROM alerts WHERE id=%(id)s AND {customer}',
+                                    {'id': id, 'customers': customers})
+            if record is not None:
+                return record
+
+        # A complete incoming UUID can also identify a duplicate's last receipt.
+        select = f"""
             SELECT * FROM alerts
              WHERE (id ~* (%(id)s) OR last_receive_id ~* (%(id)s))
                AND {customer}
-        """.format(customer='customer=ANY(%(customers)s)' if customers else '1=1')
+        """
         return self._fetchone(select, {'id': '^' + id, 'customers': customers})
 
     # STATUS, TAGS, ATTRIBUTES

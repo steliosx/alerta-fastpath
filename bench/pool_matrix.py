@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import platform
+import re
 import secrets
 import shutil
 import signal
@@ -213,7 +214,7 @@ def lifecycle_trial(request, writes, sql):
 
 
 def app_trial(arm, lab, env, key, rows, reads, writes, fixtures, sql):
-    directory = lab / "baseline" if arm == "before" else ROOT
+    directory = lab / ("baseline" if arm == "before" else "candidate")
     port = POOL_PORT if arm == "pgbouncer" else DB_PORT
     app_env = dict(
         env,
@@ -251,7 +252,14 @@ def app_trial(arm, lab, env, key, rows, reads, writes, fixtures, sql):
             }
             duplicates = run_target(request, fixtures, 2)
             if not duplicates["passed"] or duplicates["accepted_measured"] != writes:
-                raise RuntimeError(f"Duplicate validation failed: {duplicates['error_counts']}")
+                # Only emit aggregate statuses and exception class names. Raw
+                # service logs can contain synthetic credentials and SQL values.
+                log = (lab / "gunicorn.log").read_text(errors="replace")
+                errors = sorted(set(re.findall(r"^([\w.]+(?:Error|Violation|Failure)):", log, re.M)))
+                raise RuntimeError(
+                    f"{arm} duplicate validation failed in {duplicates['phase']}: "
+                    f"{duplicates['http_statuses']} {duplicates['error_counts']} {errors}"
+                )
             results["duplicate"] = duplicates["metrics"]
             results.update(lifecycle_trial(request, writes, sql))
             db_rows = sql(
@@ -345,12 +353,14 @@ FASTPATH_POOL_TIMEOUT = 4
     if os.environ.get("FASTPATH_PG_SHAREDIR"):
         init += ["-L", os.environ["FASTPATH_PG_SHAREDIR"]]
     cmd("initdb", *init)
-    baseline = lab / "baseline"
-    baseline.mkdir()
-    with open(lab / "source.tar", "wb") as archive:
-        subprocess.run(["git", "-C", str(ROOT), "archive", BASE, "alerta"], stdout=archive, check=True)
-    with tarfile.open(lab / "source.tar") as archive:
-        archive.extractall(baseline, filter="data")
+    source = subprocess.check_output(["git", "-C", str(ROOT), "rev-parse", "HEAD"], text=True).strip()
+    for directory, commit in (("baseline", BASE), ("candidate", source)):
+        destination = lab / directory
+        destination.mkdir()
+        with open(lab / "source.tar", "wb") as archive:
+            subprocess.run(["git", "-C", str(ROOT), "archive", commit, "alerta"], stdout=archive, check=True)
+        with tarfile.open(lab / "source.tar") as archive:
+            archive.extractall(destination, filter="data")
     (lab / "users").write_text(f'"bench" "{secret}"\n')
     (lab / "bouncer.ini").write_text(f"""[databases]
 sample = host={lab} port={DB_PORT} dbname=sample
@@ -390,7 +400,7 @@ max_db_connections = {CLIENTS}
                 "--duration",
                 "3600",
             ],
-            dict(env, DATABASE_URL=db_url("seed", lab)),
+            dict(env, DATABASE_URL=db_url("seed", lab), PYTHONPATH=str(lab / "candidate")),
             lab,
         )
         if len(key) != 40:
@@ -420,11 +430,9 @@ max_db_connections = {CLIENTS}
                 results.append(dict(rep=rep, **row))
                 cmd("dropdb", "sample")
                 print(f"Passed repetition {rep + 1}, {arm}", file=sys.stderr, flush=True)
-        return dict(
+        report = dict(
             schema=1,
-            source=subprocess.check_output(
-                ["git", "-C", str(ROOT), "rev-parse", "HEAD"], text=True
-            ).strip(),
+            source=source,
             baseline=BASE,
             postgres=cmd("postgres", "--version"),
             pgbouncer=command([pgb, "--version"], env, lab).splitlines()[0],
@@ -436,6 +444,10 @@ max_db_connections = {CLIENTS}
             writes=args.writes,
             results=results,
         )
+        if args.index_trial:
+            from read_index_trial import run_read_index_trial
+            report["read_index_trial"] = run_read_index_trial(cmd, sql, rows=args.rows, source_root=lab / "candidate")
+        return report
     finally:
         cmd("pg_ctl", "-D", lab / "pg", "-m", "fast", "-w", "stop")
 
@@ -443,6 +455,7 @@ max_db_connections = {CLIENTS}
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--disposable-local", action="store_true", required=True)
+    parser.add_argument("--index-trial", action="store_true", help="Compare optional listing and search indexes on separate clones")
     parser.add_argument("--rows", type=int, choices=(1000, 100000), default=1000)
     parser.add_argument("--repetitions", type=int, choices=range(1, 5), default=4)
     parser.add_argument("--reads", type=int, choices=(16, 32, 64, 128), default=64)

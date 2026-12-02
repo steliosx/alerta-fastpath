@@ -89,6 +89,13 @@ class PostgresSmokeTest(unittest.TestCase):
                 self.assertEqual(body['statusCounts'], {expected['status']: 1})
                 self.assertEqual([row['id'] for row in body['alerts']], [expected['id']])
         self.assertEqual(self.client.get(f'/alert/{foreign["id"]}', headers=west).status_code, 404)
+        self.assertNotEqual(repeated['lastReceiveId'], target['id'])
+        for value in (target['id'], target['id'].upper(), target['id'][:-1], repeated['lastReceiveId']):
+            with self.subTest(lookup=value):
+                response = self.client.get(f'/alert/{value}', headers=west)
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.get_json()['alert']['id'], target['id'])
+                self.assertEqual(self.client.get(f'/alert/{value}', headers=east).status_code, 404)
 
         self.check_counts_and_bulk(west, east, target, decoy, foreign)
         self.check_alert_notes(west, east, target, foreign)

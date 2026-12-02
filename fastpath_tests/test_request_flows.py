@@ -20,6 +20,28 @@ from alerta.webhooks import webhooks
 
 
 class RequestFlowTest(unittest.TestCase):
+    def test_alert_uuid_uses_one_scoped_primary_key_lookup(self):
+        backend = Backend()
+        ident = '80e09eee-73dc-430c-b2c9-107bc1f3bce3'
+        row = object()
+        customers = ['west']
+        with patch.object(backend, '_fetchone', return_value=row) as fetch:
+            self.assertIs(backend.get_alert(ident, customers), row)
+            sql, params = fetch.call_args.args
+            self.assertEqual(fetch.call_count, 1)
+            self.assertIn('WHERE id=%(id)s AND customer=ANY(%(customers)s)', sql)
+            self.assertEqual(params, {'id': ident, 'customers': customers})
+            self.assertNotIn('~*', sql)
+
+        for value in (ident, ident[:8], ident.upper(), 'site-custom-001'):
+            with self.subTest(value=value), patch.object(backend, '_fetchone') as fetch:
+                fetch.side_effect = [None, row] if value == ident else [row]
+                self.assertIs(backend.get_alert(value, customers), row)
+                sql, params = fetch.call_args.args
+                self.assertIn('last_receive_id ~*', sql)
+                self.assertIn('customer=ANY(%(customers)s)', sql)
+                self.assertEqual(params, {'id': '^' + value, 'customers': customers})
+
     def test_transition_history_keeps_order_and_only_decodes_needed_rows(self):
         app = Flask(__name__)
         app.config['HISTORY_LIMIT'] = 100

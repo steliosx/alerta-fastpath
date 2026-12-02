@@ -51,5 +51,5 @@ jobs:
         env:
           FASTPATH_PG_BINDIR: /usr/lib/postgresql/16/bin
         run: |
-          .venv/bin/python bench/pool_matrix.py --disposable-local --rows 100000 --reads 64 --writes 128 --repetitions 4 > "$RUNNER_TEMP/matrix.json"
-          echo "FASTPATH_MATRIX_JSON=$(cat "$RUNNER_TEMP/matrix.json")"
+          .venv/bin/python bench/pool_matrix.py --disposable-local --rows 100000 --reads 64 --writes 128 --repetitions 4 --index-trial > "$RUNNER_TEMP/matrix.json"
+          gzip -c "$RUNNER_TEMP/matrix.json" | base64 -w 512 | sed 's/^/FASTPATH_MATRIX_GZIP /'

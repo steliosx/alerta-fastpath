@@ -7,9 +7,10 @@ from queue import Queue
 from unittest.mock import MagicMock, Mock, patch
 
 import psycopg2
-from flask import g
+from flask import Flask, g
 
 from alerta.app import db
+from alerta.database.backends.postgres.base import Backend
 from alerta.database.backends.postgres.pool import PostgresEngine, pool_settings
 from alerta.exceptions import DatabaseUnavailable
 from alerta.fastpath import create_app
@@ -170,6 +171,25 @@ class PoolTest(unittest.TestCase):
                             self.assertGreater(call.kwargs['connect_timeout'], 0)
                         else:
                             self.assertNotIn('target_session_attrs', call.kwargs)
+
+    def test_context_free_direct_calls_require_an_unambiguous_destination(self):
+        backend = Backend()
+        first = Flask('alerta')
+        second = Flask('alerta')
+        with patch('psycopg2.connect', side_effect=lambda **kw: fake_connection()) as connect, patch(
+            'alerta.database.backends.postgres.base.register_composite', return_value=None
+        ):
+            backend.create_engine(first, 'postgresql:///first')
+            backend.connect().close()
+            self.assertEqual(connect.call_args.kwargs['dsn'], 'postgresql:///first')
+            backend.create_engine(second, 'postgresql:///second')
+            calls = connect.call_count
+            with self.assertRaisesRegex(RuntimeError, 'application context'):
+                backend.destroy()
+            self.assertEqual(connect.call_count, calls)
+            with first.app_context():
+                backend.connect().close()
+            self.assertEqual(connect.call_args.kwargs['dsn'], 'postgresql:///first')
 
     def test_exhaustion_returns_503_and_failed_commit_is_never_replayed(self):
         with patch('psycopg2.connect', return_value=fake_connection()), patch(

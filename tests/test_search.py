@@ -193,11 +193,18 @@ class SearchTestCase(unittest.TestCase):
         except Exception as e:
             self.fail(f'Unexpected exception in blackouts sort-by query: {e}')
 
-    @patch('alerta.database.backends.mongodb.utils.datetime')
-    def test_blackouts_query(self, mock_datetime):
-
+    def fixed_mongo_time(self):
         now = datetime(2021, 1, 17, 20, 58, 0)
-        mock_datetime.utcnow.return_value = now
+        if self.app.config['DATABASE_URL'].startswith('mongodb'):
+            clock = patch('alerta.database.backends.mongodb.utils.datetime')
+            mock_datetime = clock.start()
+            self.addCleanup(clock.stop)
+            mock_datetime.utcnow.return_value = now
+            mock_datetime.strftime = datetime.strftime
+        return now
+
+    def test_blackouts_query(self):
+        now = self.fixed_mongo_time()
 
         # ?status=expired&status=pending&page=2&page-size=20&sort-by=-startTime
         search_params = MultiDict([
@@ -335,12 +342,8 @@ class SearchTestCase(unittest.TestCase):
         except Exception as e:
             self.fail(f'Unexpected exception in API keys sort-by query: {e}')
 
-    @patch('alerta.database.backends.mongodb.utils.datetime')
-    def test_keys_query(self, mock_datetime):
-
-        now = datetime(2021, 1, 17, 20, 58, 0)
-        mock_datetime.utcnow.return_value = now
-        mock_datetime.strftime = datetime.strftime
+    def test_keys_query(self):
+        now = self.fixed_mongo_time()
 
         self.maxDiff = None
 
