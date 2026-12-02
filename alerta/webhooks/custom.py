@@ -1,4 +1,4 @@
-from flask import current_app, g, jsonify, request
+from flask import after_this_request, current_app, g, jsonify, request
 from flask_cors import cross_origin
 
 from alerta.app import custom_webhooks
@@ -42,6 +42,14 @@ def custom(webhook, path):
 
     if isinstance(rv, list):
         alerts = []
+        if current_app.extensions.get('fastpath_integrations') and len(rv) > 1:
+            @after_this_request
+            def record_batch_progress(response):
+                # Only completed items form a retry-safe prefix. A failing item
+                # may already have committed before a later hook raised.
+                response.headers['X-Fastpath-Completed-Items'] = str(len(alerts))
+                return response
+
         for alert in rv:
             alert.customer = assign_customer(wanted=alert.customer)
 

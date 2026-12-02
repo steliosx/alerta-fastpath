@@ -105,7 +105,9 @@ def run(args, lab, env, key, cmd, sql, baseline, source):
                     VALUES ('fixture-blackout', 1, 'Production', 'blocked-item', 'east',
                             timezone('utc',now()) - interval '1 hour', timezone('utc',now()) + interval '1 hour')""")
             mixed = [dict(template, object={'name': n}) for n in ('saved-item','blocked-item','unreached-item')]
-            code, reply = request(port, east, 'POST', '/webhooks/generic/veeam', mixed)
+            headers = {}
+            code, reply = request(port, east, 'POST', '/webhooks/generic/veeam', mixed, response_headers=headers)
+            assert headers.get('X-Fastpath-Completed-Items') == '1'
             assert code == 202 and reply['status'] == 'ok'
             assert sql('shift', "SELECT string_agg(resource, ',') FROM alerts WHERE resource LIKE '%-item'") == 'saved-item'
             assert zabbix(west, host='blocked-item')['customer'] == 'west'

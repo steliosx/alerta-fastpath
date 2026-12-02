@@ -44,13 +44,15 @@ def worker(lab, env, directory, key, name, options):
             yield port
 
 
-def request(port, key, method, route, payload=None):
+def request(port, key, method, route, payload=None, *, response_headers=None):
     conn = HTTPConnection('127.0.0.1', port, timeout=15)
     try:
         body = None if payload is None else json.dumps(payload).encode()
         conn.request(method, route, body=body, headers={'Content-Type': 'application/json',
                      'Authorization': 'Key ' + key, 'Accept': 'application/json'})
         response = conn.getresponse()
+        if response_headers is not None:
+            response_headers.update(response.getheaders())
         raw = response.read(2 * 1024 * 1024)
         if response.getheader('Content-Type', '').startswith('application/json'):
             return response.status, json.loads(raw)
