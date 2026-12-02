@@ -58,7 +58,9 @@ class Plugins:
                 LOG.error(f"Failed to load plugin '{name}': {str(e)}")
         if app.extensions.get('fastpath_integrations') and self.config.get('FASTPATH_OUTBOUND_TARGETS'):
             from alerta.plugins.essential_outbound import NotificationWebhook
-            self.plugins['fastpath_outbound'] = NotificationWebhook(self.config['FASTPATH_OUTBOUND_TARGETS'])
+            outbound = NotificationWebhook(self.config['FASTPATH_OUTBOUND_TARGETS'])
+            self.plugins['fastpath_outbound'] = outbound
+            app.extensions['fastpath_outbound'] = outbound
         LOG.info(f"All server plugins enabled: {', '.join(self.plugins.keys())}")
         try:
             try:

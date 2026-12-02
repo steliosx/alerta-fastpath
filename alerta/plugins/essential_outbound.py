@@ -44,23 +44,28 @@ class NotificationWebhook(PluginBase):
     def pre_receive(self, alert, **kwargs):
         return alert
 
-    def post_receive(self, alert, **kwargs):
-        target = self.targets.get(alert.customer)
+    @staticmethod
+    def snapshot(alert):
+        return dict(id=alert.id, lastReceiveId=alert.last_receive_id, customer=alert.customer,
+                    resource=alert.resource, event=alert.event, severity=alert.severity,
+                    status=alert.status, duplicateCount=alert.duplicate_count)
+
+    def post_receive(self, alert, *, stored_notification, **kwargs):
+        body = stored_notification
+        customer = body['customer']
+        target = self.targets.get(customer)
         if target is None:
             return
         url, token, ca_bundle = target
         if not hasattr(self._local, 'sessions'):
             self._local.sessions = {}
         sessions = self._local.sessions
-        if alert.customer not in sessions:
+        if customer not in sessions:
             client = _NotificationSession()
             client.trust_env = False
-            sessions[alert.customer] = client
-        client = sessions[alert.customer]
+            sessions[customer] = client
+        client = sessions[customer]
         headers = {'Authorization': 'Bearer ' + token} if token else {}
-        body = dict(id=alert.id, lastReceiveId=alert.last_receive_id, customer=alert.customer,
-                    resource=alert.resource, event=alert.event, severity=alert.severity,
-                    status=alert.status, duplicateCount=alert.duplicate_count)
         try:
             with client.post(url, headers=headers, json=body, timeout=(1, 2), stream=True,
                              allow_redirects=False, verify=ca_bundle) as response:

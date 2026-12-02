@@ -1,5 +1,5 @@
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import MagicMock, Mock, patch
 
 from flask import Flask
 
@@ -64,17 +64,16 @@ class IntegrationsTest(unittest.TestCase):
         alert = Mock(customer='west', id='id', status='open', last_receive_id='receipt',
                      resource='r', event='e', severity='major', duplicate_count=0)
         with patch('alerta.plugins.essential_outbound._NotificationSession') as constructor:
-            from unittest.mock import MagicMock
             session = constructor.return_value
             response = MagicMock()
             response.headers = {'Content-Length': '0'}
             response.status_code = 200
             session.post.return_value.__enter__.return_value = response
-            hook.post_receive(alert)
+            hook.post_receive(alert, stored_notification=hook.snapshot(alert))
             constructor.assert_not_called()
             alert.customer = 'east'
-            hook.post_receive(alert)
-            hook.post_receive(alert)
+            hook.post_receive(alert, stored_notification=hook.snapshot(alert))
+            hook.post_receive(alert, stored_notification=hook.snapshot(alert))
             constructor.assert_called_once()
             self.assertFalse(session.trust_env)
             self.assertEqual(session.cookies.clear.call_count, 2)
@@ -82,6 +81,37 @@ class IntegrationsTest(unittest.TestCase):
             self.assertEqual(session.post.call_args.kwargs['headers'], {'Authorization': 'Bearer dummy'})
             self.assertFalse(session.post.call_args.kwargs['allow_redirects'])
             self.assertIs(session.post.call_args.kwargs['verify'], True)
+
+    def test_site_hook_cannot_redirect_stored_receipt_or_metadata(self):
+        from alerta.app import plugins
+        from alerta.exceptions import ApiError
+        from alerta.models.alert import Alert
+        from alerta.utils.api import process_alert
+
+        stored = Alert('host', 'alarm', id='east-id', customer='east', last_receive_id='east-receipt')
+        webhook = NotificationWebhook({'east': {'url': 'https://east.invalid/events'},
+                                      'west': {'url': 'https://west.invalid/events'}})
+        self.app.extensions['fastpath_outbound'] = webhook
+
+        class SiteHook:
+            name = 'rewrite'
+
+            def post_receive(self, alert, **kwargs):
+                alert.customer, alert.id, alert.last_receive_id = 'west', 'west-id', 'west-receipt'
+                return alert
+
+        with patch('alerta.utils.api._store_alert', return_value=stored), patch.object(
+                plugins, 'routing', side_effect=[([], {}), ([SiteHook(), webhook], {})]), patch(
+                'alerta.plugins.essential_outbound._NotificationSession') as session, patch(
+                'alerta.utils.api._persist_post_receive') as write_metadata:
+            session.return_value.post.return_value.__enter__.return_value.status_code = 204
+            with self.assertRaisesRegex(ApiError, 'stored alert identity'):
+                process_alert(stored)
+            call = session.return_value.post.call_args
+            self.assertEqual(call.args[0], 'https://east.invalid/events')
+            self.assertEqual((call.kwargs['json']['id'], call.kwargs['json']['lastReceiveId']),
+                             ('east-id', 'east-receipt'))
+            write_metadata.assert_not_called()
 
     def test_redirect_response_is_never_consumed_or_followed(self):
         from requests import Response
@@ -91,7 +121,7 @@ class IntegrationsTest(unittest.TestCase):
         redirect = Response()
         redirect.status_code = 302
         redirect.headers['Location'] = 'https://other.invalid'
-        redirect.raw = Mock()
+        redirect.raw = Mock(_original_response=None)
         redirect.url = 'https://test.invalid'
         with patch.object(session.adapters['https://'], 'send', return_value=redirect):
             response = session.post(redirect.url, json={}, stream=True, allow_redirects=False)

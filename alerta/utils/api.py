@@ -126,6 +126,8 @@ def process_alert(alert: Alert) -> Alert:
         raise ApiError(str(e))
 
     previous = _plugin_metadata(alert)
+    outbound = current_app.extensions.get('fastpath_outbound')
+    stored_notification = outbound.snapshot(alert) if outbound is not None else None
     wanted_plugins, wanted_config = plugins.routing(alert)
 
     alert_was_updated: bool = False
@@ -134,7 +136,11 @@ def process_alert(alert: Alert) -> Alert:
             break
         updated = None
         try:
-            updated = _invoke_hook(plugin, 'post_receive', alert, config=wanted_config)
+            if plugin is outbound:
+                updated = _invoke_hook(plugin, 'post_receive', alert, config=wanted_config,
+                                       stored_notification=stored_notification)
+            else:
+                updated = _invoke_hook(plugin, 'post_receive', alert, config=wanted_config)
         except AlertaException:
             raise
         except Exception as e:
@@ -146,6 +152,9 @@ def process_alert(alert: Alert) -> Alert:
             alert = updated
             alert_was_updated = True
 
+    if previous is not None and current_app.extensions.get('fastpath_integrations') and (
+            alert.id != previous[0] or alert.customer != previous[1]):
+        raise ApiError('A post-receive hook changed the stored alert identity.', 500)
     if alert_was_updated:
         _persist_post_receive(alert, previous)
 
