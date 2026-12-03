@@ -26,8 +26,8 @@ jobs:
           set -euo pipefail
           file="$RUNNER_TEMP/pg-versions.json"
           rc=0
-          .venv/bin/python bench/postgres_compression.py --disposable-local > "$file" || rc=$?
+          .venv/bin/python bench/postgres_compression_wal.py --disposable-local > "$file" || rc=$?
           if test -s "$file"; then
-            gzip -nc "$file" | base64 -w 512 | sed 's/^/FASTPATH_PG_CODEC /'
+            gzip -nc "$file" | base64 -w 512 | sed 's/^/FASTPATH_PG_CODEC_WAL /'
           fi
           exit "$rc"

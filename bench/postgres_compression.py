@@ -137,7 +137,7 @@ def traffic(port, key, ids, depth):
     return [row for results,_ in outcomes for row in results],outcomes[0][1]
 
 
-def phase(lab, env, keys, writer, cur, depth, codec):
+def phase(lab, env, keys, writer, cur, depth, codec, wal_mode=None):
     ids, before = shape_targets(cur,depth,codec)
     # Warm identical scoped read, worker, and authentication paths before the fence.
     with load.server(lab,env,'after',keys['admin']) as (port,pid):
@@ -146,7 +146,8 @@ def phase(lab, env, keys, writer, cur, depth, codec):
             require(status==200 and len(json.loads(body)['alert']['history'])==depth,'Warmup scope/history mismatch')
         with ThreadPoolExecutor(4) as pool:
             list(pool.map(warm,ids[:8]))
-        cur.execute('CHECKPOINT')
+        if wal_mode != 'after_reshape':
+            cur.execute('CHECKPOINT')
         postmaster=int((lab/'pg/postmaster.pid').read_text().splitlines()[0])
         db_before=proc_tree_ticks(postmaster)
         worker_before=load.cpu_ticks(pid)
@@ -154,7 +155,8 @@ def phase(lab, env, keys, writer, cur, depth, codec):
         start=perf_counter()
         samples, last=traffic(port,writer,ids,depth)
         elapsed_ms=round(1000*(perf_counter()-start),3)
-        wal=mixed.scalar(cur,'SELECT pg_wal_lsn_diff(pg_current_wal_insert_lsn(),%s)::bigint',(fence,))
+        end_lsn=mixed.scalar(cur,'SELECT pg_current_wal_insert_lsn()')
+        wal=mixed.scalar(cur,'SELECT pg_wal_lsn_diff(%s,%s)::bigint',(end_lsn,fence))
         worker_after=load.cpu_ticks(pid)
         db_after=proc_tree_ticks(postmaster)
         ident, token = last
@@ -175,14 +177,19 @@ def phase(lab, env, keys, writer, cur, depth, codec):
     all_receipts=mixed.scalar(cur,'SELECT count(*) FROM fastpath_ack_receipts')
     require(total==matched==receipts==all_receipts==len(samples)==TARGETS and first==last_codec==(
             codec if depth==100 else None),'Stored history tail, physical codec or receipts disagree')
-    return {'depth':depth,'targets':before,'samples':samples,'wall_ms':elapsed_ms,'wal_bytes':wal,
+    if wal_mode:
+        from postgres_compression_wal import inventory
+        inspected = inventory(cur, fence, end_lsn, wal)
+    else:
+        inspected = None
+    return {'wal_mode':wal_mode, 'wal_inventory':inspected, 'depth':depth,'targets':before,'samples':samples,'wall_ms':elapsed_ms,'wal_bytes':wal,
             'worker_ticks':[b-a for a,b in zip(worker_before,worker_after)],
             'postgres_tree_ticks':[b-a for a,b in zip(db_before,db_after)],'stored_history_bytes_after':after_bytes,
             'verified_history_tails':matched,'verified_receipts':receipts,'replay_http':200,
             'changed_replay_http':409,'foreign_read_http':negative}
 
 
-def cell(lab, build, migration, major, codec, depths):
+def cell(lab, build, migration, major, codec, depths, wal_modes=(None,)):
     engines.setup(lab,build)
     os.environ['FASTPATH_PG_BINDIR']=f'/usr/lib/postgresql/{major}/bin'
     with http.cluster(lab) as (env,sql,version):
@@ -198,13 +205,15 @@ def cell(lab, build, migration, major, codec, depths):
         with closing(mixed.connect(lab,'sample')) as sample,sample.cursor() as cur:
             storage=seed_storage(cur)
         with closing(mixed.connect(lab,'postgres')) as admin,admin.cursor() as ddl:
-            for depth in depths:
+            for depth, wal_mode in ((d,w) for d in depths for w in wal_modes):
                 mixed.clone(ddl,'active','sample')
                 try:
                     with closing(mixed.connect(lab,'active')) as monitor,monitor.cursor() as cur:
                         effective=mixed.scalar(cur,"SELECT current_setting('default_toast_compression') || ',' || current_setting('jit')")
                         require(effective==codec+',off','Clone did not inherit controlled codec and JIT')
-                        result.append(phase(lab,env,keys,key,cur,depth,codec))
+                        if wal_mode:
+                            cur.execute('CREATE EXTENSION pg_walinspect')
+                        result.append(phase(lab,env,keys,key,cur,depth,codec,wal_mode))
                 finally:
                     ddl.execute('DROP DATABASE active')
     return {'major':major, 'codec':codec, 'jit':'off', 'version':version, 'seed':storage, 'phases':result}
