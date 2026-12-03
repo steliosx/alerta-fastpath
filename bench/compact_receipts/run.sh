@@ -7,7 +7,7 @@ out=$(realpath "$out")
 rig=$(mktemp -d)
 trap 'rm -rf -- "$rig"' EXIT
 control=e5bf89d23ec418a22bf03a62b74a9610dc056abe
-candidate=e65200e9d81495f9bcc84ee7019c7ead1044c6c8
+candidate=b64cd94f6d99857ef6d46bde042545d77d408867
 export PIP_DISABLE_PIP_VERSION_CHECK=1
 export SOURCE_DATE_EPOCH=1796256000
 for arm in control candidate; do

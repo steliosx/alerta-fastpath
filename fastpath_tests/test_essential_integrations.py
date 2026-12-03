@@ -24,11 +24,13 @@ class IntegrationsTest(unittest.TestCase):
         alarm_model.init_app(self.app)
 
     def test_minimal_return_preference_is_explicit_and_unambiguous(self):
-        for header in ('return=minimal', 'RETURN = "MINIMAL"', 'wait=1, return=minimal; x=1',
+        for header in ('return=minimal', 'RETURN = "minimal"', 'wait=1, return=minimal; x=1',
                        'note="a,b", return=minimal'):
             self.assertTrue(_minimal_receipt(header), header)
         for header in ('', 'return=representation', 'return=minimal, return=representation',
-                       'note="a,return=minimal"', 'other=x; return=minimal', 'return=minimality'):
+                       'note="a,return=minimal"', 'other=x; return=minimal', 'return=minimality',
+                       '"return=minimal"', 'return=MINIMAL', '"return=minimal"; extension=1',
+                       'note="unfinished, return=minimal', 'return="minimal;other"'):
             self.assertFalse(_minimal_receipt(header), header)
 
     def test_registry_skips_entry_points_and_preserves_legacy_registry(self):

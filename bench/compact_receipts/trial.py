@@ -7,7 +7,6 @@ import hashlib
 from http.client import HTTPConnection
 from importlib import metadata
 import json
-from math import ceil
 import os
 from pathlib import Path
 import secrets
@@ -108,16 +107,15 @@ def key_for(lab, env, tenant, write):
 @contextmanager
 def app(lab, env):
     shutil.copyfile(BENCH/'compact_receipts'/'worker.py', lab/'receiver_app.py')
-    endpoint = lab/'http.sock'
     with socket.socket() as sock:
         sock.bind(('127.0.0.1',0))
         sock.listen(32)
         port = sock.getsockname()[1]
         cmd = [str(Path(sys.executable).with_name('gunicorn')),'--workers','1','--threads','2',
-               '--bind',f'fd://{sock.fileno()}','--bind','unix:'+str(endpoint),'receiver_app:application()']
+               '--bind',f'fd://{sock.fileno()}','receiver_app:application()']
         with daemon(cmd, env, lab, lab/'private-worker.log', (sock.fileno(),)) as process:
             wait_ready(process, lambda: http(port,'/management/gtg',method='GET')[0]==200)
-            with delayed_pg_socket(str(endpoint),RTT_MS,downstream_kib_s=KIB_S) as wan:
+            with delayed_pg_socket(('127.0.0.1', port),RTT_MS,downstream_kib_s=KIB_S) as wan:
                 yield {'local':port, 'wan':wan}
 
 
@@ -195,7 +193,7 @@ def series(url, ports, keys, sinks, trace, arm, rep, route, depth, link, prefere
 def edges(url, port, keys, sinks, trace, arm):
     checks=[]
     suffix = 'edge'
-    def test(name, expected, *, supplied=None, body=None, prefer='return=minimal', path=None, method='POST',
+    def test(name, expected, *, body=None, prefer='return=minimal', path=None, method='POST',
              key='east'):
         dest, default = packet('generic',name+'-'+suffix)
         before = {tenant:len(sinks[tenant]) for tenant in sinks}
@@ -211,10 +209,12 @@ def edges(url, port, keys, sinks, trace, arm):
                            tls=received,completed_items=prefix,preference_applied=applied))
         return reply,applied,prefix,delta,received
     for label,header in [('absent',None),('representation','return=representation'),
-                         ('conflicting','return=minimal, return=representation'),('quoted-other','note="x,return=minimal"')]:
+                         ('conflicting','return=minimal, return=representation'),('quoted-other','note="x,return=minimal"'),
+                         ('quoted-member','"return=minimal"'),('upper-value','return=MINIMAL'),
+                         ('unterminated','return="minimal'),('quoted-parameter','note="x;return=minimal"')]:
         reply,applied,_,delta,tls=test(label,201,prefer=header)
         require('alert' in reply and applied is None and delta==1 and tls=={'east':1,'west':0},label)
-    reply,applied,_,delta,tls=test('quoted-minimal',201,prefer='wait=2, RETURN = "MINIMAL"')
+    reply,applied,_,delta,tls=test('quoted-minimal',201,prefer='wait=2, RETURN = "minimal"')
     require(('alert' not in reply)==(arm=='candidate') and (applied=='return=minimal')==(arm=='candidate')
             and delta==1 and tls['east']==1,'quoted-minimal')
     for label,expected,kw in [('denied',403,{'key':'readonly'}),('anonymous',401,{'key':None}),
@@ -291,7 +291,7 @@ FASTPATH_POOL_SIZE = 2
                     samples=[]
                     shapes=[(r,d,l) for r in ('generic','zabbix') for d in (1,100) for l in LINKS]
                     for rep in (0,1):
-                        for i,(route,depth,network) in enumerate(shapes if not rep else reversed(shapes)):
+                        for route,depth,network in (shapes if not rep else reversed(shapes)):
                             modes=('default','minimal') if (shapes.index((route,depth,network))+rep)%2==0 else ('minimal','default')
                             for pref in modes:
                                 samples.append(series(url,ports,keys,sinks,trace,args.arm,rep,route,depth,network,pref))

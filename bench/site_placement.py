@@ -63,7 +63,10 @@ def delayed_pg_socket(socket_path, rtt_ms, *, downstream_kib_s=None):
         upstream = None
         directions = []
         try:
-            db_reader, upstream = await asyncio.open_unix_connection(str(socket_path))
+            if isinstance(socket_path, tuple):
+                db_reader, upstream = await asyncio.open_connection(*socket_path)
+            else:
+                db_reader, upstream = await asyncio.open_unix_connection(str(socket_path))
             directions = [asyncio.create_task(pipe(reader, upstream)), asyncio.create_task(pipe(db_reader, writer, downstream_kib_s))]
             await asyncio.gather(*directions)
         except (OSError, asyncio.IncompleteReadError):

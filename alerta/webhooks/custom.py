@@ -1,6 +1,7 @@
+from urllib.request import parse_http_list
+
 from flask import abort, after_this_request, current_app, g, jsonify, request
 from flask_cors import cross_origin
-from werkzeug.http import parse_list_header
 
 from alerta.app import custom_webhooks
 from alerta.auth.decorators import permission
@@ -19,10 +20,10 @@ def _minimal_receipt(prefer):
     # Prefer is a comma-separated list. A quoted comma inside an unrelated
     # preference is data. Conflicting return preferences keep the full response.
     values = set()
-    for item in parse_list_header(prefer):
+    for item in parse_http_list(prefer):
         name, sep, value = item.split(';', 1)[0].partition('=')
         if name.strip().lower() == 'return':
-            value = value.strip().lower()
+            value = value.strip()
             values.add(value[1:-1] if sep and value.startswith('"') and value.endswith('"') else value)
     return values == {'minimal'}
 
