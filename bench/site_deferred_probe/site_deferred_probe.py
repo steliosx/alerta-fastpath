@@ -35,7 +35,8 @@ class DeferredPageProbe(PluginBase):
         return alert
 
     def status_change(self, alert, status, text, **kwargs):
-        raise NotImplementedError
+        # An inactive status hook completes normally in the installed plugin contract.
+        return None
 
     def post_receive(self, alert, **kwargs):
         if alert.resource != 'async-site-target':

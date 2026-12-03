@@ -79,10 +79,12 @@ def check_legacy(port, tokens, cur):
 
 def observe_paths(cur):
     cur.execute("""SELECT query, calls FROM pg_stat_statements
-                    WHERE dbid=(SELECT oid FROM pg_database WHERE datname=current_database())
-                      AND query ILIKE 'SELECT %'""")
+                    WHERE dbid=(SELECT oid FROM pg_database WHERE datname=current_database())""")
     sums = Counter()
     for query, calls in cur:
+        query = query.lstrip()
+        if query.startswith('WITH first_page_counts AS'):
+            sums['combined_paired' if 'SUM(n)' in query else 'combined_ordinary'] += calls
         if query.startswith('SELECT severity, status, GROUPING'):
             sums['paired' if 'SUM(n)' in query else 'ordinary'] += calls
         if 'matched."lastReceiveTime", matched.id' in query and 'CROSS JOIN LATERAL' in query:
@@ -94,7 +96,8 @@ def observe_paths(cur):
 
 
 def trial(args, lab, env, admin, cmd, sql, baseline, driver):
-    site, wheel_hash = filtered.install(lab, driver)
+    application = args.application or driver
+    site, wheel_hash = filtered.install(lab, application)
     sql('seed', "ALTER SYSTEM SET shared_preload_libraries='pg_stat_statements'")
     cmd('pg_ctl', '-D', lab/'pg', '-l', lab/'pg.log', '-w', 'restart')
     sql('seed', f"""CREATE EXTENSION pg_stat_statements;
@@ -110,6 +113,8 @@ def trial(args, lab, env, admin, cmd, sql, baseline, driver):
                      "if os.environ.get('DESK_OPTIONS') == 'on':\n"
                      "    FASTPATH_PAIRED_COUNTS=True\n    FASTPATH_MULTI_CUSTOMER_QUEUE=True\n"
                      "    FASTPATH_FILTERED_QUEUE_FIELDS=('status','severity')\n")
+        if args.consistent_first_page:
+            config.write("    FASTPATH_CONSISTENT_FIRST_PAGE=True\n")
     sender = command([str(Path(sys.executable).parent/'alertad'), 'key', '--force',
                       '--username', 'bench@example.invalid', '--scope', 'write:webhooks',
                       '--scope', 'read:alerts', '--customer', 'east', '--duration', '3600'],
@@ -141,6 +146,12 @@ def trial(args, lab, env, admin, cmd, sql, baseline, driver):
                     after = check_legacy(port, tokens, cur)
                     paths = observe_paths(cur)
                     expected_paths = {'paired' if enabled else 'ordinary'}
+                    if enabled and args.consistent_first_page:
+                        expected_paths.add('combined_paired')
+                        # Every role and filter is exercised once before and once after writes.
+                        expected_calls = len(SCOPES) * 3 * 2
+                        if paths.get('combined_paired') != expected_calls or paths.get('paired') != expected_calls:
+                            raise ValueError(f'{name}: unexpected combined page or count-only calls: {paths}')
                     if enabled and 'customer' in indexes:
                         expected_paths.update(('joint','filtered_equality'))
                     if set(paths) != expected_paths or before['digest'] == after['digest']:
@@ -154,14 +165,17 @@ def trial(args, lab, env, admin, cmd, sql, baseline, driver):
     for key in ('before', 'after', 'filtered_digest'):
         if any(o[key] != observations[0][key] for o in observations):
             raise ValueError(f'Profiles differ on {key}')
-    app_tree = subprocess.check_output(['git', '-C', str(filtered.ROOT), 'rev-parse', driver+':alerta'], text=True).strip()
-    return dict(driver=driver, application=driver, application_tree=app_tree, wheel=wheel_hash, postgres=cmd('postgres', '--version'),
+    app_tree = subprocess.check_output(['git', '-C', str(filtered.ROOT), 'rev-parse', application+':alerta'], text=True).strip()
+    return dict(driver=driver, application=application, consistent_first_page=args.consistent_first_page, application_tree=app_tree, wheel=wheel_hash, postgres=cmd('postgres', '--version'),
                 rows=args.rows, profiles=observations)
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--disposable-local', action='store_true', required=True)
+    parser.add_argument('--application', help='Build the selected exact commit into the serving wheel')
+    parser.add_argument('--consistent-first-page', action='store_true',
+                        help='Enable the combined first page alongside the existing pilot options')
     parser.add_argument('--rows', type=int, default=10000, choices=(10000, 100000))
     args = parser.parse_args()
     with TemporaryDirectory(prefix='fp-pilot-') as directory:

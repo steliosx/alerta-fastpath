@@ -52,6 +52,11 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends postgresql-16 pgbouncer
           .venv/bin/python -I bench/qualify_first_page_pilot.py --disposable-local > "$RUNNER_TEMP/reports/pilot.json"
+      - name: Exercise the complete desk pilot across its five index/configuration profiles
+        env:
+          FASTPATH_PG_BINDIR: /usr/lib/postgresql/16/bin
+        run: |
+          .venv/bin/python -I bench/qualify_desk_pilot.py --disposable-local --rows 10000 --application "$PRODUCT" --consistent-first-page > "$RUNNER_TEMP/reports/desk-pilot.json"
       - name: Retain qualification evidence
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
