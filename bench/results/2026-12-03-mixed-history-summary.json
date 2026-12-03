@@ -1,0 +1,277 @@
+{
+  "product": "b8bd741adaecc9a5a2874ee0d7c83933a8f73173",
+  "harness": "9e196cdf8a0998b7818744493c5553c15ae7534c",
+  "wheel_sha256": "17c9b762fd2ee1a89eeea579f40932412cb5732a72749ed361ae35b852a14324",
+  "postgres": "postgres (PostgreSQL) 18.7 (Ubuntu 18.7-1.pgdg24.04+5)",
+  "fixture_rows": 100000,
+  "controls": {
+    "admin": {
+      "bytes": 441969,
+      "sha256": "a1fa7fb92e8d3d91dbc55a326c154dd69ac96058bce4c34f3b1748567cc27ad9"
+    },
+    "acme": {
+      "bytes": 443716,
+      "sha256": "89e33f6b868c74d4429ea664b098c6767a41734922c465ae29b77e840d4fc737"
+    }
+  },
+  "arms": {
+    "flat_unindexed": {
+      "phase_count": 6,
+      "desk": {
+        "admin": {
+          "service_ms": {
+            "n": 48,
+            "median": 785.644,
+            "p95": 841.924,
+            "p99": null,
+            "max": 894.547
+          },
+          "scheduled_to_finish_ms": {
+            "n": 48,
+            "median": 785.749,
+            "p95": 841.994,
+            "p99": null,
+            "max": 894.614
+          }
+        },
+        "acme": {
+          "service_ms": {
+            "n": 48,
+            "median": 198.888,
+            "p95": 340.084,
+            "p99": null,
+            "max": 361.437
+          },
+          "scheduled_to_finish_ms": {
+            "n": 48,
+            "median": 198.955,
+            "p95": 340.153,
+            "p99": null,
+            "max": 362.845
+          }
+        }
+      },
+      "sender": {
+        "generic": {
+          "latency_ms": {
+            "n": 3167,
+            "median": 14.011,
+            "p95": 27.218,
+            "p99": 36.447,
+            "max": 72.712
+          },
+          "accepted_per_second": 65.899
+        },
+        "zabbix": {
+          "latency_ms": {
+            "n": 3156,
+            "median": 13.987,
+            "p95": 26.888,
+            "p99": 34.656,
+            "max": 84.264
+          },
+          "accepted_per_second": 65.67
+        }
+      },
+      "accepted": 6323,
+      "accepted_per_second": 131.569,
+      "wal_per_accepted": 8353.62,
+      "phase_rates": [
+        136.197,
+        126.335,
+        135.279,
+        128.4,
+        134.912,
+        128.061
+      ],
+      "phase_wal_per_accepted": [
+        8362.37,
+        8389.82,
+        8340.3,
+        8372.48,
+        8276.92,
+        8386.33
+      ],
+      "index_bytes": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    "flat_indexed": {
+      "phase_count": 6,
+      "desk": {
+        "admin": {
+          "service_ms": {
+            "n": 48,
+            "median": 785.536,
+            "p95": 845.484,
+            "p99": null,
+            "max": 853.567
+          },
+          "scheduled_to_finish_ms": {
+            "n": 48,
+            "median": 785.605,
+            "p95": 845.556,
+            "p99": null,
+            "max": 853.644
+          }
+        },
+        "acme": {
+          "service_ms": {
+            "n": 48,
+            "median": 215.202,
+            "p95": 359.742,
+            "p99": null,
+            "max": 369.17
+          },
+          "scheduled_to_finish_ms": {
+            "n": 48,
+            "median": 215.556,
+            "p95": 361.087,
+            "p99": null,
+            "max": 369.236
+          }
+        }
+      },
+      "sender": {
+        "generic": {
+          "latency_ms": {
+            "n": 3049,
+            "median": 14.801,
+            "p95": 27.292,
+            "p99": 38.446,
+            "max": 70.85
+          },
+          "accepted_per_second": 63.41
+        },
+        "zabbix": {
+          "latency_ms": {
+            "n": 3055,
+            "median": 14.834,
+            "p95": 26.723,
+            "p99": 37.344,
+            "max": 71.138
+          },
+          "accepted_per_second": 63.535
+        }
+      },
+      "accepted": 6104,
+      "accepted_per_second": 126.945,
+      "wal_per_accepted": 8680.12,
+      "phase_rates": [
+        130.335,
+        123.053,
+        131.225,
+        123.32,
+        130.462,
+        123.063
+      ],
+      "phase_wal_per_accepted": [
+        8558.63,
+        8676.91,
+        8615.83,
+        8936.78,
+        8658.82,
+        8650.42
+      ],
+      "index_bytes": [
+        18096128,
+        18096128,
+        18096128,
+        18096128,
+        18096128,
+        18096128
+      ]
+    },
+    "indexed_read": {
+      "phase_count": 6,
+      "desk": {
+        "admin": {
+          "service_ms": {
+            "n": 48,
+            "median": 38.297,
+            "p95": 54.211,
+            "p99": null,
+            "max": 56.768
+          },
+          "scheduled_to_finish_ms": {
+            "n": 48,
+            "median": 38.372,
+            "p95": 54.28,
+            "p99": null,
+            "max": 56.843
+          }
+        },
+        "acme": {
+          "service_ms": {
+            "n": 48,
+            "median": 37.582,
+            "p95": 54.394,
+            "p99": null,
+            "max": 56.216
+          },
+          "scheduled_to_finish_ms": {
+            "n": 48,
+            "median": 37.683,
+            "p95": 54.476,
+            "p99": null,
+            "max": 56.289
+          }
+        }
+      },
+      "sender": {
+        "generic": {
+          "latency_ms": {
+            "n": 4381,
+            "median": 9.329,
+            "p95": 12.297,
+            "p99": 29.678,
+            "max": 48.171
+          },
+          "accepted_per_second": 98.745
+        },
+        "zabbix": {
+          "latency_ms": {
+            "n": 4383,
+            "median": 9.312,
+            "p95": 12.23,
+            "p99": 30.19,
+            "max": 52.551
+          },
+          "accepted_per_second": 98.79
+        }
+      },
+      "accepted": 8764,
+      "accepted_per_second": 197.535,
+      "wal_per_accepted": 535.88,
+      "phase_rates": [
+        196.816,
+        195.699,
+        199.779,
+        196.877,
+        197.69,
+        198.352
+      ],
+      "phase_wal_per_accepted": [
+        495.3,
+        495.66,
+        495.98,
+        707.82,
+        495.74,
+        525.38
+      ],
+      "index_bytes": [
+        18096128,
+        18096128,
+        18096128,
+        18096128,
+        18096128,
+        18096128
+      ]
+    }
+  }
+}
