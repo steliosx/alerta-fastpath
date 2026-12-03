@@ -1,5 +1,7 @@
 # Benchmark results
 
+[Python response rendering on 100,000 alerts](2026-12-03-history-rendering.md) compares median and tail latency on three hosted runners. [Sustained history and receiver traffic](2026-12-03-sustained-render.md) adds fixed-rate traffic, per-round tails and serving-worker CPU.
+
 [Service-desk, WAN placement and essential integration benchmarks](2026-12-02-operator-shift.md)
 
 [Bulk acknowledgements on PostgreSQL](../../docs/operator-queue.md#following-a-bulk-action-to-completion) covers worker completion, API-key revocation, crash recovery and foreground latency during a 640-alert job.
