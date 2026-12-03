@@ -1,0 +1,41 @@
+{
+  "decided_outcomes": {
+    "source": "2ec0dcbe788f1b4d966cfa2afdea360735880030",
+    "working_tree": false,
+    "rows": 1000,
+    "postgres": "postgres (PostgreSQL) 18.6",
+    "chromium": "158.0.8127.107",
+    "superseded_search_overwrites": 0,
+    "ambiguous_action_requests": 1,
+    "dropped_before_forward_requests": 1,
+    "total_action_requests": 2,
+    "failed_reconciliation_kept_ack_disabled": true,
+    "pre_action_response_preserved_retry_guard": true,
+    "explicit_retry_after_open_read": true,
+    "reconciled_status": "ack",
+    "observed_subsequent_unchanged_poll": true,
+    "blocked_duplicate_while_reconciling": true,
+    "colleague_reconciled": true,
+    "older_page_recovered_on_manual_refresh": true,
+    "persisted_ack_rows": 1,
+    "target_ack_history_entries": 1,
+    "unchanged_foreign_decoys": 1
+  },
+  "late_commit": {
+    "source": "2ec0dcbe788f1b4d966cfa2afdea360735880030",
+    "working_tree": false,
+    "rows": 1000,
+    "postgres": "postgres (PostgreSQL) 18.6",
+    "chromium": "158.0.8127.107",
+    "original_blocked_before_504": true,
+    "fresh_read_while_original_blocked": "open",
+    "explicit_retry_after_open_read": true,
+    "target_writers_blocked_before_release": 2,
+    "upstream_success_responses": 2,
+    "total_action_requests": 2,
+    "colleague_reconciled": true,
+    "persisted_ack_rows": 1,
+    "target_ack_history_entries": 2,
+    "unchanged_foreign_decoys": 1
+  }
+}
