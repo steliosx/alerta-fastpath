@@ -6,6 +6,7 @@ from unittest import TestCase
 from unittest.mock import Mock, patch
 
 from flask import Flask, g
+from itsdangerous import URLSafeTimedSerializer
 from werkzeug.datastructures import MultiDict
 
 from alerta.database.backends.postgres import Alerts, Backend
@@ -54,6 +55,33 @@ class QueueTest(TestCase):
         self.assertFalse(rest['more'])
         self.assertEqual(self.db.get_operator_queue.call_args.kwargs['after'],
                          ('2026-01-01T02:03:04.123001Z', 'b'))
+
+    def test_unchanged_window_reads_rows_without_issuing_a_continuation(self):
+        from alerta.views.operator import changes
+
+        now = datetime(2026, 1, 1)
+        rows = [Row(str(i), now, None) for i in range(11)]
+        self.db.get_operator_queue.return_value = rows
+        serializer = URLSafeTimedSerializer(self.app.secret_key, salt='fastpath-queue-v1')
+        serializer.dumps = Mock(wraps=serializer.dumps)
+        def poll(old=None):
+            with self.app.test_request_context('/alerts/queue/changes', method='POST', json={'snapshot': old}):
+                g.login, g.customers, g.scopes = 'desk', ['west'], ['read:alerts']
+                return changes.__wrapped__()
+        with patch.object(queue, 'URLSafeTimedSerializer', return_value=serializer):
+            first = poll().json
+            self.assertIsInstance(first['nextCursor'], str)
+            self.assertEqual(poll(first['snapshot']).status_code, 204)
+            self.assertEqual(serializer.dumps.call_count, 1)
+            rows[1] = Row('new', now, None)
+            delta = poll(first['snapshot']).json
+            self.assertEqual([r['id'] for r in delta['upserts']], ['new'])
+            self.assertIsInstance(delta['nextCursor'], str)
+            self.assertEqual(serializer.dumps.call_count, 2)
+            rows.pop()
+            self.assertIsNone(poll(delta['snapshot']).json['nextCursor'])
+            self.assertEqual(serializer.dumps.call_count, 2)
+        self.assertEqual(self.db.get_operator_queue.call_count, 4)
 
     def test_cursor_and_filter_validation(self):
         date = datetime(2026, 1, 1)

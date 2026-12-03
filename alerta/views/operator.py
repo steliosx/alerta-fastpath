@@ -36,7 +36,7 @@ def fingerprint(data):
 @operator.post('/alerts/queue/changes')
 @permission(Scope.read_alerts)
 def changes():
-    from alerta.views.queue import EXACT_FIELDS, LOOKUP_FIELDS, SEARCH_FIELDS, queue_page
+    from alerta.views.queue import EXACT_FIELDS, LOOKUP_FIELDS, SEARCH_FIELDS, window_page
 
     if not request.is_json:
         raise ApiError('A JSON snapshot is required.', 415)
@@ -61,7 +61,7 @@ def changes():
     params['page-size'] = str(WINDOW_SIZE)
     # Every poll queries today's authorized rows. The signed cursor describes the
     # previous projection only. It is never used to authorize reads or look up IDs.
-    page = queue_page(params)
+    page, issue_cursor = window_page(params)
     rows = page['alerts']
     order = [row['id'] for row in rows]
     versions = [fingerprint(row) for row in rows]  # Each projection includes its alert ID.
@@ -86,6 +86,6 @@ def changes():
     return jsonify(
         reset=reset, order=order,
         upserts=[row for row, version in zip(rows, versions) if version not in known],
-        more=page['more'], nextCursor=page['nextCursor'], asOf=page['asOf'],
+        more=page['more'], nextCursor=issue_cursor() if issue_cursor is not None else page['nextCursor'], asOf=page['asOf'],
         snapshot=signer.dumps([scope, versions, page['more']]),
     )

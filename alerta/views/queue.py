@@ -1,6 +1,7 @@
 """PostgreSQL operator queue with a narrow response and seek pagination."""
 
 from datetime import datetime, timezone
+from functools import partial
 from hashlib import sha256
 import json
 
@@ -110,8 +111,7 @@ def _filtered_query(search, pickers, cutoff, *, ordered_page=False):
     return query._replace(where=' AND '.join(parts), vars=bindings)
 
 
-def queue_page(params):
-    """Current principal's queue page. The caller must enforce read:alerts."""
+def _read_page(params):
     search, pickers = _filters(params, {'cursor', 'page-size', 'as-of'})
     try:
         limit = int(_one(params, 'page-size', 25))
@@ -141,17 +141,35 @@ def queue_page(params):
     rows = db.get_operator_queue(query, limit=limit + 1, after=after)
     more = len(rows) > limit
     visible = rows[:limit]
-    token = None
+    issue_cursor = None
     if more:
         last = visible[-1]
-        token = signer.dumps((fingerprint, cutoff, _timestamp(last.lastReceiveTime), last.id))
+        issue_cursor = partial(signer.dumps, (fingerprint, cutoff, _timestamp(last.lastReceiveTime), last.id))
     alerts = []
     for row in visible:
         item = row._asdict()
         item['lastReceiveTime'] = _timestamp(row.lastReceiveTime)
         item['updateTime'] = _timestamp(row.updateTime) if row.updateTime is not None else None
         alerts.append(item)
-    return dict(status='ok', alerts=alerts, more=more, nextCursor=token, asOf=cutoff)
+    return dict(status='ok', alerts=alerts, more=more, nextCursor=None, asOf=cutoff), issue_cursor
+
+
+def queue_page(params):
+    """Current principal's queue page. The caller must enforce read:alerts."""
+    page, issue_cursor = _read_page(params)
+    if issue_cursor is not None:
+        page['nextCursor'] = issue_cursor()
+    return page
+
+
+_BUILTIN_QUEUE_PAGE = queue_page
+
+
+def window_page(params):
+    # A site can supply its own fully rendered page and continuation.
+    if queue_page is not _BUILTIN_QUEUE_PAGE:
+        return queue_page(params), None
+    return _read_page(params)
 
 
 @api.route('/alerts/queue', methods=['GET'])
