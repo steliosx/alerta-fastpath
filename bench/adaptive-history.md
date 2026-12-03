@@ -1,0 +1,21 @@
+# Adaptive history parent trial
+
+This is a SQL experiment for the global PostgreSQL history feed. Run it on a disposable cluster. The application has no dependency on the trial functions or indexes.
+
+The flat reference expands each eligible parent's first 100 array entries, then orders by event time descending with NULL first, parent ID ascending and array ordinality ascending. The shipped endpoint orders by event time alone. Parent ID and position choose one legal order within equal times. An event ID may repeat within or across alerts. Every winning row is compared in full and in order.
+
+The parent index stores the maximum of one-element timestamp arrays. PostgreSQL compares an array containing a NULL element above one containing a real positive infinity. A parent with no events produces SQL NULL and stays out of the partial index. A second index prefixes this key with customer for tenant reads. Both indexes carry one key per nonempty parent.
+
+For a page with offset O and size N, let K = O + N. The query reads and expands the first ceil(K/8) eligible parents in parent-peak and ID order. If those seed events contain at least K entries, their actual Kth timestamp gives a lower bound on the global Kth timestamp. Additional parents qualify when their peak meets or exceeds that value, including all equal times. With fewer than K seed entries, the lower bound is negative infinity and retains every other eligible parent. The union always considers at most K parents. Any parent beyond that cap already has K preceding parents, each contributing an event before its best event under the selected timestamp, parent and ordinal order. Reuse the seed rows, choose the requested page from the combined events, then fetch parent metadata only for those winners. The bound and page operate inside one statement snapshot.
+
+The three control forms are the flat total-order scan, PR #13's original indexed K parents, and a fixed K-parent query using the same partial indexes and metadata hydration as the adaptive query. The regular fixture preserves PR #13's distributions and checks all four queries before and after its 375 individual changes. A separate small adversarial database checks our two candidates against the flat reference with thousands of tied NULL times, real infinities of each sign, empty and NULL arrays, missing entries, non-unit array lower bounds, multidimensional arrays, cutoffs beyond the stored history limit, repeated IDs and multi-tenant filters. The original PR #13 sentinel conflates real positive infinity with a missing event timestamp, so the adversarial gate covers the new index and its fixed-K control.
+
+Use PostgreSQL 18 tools and the same Fastpath Python environment as the other history trials. `FASTPATH_PG_BINDIR` and `FASTPATH_PG_SHAREDIR` can select an existing private install. Each command creates and cleans up its own Unix-socket-only cluster. Put output outside the checkout or use a deliberate evidence branch.
+
+```bash
+python -m unittest bench.test_adaptive_history_trial
+python bench/adaptive_history_trial.py --disposable-local --rows 1000 --samples 4 > adaptive-1k.json
+python bench/adaptive_history_trial.py --disposable-local --rows 100000 --samples 4 > adaptive-100k.json
+```
+
+The report contains rotated EXPLAIN ANALYZE samples, first full plans, parent and seed event counts, buffer activity, per-index sizes and WAL per commit. The WAL method uses the established local settings with full-page writes and autovacuum disabled. These are warm sequential SQL timings, excluding HTTP transfer, Python response conversion, lock contention and production checkpoint traffic. Compare the admin 1,000-event page with small and tenant-scoped pages. Check whether fewer expanded parents save end-to-end time after index and write costs. Statistical ties, shallow histories and narrow predicates may give the adaptive step little work to eliminate.
