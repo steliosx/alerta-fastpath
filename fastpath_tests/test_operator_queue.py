@@ -78,13 +78,27 @@ class QueueTest(TestCase):
         for scope in (['west'], [''], [], None, ['west', 'east'], [None]):
             with self.subTest(scope=scope):
                 g.customers = scope
-                query = queue._filtered_query(MultiDict({'q': 'event:foo'}), {'status': ['open']}, cutoff)
+                query = queue._filtered_query(MultiDict(), {}, cutoff, ordered_page=True)
                 self.assertEqual('customer=ANY(%(customers)s)' in query.where, bool(scope))
                 if scope in (['west'], ['']):
                     self.assertEqual(query.vars['_queue_single_customer'], query.vars['customers'][0])
                 else:
                     self.assertNotIn('_queue_single_customer', query.where)
-                self.assertEqual(query.vars['_queue_status'], 'open')
+
+        g.customers = ['west']
+        for search, pickers, ordered in ((MultiDict(), {}, False),
+                                         (MultiDict(), {'status': ['open']}, True),
+                                         (MultiDict({'q': 'event:foo'}), {}, True)):
+            query = queue._filtered_query(search, pickers, cutoff, ordered_page=ordered)
+            self.assertNotIn('_queue_single_customer', query.vars)
+            self.assertEqual(query.vars['customers'], ['west'])
+
+    def test_unfiltered_page_passes_its_scalar_hint_to_the_actual_queue_read(self):
+        self.db.get_operator_queue.return_value = []
+        queue.queue_page(MultiDict({'page-size': '10'}))
+        self.assertEqual(self.db.get_operator_queue.call_args.args[0].vars['_queue_single_customer'], 'west')
+        queue.queue_page(MultiDict({'service-contains': 'not-found', 'page-size': '10'}))
+        self.assertNotIn('_queue_single_customer', self.db.get_operator_queue.call_args.args[0].vars)
 
     def test_custom_customer_query_builder_keeps_its_visibility_semantics(self):
         class Custom(Alerts):
@@ -92,7 +106,7 @@ class QueueTest(TestCase):
             def from_params(*args, **kwargs):
                 return Alerts.from_params(*args, **kwargs)._replace(where='custom_filter()')
         with patch.object(queue.qb, 'alerts', Custom):
-            query = queue._filtered_query(MultiDict(), {}, '2026-01-01T00:00:00.000000Z')
+            query = queue._filtered_query(MultiDict(), {}, '2026-01-01T00:00:00.000000Z', ordered_page=True)
         self.assertIn('custom_filter()', query.where)
         self.assertNotIn('_queue_single_customer', query.where)
 
