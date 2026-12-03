@@ -498,12 +498,19 @@ def inside(sample, first, last):
     return first <= sample["start"] < last and sample["end"] <= last
 
 
+def largest(values):
+    """The largest value that was observed, or None when no value was observed. Zero is a value."""
+    seen = [value for value in values if value is not None]
+    return max(seen) if seen else None
+
+
 def interval_facts(load, watched, span, steps=None):
     """The desk's result for one interval. A request counts only when it lies fully inside."""
     first, last = span
     offers = [o for o in load["offers"] if first <= o["due"] < last]
     samples = [x for x in load["samples"] if inside(x, first, last)]
-    ages = [age for at, age in watched if first <= at <= last]
+    # A read at a limit is in the interval that starts there; at the last limit it is in no interval.
+    ages = [age for at, age in watched if first <= at < last]
     facts = {
         "seconds": round(last - first, 3),
         "offers": len(offers),
@@ -749,8 +756,9 @@ def run_desk_trial(sql, clone, drop, serve, sampler, *, rows, batch, repetitions
                     "ack_and_read_p95_ms": middle([i[name]["ack_and_read_ms"]["p95_ms"] for i in mine]),
                     "missed_offers": sum(i[name]["missed_offers"] for i in mine),
                     "offers": sum(i[name]["offers"] for i in mine),
-                    "longest_open_transaction_ms": max(
-                        (i[name]["longest_open_transaction_ms"] or 0) for i in mine),
+                    "longest_open_transaction_ms": largest(
+                        i[name]["longest_open_transaction_ms"] for i in mine),
+                    "transaction_reads": sum(i[name]["transaction_reads"] for i in mine),
                     "seconds": middle([i[name]["seconds"] for i in mine]),
                 } for name in ("idle_before", "pass", "idle_after")}
     return {
@@ -764,7 +772,8 @@ def run_desk_trial(sql, clone, drop, serve, sampler, *, rows, batch, repetitions
         "summary": summary,
         "summary_note": "Each value is the median over the clones of one arm of that clone's percentile; "
                         "missed offers and offers are sums, the longest open transaction is the largest "
-                        "read. 'summary' is empty when a gate is false; the values of each clone and "
+                        "read and is null when the interval had no read; transaction_reads is the count of "
+                        "the reads. 'summary' is empty when a gate is false; the values of each clone and "
                         "interval are in 'clones' in each case.",
         "groups": {name: {"predicted": name in predicted, "expect": spec["expect"]} for name, spec in GROUPS.items()},
         "prediction_failures": failures,

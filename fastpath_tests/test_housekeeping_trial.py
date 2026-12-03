@@ -546,6 +546,37 @@ class HousekeepingTrialTests(unittest.TestCase):
                      for span in zip(limits, limits[1:]))
         self.assertEqual(inside + sum(f["requests"] for f in facts.values()), len(samples))
 
+    def test_a_transaction_read_at_a_limit_is_in_one_interval_only(self):
+        limits = (10.0, 20.0, 30.0, 40.0)
+        watched = [(10.0, 0.1), (20.0, 0.2), (30.0, 0.3), (40.0, 0.9)]
+        facts = [trial.interval_facts({"offers": [], "samples": []}, watched, span)
+                 for span in zip(limits, limits[1:])]
+        self.assertEqual([f["transaction_reads"] for f in facts], [1, 1, 1])
+        self.assertEqual([f["longest_open_transaction_ms"] for f in facts], [100.0, 200.0, 300.0])
+
+    def test_no_transaction_read_gives_no_value_and_not_zero(self):
+        self.assertIsNone(trial.largest([]))
+        self.assertIsNone(trial.largest([None, None]))
+        self.assertEqual(trial.largest([0.0]), 0.0)
+        self.assertEqual(trial.largest([None, 0.0]), 0.0)
+        self.assertEqual(trial.largest([None, 5.87, None, 1.0]), 5.87)
+        # In the report of a run: a sampler with no read in the pass gives null in the summary.
+        model = Model(rows=2, desk=400, control=3, slow=0.3)
+        real = trial.interval_facts
+
+        def without_reads(load, watched, span, steps=None):
+            return real(load, [] if steps is not None else watched, span, steps)
+
+        with unittest.mock.patch.object(trial, "IDLE_MISS_LIMIT", 1.0), \
+                unittest.mock.patch.object(trial, "interval_facts", without_reads):
+            report = self.run_desk(model, idle_seconds=0.15)
+        self.assertEqual(report["gates"], dict.fromkeys(report["gates"], True))
+        for arm in trial.ARMS:
+            self.assertIsNone(report["summary"][arm]["pass"]["longest_open_transaction_ms"])
+            self.assertEqual(report["summary"][arm]["pass"]["transaction_reads"], 0)
+            self.assertIsNotNone(report["summary"][arm]["idle_before"]["longest_open_transaction_ms"])
+            self.assertGreater(report["summary"][arm]["idle_before"]["transaction_reads"], 0)
+
     def test_a_request_at_a_limit_is_in_one_class_only(self):
         def sample(start, end):
             return {"start": start, "middle": start, "end": end, "admitted": True, "confirmed": True,
