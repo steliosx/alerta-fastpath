@@ -289,7 +289,7 @@ class Backend(Database):
         alert.history = history
         limit = current_app.config['HISTORY_LIMIT']
         history_update = f'(%(history)s || history)[1:{limit}]'
-        if history is None:
+        if history is None and type(limit) is int and 0 < limit <= 2**31 - 1:
             # Keep the original TOAST datum when the ordinary slice would be identical.
             # PostgreSQL checks the current row inside UPDATE, including after a lock wait.
             history_update = f"""CASE WHEN array_ndims(history)=1 AND array_lower(history,1)=1
