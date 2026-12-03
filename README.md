@@ -7,11 +7,11 @@ Fastpath is an independently maintained Python fork of Alerta 9.1.0 for teams th
 **A Fastpath pilot confirmed acknowledgments 16–31× faster at p95 than tuned Alerta 9.1.0** in two synthetic service-desk trials. We timed the complete action, from the scheduled request until the operator could read back the saved ACK. Each runner exercised both builds for 35 minutes each against 200,000 alerts at 96 scheduled operations per second. The second runner reversed the order.
 
 <picture>
-  <source media="(prefers-reduced-motion: reduce)" srcset="./docs/images/confirmed-ack.png">
-  <img src="./docs/images/confirmed-ack.gif" alt="Confirmed ACK p95 on the two runners. Tuned Alerta took 418.5 and 407.1 ms. Fastpath took 13.5 and 24.8 ms." width="760">
+  <source media="(prefers-reduced-motion: reduce)" srcset="./docs/images/confirmed-ack-whiteboard.png">
+  <img src="./docs/images/confirmed-ack-whiteboard.gif" alt="A whiteboard marker draws confirmed ACK p95 on a 0–450 ms ruler. Tuned Alerta took 418.5 and 407.1 ms. Fastpath took 13.5 and 24.8 ms." width="800">
 </picture>
 
-[Open ACK animation](docs/images/confirmed-ack.gif) · [Static chart](docs/images/confirmed-ack.png) · [Benchmark report](https://github.com/steliosx/alerta-fastpath/blob/1dbcf5e454ca5a986977bb13463dffb37db4c117/bench/results/2026-12-03-sustained-stock-desk.md)
+The marker sketches each result in turn. Read the bars against the same millisecond scale in both runs. [Play the looping whiteboard GIF](docs/images/confirmed-ack-whiteboard.gif?raw=1) · [Still image](docs/images/confirmed-ack-whiteboard.png) · [Benchmark report](https://github.com/steliosx/alerta-fastpath/blob/1dbcf5e454ca5a986977bb13463dffb37db4c117/bench/results/2026-12-03-sustained-stock-desk.md)
 
 ### Four actions on the same busy desk
 
