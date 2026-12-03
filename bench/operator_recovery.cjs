@@ -1,9 +1,10 @@
 // Exercise two authenticated desks across distinct uncertain-write outcomes.
 const {chromium} = require(process.env.PLAYWRIGHT_CORE || 'playwright-core');
-const {existsSync, readFileSync} = require('node:fs');
+const {existsSync, readFileSync, writeFileSync} = require('node:fs');
 const {setTimeout: delay} = require('node:timers/promises');
 const assert = require('node:assert/strict');
-const {port, key, colleagueKey, rows, targetId, decoyId, lateWaitFile} = JSON.parse(readFileSync(0, 'utf8'));
+const {randomUUID} = require('node:crypto');
+const {port, key, colleagueKey, rows, targetId, decoyId, lateWaitFile, retryPendingFile, staleId} = JSON.parse(readFileSync(0, 'utf8'));
 assert(Number.isInteger(port) && port > 0 && port < 65536);
 assert(key && colleagueKey && key !== colleagueKey);
 assert(targetId && decoyId && targetId !== decoyId);
@@ -24,7 +25,7 @@ async function openDesk(browser, credential) {
     const writes = [];
     page.on('request', request => {
         const path = new URL(request.url()).pathname;
-        if (request.method() === 'PUT' && path.endsWith('/action')) writes.push(path);
+        if (request.method() === 'PUT' && (path.endsWith('/action') || path.endsWith('/ack'))) writes.push(path);
     });
     await page.goto('http://127.0.0.1:' + port + '/operator/');
     await page.locator('#credential').fill(credential);
@@ -75,9 +76,15 @@ async function lateCommit(first, colleague, openTarget, ackTarget) {
     const {page} = first;
     await page.locator('#query').fill(currentResource);
     await page.waitForFunction(showsOnlyTarget, openTarget);
-    const path = '/alert/' + targetId + '/action';
+    const path = retryPendingFile ? '/operator/alerts/' + targetId + '/ack' : '/alert/' + targetId + '/action';
+    let nonce;
     let upstreamStatus;
-    await page.route('**/action', async route => {
+    await page.route('**' + path, async route => {
+        if (retryPendingFile) {
+            const observed = route.request().headers()['idempotency-key'];
+            assert(observed && (!nonce || observed === nonce), 'Browser changed the ACK intent');
+            nonce = observed;
+        }
         if (upstreamStatus) return route.continue();
         // Model a gateway timeout: the real upstream request outlives its client response.
         upstreamStatus = route.fetch({timeout: 45_000}).then(response => response.status(), () => 0);
@@ -97,15 +104,74 @@ async function lateCommit(first, colleague, openTarget, ackTarget) {
     stage = 'explicit retry after fresh open read while the first ACK can still commit';
     const retry = page.waitForResponse(r => r.request().method() === 'PUT' && new URL(r.url()).pathname === path);
     await button.click();
-    assert.equal((await retry).status(), 200);
+    const response = await retry;
+    if (retryPendingFile) {
+        assert.equal(response.status(), 202);
+        assert.equal((await response.json()).actionState, 'in_progress');
+        const check = (alert, body) => page.request.put('http://127.0.0.1:' + port + '/operator/alerts/' + alert + '/ack',
+            {data: body, headers: {Authorization: 'Key ' + key, 'Idempotency-Key': nonce}});
+        assert.equal((await check(targetId, {action: 'ack', text: 'different'})).status(), 409);
+        assert.equal((await check(decoyId, {action: 'ack'})).status(), 404);
+        writeFileSync(retryPendingFile, '', {flag: 'wx'});
+        assert.equal(await upstreamStatus, 200);
+        const completed = await check(targetId, {action: 'ack'});
+        assert.equal(completed.status(), 200);
+        assert.equal((await completed.json()).actionState, 'completed');
+    } else {
+        assert.equal(response.status(), 200);
+    }
     assert.equal(await upstreamStatus, 200);
     await page.waitForFunction(showsOnlyTarget, ackTarget);
     await colleague.page.waitForFunction(showsOnlyTarget, ackTarget);
     assert.deepEqual(first.writes, [path, path]);
     assert.deepEqual(colleague.writes, []);
     return {original_blocked_before_504: true, fresh_read_while_original_blocked: 'open',
-        explicit_retry_after_open_read: true, target_writers_blocked_before_release: 2,
-        upstream_success_responses: 2, total_action_requests: first.writes.length, colleague_reconciled: true};
+        explicit_retry_after_open_read: true, target_writers_blocked_before_release: retryPendingFile ? 1 : 2,
+        retry_status: response.status(), completed_replay_checked: Boolean(retryPendingFile),
+        payload_conflict_and_foreign_scope_checked: Boolean(retryPendingFile), total_action_requests: first.writes.length, colleague_reconciled: true};
+}
+
+async function rejectedAfterReopen(first, colleague) {
+    stage = 'hold the second desk click after its open read and let the first desk ACK';
+    const page = colleague.page;
+    const resource = 'node-' + (rows - 3);
+    await page.locator('#query').fill(resource);
+    await page.waitForFunction(showsOnlyTarget, {id: staleId, resource, status: 'open'});
+    const path = '/operator/alerts/' + staleId + '/ack';
+    const url = 'http://127.0.0.1:' + port + path;
+    const clicked = gate(), send = gate();
+    let rejectedKey;
+    await page.route('**' + path, async route => {
+        rejectedKey = route.request().headers()['idempotency-key'];
+        clicked.open();
+        await send.opened;
+        await route.continue();
+    }, {times: 1});
+    const response = page.waitForResponse(r => new URL(r.url()).pathname === path && r.request().method() === 'PUT');
+    await page.locator('#rows button').click();
+    await clicked.opened;
+    const firstIntent = 'v2.' + Math.floor(Date.now() / 1000) + '.' + randomUUID();
+    const received = await first.page.request.put(url, {data: {action: 'ack'},
+        headers: {Authorization: 'Key ' + key, 'Idempotency-Key': firstIntent}});
+    send.open();
+    assert.equal(received.status(), 200);
+    const rejected = await response;
+    assert.equal(rejected.status(), 409);
+    const rejection = await rejected.json();
+    assert.equal(rejection.actionState, 'rejected');
+    await page.waitForFunction(() => document.querySelector('#action-message').textContent.includes('ACK declined'));
+
+    stage = 'reopen the alert and replay the rejected intent';
+    const reopened = await first.page.request.put('http://127.0.0.1:' + port + '/alert/' + staleId + '/action',
+        {data: {action: 'unack'}, headers: {Authorization: 'Key ' + key}});
+    assert.equal(reopened.status(), 200);
+    assert(rejectedKey && rejectedKey !== firstIntent);
+    const replay = await page.request.put(url, {data: {action: 'ack'},
+        headers: {Authorization: 'Key ' + colleagueKey, 'Idempotency-Key': rejectedKey}});
+    assert.equal(replay.status(), 409);
+    assert.deepEqual(await replay.json(), rejection);
+    await page.waitForFunction(showsOnlyTarget, {id: staleId, resource, status: 'open'});
+    return {stale_operator_ack: 409, same_rejection_after_reopen: true, reopened_state: 'open'};
 }
 
 async function checkOlderRefresh(page) {
@@ -141,7 +207,11 @@ async function run() {
         const ackTarget = {...openTarget, status: 'ack'};
         await colleague.page.locator('#query').fill(currentResource);
         await colleague.page.waitForFunction(showsOnlyTarget, openTarget);
-        if (lateWaitFile) return {chromium: browser.version(), ...await lateCommit(first, colleague, openTarget, ackTarget)};
+        if (lateWaitFile) {
+            const result = {chromium: browser.version(), ...await lateCommit(first, colleague, openTarget, ackTarget)};
+            if (retryPendingFile) result.stale_click = await rejectedAfterReopen(first, colleague);
+            return result;
+        }
 
         const oldFetched = gate();
         const deliveredOld = gate();

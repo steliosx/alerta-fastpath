@@ -48,6 +48,9 @@ def create_app(config_override: Optional[Dict[str, Any]] = None, environment: Op
     if config.get('FASTPATH_OPERATOR_CONSOLE') is True:
         from alerta.views.operator import operator
         app.register_blueprint(operator)
+        if config.get('FASTPATH_OPERATOR_REPLAY_ACK') is True:
+            from alerta.views.operator_ack import operator_ack
+            app.register_blueprint(operator_ack)
 
     # Flask runs app-level after_request hooks in reverse registration order.
     # Register first so a view or extension cannot leave a cacheable response.
