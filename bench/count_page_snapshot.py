@@ -4,6 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing, nullcontext
 from hashlib import sha256
 from http.client import HTTPConnection
+from itertools import islice
 import json
 from pathlib import Path
 import sys
@@ -17,7 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from filtered_queue_admission import install
 import multi_customer_queue as joint
 from operator_browser import lab_api
-from pool_matrix import DB_PORT, db_url, matrix
+from pool_matrix import DB_PORT, db_url, matrix, row_id, seed_sql
 from site_placement import delayed_pg_socket
 
 
@@ -26,6 +27,46 @@ CASES = ('large', 'quiet', 'missing')
 SOURCES = {'lateral':'981d79156a5aa6af3fffa62d455322ab1194c180',
            'scalar':'8a3dc6ee93218a8cb7a207516fdb227d637d58c6',
            'narrow':'7da23c695b45836a79113226990a888b2616e0aa'}
+
+
+def page_fixture(rows):
+    return seed_sql(rows,
+        resource="CASE WHEN i=1 THEN 'snapshot-canary' ELSE 'node-'||i END",
+        customer="CASE WHEN i%100<60 THEN 'large' WHEN i%100=98 THEN 'quiet' ELSE 'other' END",
+        last_receive_time="timestamp '2020-01-01' + i*interval '1 second'")
+
+
+def verify_seed(cur, rows):
+    cur.execute("""SELECT attname, format_type(atttypid,atttypmod) FROM pg_attribute
+                   WHERE attrelid='alerts'::regclass AND attname=ANY(%s)""",
+                (['id','customer','severity','status','last_receive_time'],))
+    schema = dict(cur.fetchall())
+    expected = dict(id='text', customer='text', severity='text', status='text',
+                    last_receive_time='timestamp without time zone')
+    if schema != expected:
+        raise ValueError(f'Unexpected alert schema: {schema}')
+    cur.execute("""SELECT customer,severity,status,count(*) FROM alerts
+                   WHERE last_receive_time<=%s::timestamp GROUP BY 1,2,3 ORDER BY 1,2,3""",
+                (joint.CUTOFF,))
+    distributions = cur.fetchall()
+    if distributions != [('large','critical','open',rows//100),
+                         ('large','normal','open',59*rows//100),
+                         ('other','normal','open',39*rows//100),
+                         ('quiet','normal','open',rows//100)]:
+        raise ValueError(f'Unexpected initial distributions: {distributions}')
+    cur.execute("SELECT count(*), count(*) FILTER (WHERE resource='snapshot-canary' AND customer='large') FROM alerts")
+    if cur.fetchone() != (rows,1):
+        raise ValueError('Seeded alerts or snapshot sentinel missing')
+    top_ids = {}
+    for desk, test in [('large', lambda n: n%100<60), ('quiet', lambda n: n%100==98)]:
+        cur.execute("""SELECT id FROM alerts WHERE customer=%s AND last_receive_time<=%s::timestamp
+                       ORDER BY last_receive_time DESC LIMIT 100""",(desk,joint.CUTOFF))
+        actual = [item[0] for item in cur.fetchall()]
+        expected_ids = [row_id(i) for i in islice((i for i in range(rows,0,-1) if test(i)), 100)]
+        if actual != expected_ids:
+            raise ValueError(f'Unexpected first 100 {desk} alert IDs')
+        top_ids[desk] = sha256('\n'.join(actual).encode()).hexdigest()
+    return dict(schema=schema, distributions=distributions, top_ids_sha256=top_ids)
 
 
 def public_page(port, token, params, marker=None):
@@ -183,11 +224,10 @@ def run(args, lab, env, admin, cmd, sql, unused, driver):
     product, wheel = install(lab, source)
     sql('seed', "ALTER SYSTEM SET shared_preload_libraries='pg_stat_statements'")
     cmd('pg_ctl','-D',lab/'pg','-l',lab/'pg.log','-w','restart')
-    sql('seed', """CREATE EXTENSION pg_stat_statements;
-        UPDATE alerts SET customer=CASE WHEN n%100<60 THEN 'large' WHEN n%100=98 THEN 'quiet' ELSE 'other' END,
-            last_receive_time=timestamp '2020-01-01'+n*interval '1 second'
-        FROM (SELECT id AS rowid, substring(resource FROM 6)::integer n FROM alerts) f WHERE id=rowid;
-        UPDATE alerts SET resource='snapshot-canary' WHERE resource='node-1'; VACUUM ANALYZE alerts;""")
+    sql('seed', 'CREATE EXTENSION pg_stat_statements')
+    with closing(psycopg2.connect(db_url('seed',lab),user=env['PGUSER'],password=env['PGPASSWORD'])) as seed_conn:
+        with seed_conn.cursor() as cur:
+            seed_manifest = verify_seed(cur, args.rows)
     with (lab/'conf.py').open('a') as file:
         file.write(f'\nFASTPATH_PAIRED_COUNTS = {args.paired!r}\n')
         file.write(f"\nCUSTOMER_VIEWS=True\nBASE_URL='https://desk.invalid'\nOAUTH2_CLIENT_ID={joint.AUDIENCE!r}\n"
@@ -267,7 +307,7 @@ def run(args, lab, env, admin, cmd, sql, unused, driver):
             finally:
                 cmd('dropdb','sample')
     return dict(driver=driver,application=source,variant=args.variant,paired=args.paired,wheel_sha256=wheel,postgres=cmd('postgres','--version'),
-                rows=args.rows,physical_size_and_limits=physical,http_digests=signatures,site_loaders=sites,runs=output)
+                rows=args.rows,seed=seed_manifest,physical_size_and_limits=physical,http_digests=signatures,site_loaders=sites,runs=output)
 
 
 if __name__=='__main__':
@@ -281,4 +321,5 @@ if __name__=='__main__':
     if args.smoke:
         args.rows=1000
     with TemporaryDirectory(prefix='fp-page-') as lab:
-        print(json.dumps(matrix(Path(lab),args,experiment=lambda *a:run(args,*a)),separators=(',',':')))
+        print(json.dumps(matrix(Path(lab),args,experiment=lambda *a:run(args,*a),
+                                fixture=page_fixture,fixture_timeout=300),separators=(',',':')))

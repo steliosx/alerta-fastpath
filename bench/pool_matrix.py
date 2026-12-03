@@ -35,9 +35,9 @@ def db_url(name, directory, port=DB_PORT):
     return f"postgresql:///{name}?" + urlencode({"host": str(directory), "port": port})
 
 
-def command(args, env, cwd, **kwargs):
+def command(args, env, cwd, timeout=90, **kwargs):
     return subprocess.run(
-        args, cwd=cwd, env=env, check=True, text=True, capture_output=True, timeout=90, **kwargs
+        args, cwd=cwd, env=env, check=True, text=True, capture_output=True, timeout=timeout, **kwargs
     ).stdout.strip()
 
 
@@ -72,16 +72,16 @@ def wait_ready(proc, probe):
     raise RuntimeError("Lab service did not become ready")
 
 
-def seed_sql(rows):
+def seed_sql(rows, *, resource="'node-' || i", customer="NULL::text", last_receive_time="t"):
     return f"""
     INSERT INTO alerts(id,resource,event,environment,severity,correlate,status,service,
         "group",value,text,tags,attributes,origin,type,create_time,timeout,duplicate_count,
         repeat,previous_severity,trend_indication,receive_time,last_receive_id,last_receive_time,
-        update_time,history)
-    SELECT id, 'node-' || i, 'Capacity', 'Production',
+        update_time,history,customer)
+    SELECT id, {resource}, 'Capacity', 'Production',
         CASE WHEN i%100=0 THEN 'critical' ELSE 'normal' END, '{{}}','open',ARRAY['Monitoring'],
         'lab','1','synthetic fixture','{{}}','{{}}','pool-lab','exceptionAlert',t,86400,0,
-        false,'normal','noChange',t,id,t,t,'{{}}'
+        false,'normal','noChange',t,id,{last_receive_time},t,'{{}}',{customer}
     FROM (SELECT i, md5('pool-'||i)::uuid::text AS id,
           timestamp '2025-01-01' + i*interval '1 second' AS t
           FROM generate_series(1,{rows}) AS i) s;
@@ -279,7 +279,7 @@ def app_trial(arm, lab, env, key, rows, reads, writes, fixtures, sql):
         )
 
 
-def matrix(lab, args, experiment=None, baseline=BASE):
+def matrix(lab, args, experiment=None, baseline=BASE, *, fixture=seed_sql, fixture_timeout=90):
     pgdir = Path(
         os.environ.get("FASTPATH_PG_BINDIR")
         or subprocess.check_output(["pg_config", "--bindir"], text=True).strip()
@@ -326,8 +326,8 @@ def create_app():
             binary = shutil.which(name) or binary
         return command([binary, *map(str, rest)], env, lab, **kw)
 
-    def sql(db, statement):
-        return cmd("psql", "-XAtq", "-v", "ON_ERROR_STOP=1", "-d", db, input=statement)
+    def sql(db, statement, timeout=90):
+        return cmd("psql", "-XAtq", "-v", "ON_ERROR_STOP=1", "-d", db, input=statement, timeout=timeout)
 
     (lab / "pw").write_text(secret + "\n")
     (lab / "conf.py").write_text("""import os
@@ -405,7 +405,7 @@ max_db_connections = {CLIENTS}
         )
         if len(key) != 40:
             raise RuntimeError("Expected one disposable key")
-        sql("seed", seed_sql(args.rows))
+        sql("seed", fixture(args.rows), timeout=fixture_timeout)
         sql("seed", "VACUUM ANALYZE alerts")
         if experiment is not None:
             return experiment(lab, env, key, cmd, sql, baseline, source)
