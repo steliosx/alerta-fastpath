@@ -21,7 +21,7 @@ sys.path.insert(0, str(HERE.parent))
 from pool_matrix import command, daemon, db_url, wait_ready
 
 ARMS = ('control', 'candidate')
-SIZES = ('shallow', 'deep', 'quoted', 'escaped')
+SIZES = ('shallow', 'deep', 'quoted', 'escaped', 'jsonlike', 'nulls')
 PAIRS = 8
 PG_PORT = 17432
 ROWS = 100_000
@@ -92,8 +92,9 @@ def insert_parent(cur, label, customer, depth, alert_id=None):
             '{}',jsonb_build_object('sample',CASE WHEN %(depth)s>2 THEN repeat('attribute-',256) ELSE 'a' END),
             'sender','exceptionAlert','2026-01-01',3600,0,false,'normal','noChange','2026-01-01',
             %(id)s,'2026-01-01',NULL,ARRAY(
-                SELECT ROW(md5(%(id)s || i),'Capacity','major','open','1',CASE WHEN %(depth)s>2
-                       THEN (CASE WHEN %(label)s LIKE 'desk-quoted-%%' THEN ',prior host (site) '
+                SELECT ROW(md5(%(id)s || i),'Capacity','major','open','1',CASE WHEN %(label)s LIKE 'desk-jsonlike-%%' THEN repeat('{"fan":"two","interval":8},',64)
+                       WHEN %(label)s LIKE 'desk-nulls-%%' THEN CASE WHEN i%%2=0 THEN NULL ELSE '' END
+                       WHEN %(depth)s>2 THEN (CASE WHEN %(label)s LIKE 'desk-quoted-%%' THEN ',prior host (site) '
                                   WHEN %(label)s LIKE 'desk-escaped-%%' THEN chr(92)||'route "a"'
                                   ELSE '' END) || (SELECT string_agg(md5(%(id)s || i::text || '/' || j),'') FROM generate_series(1,64) j)
                        ELSE 'first event' END,'status',timestamp '2026-01-01' - i*interval '1 second',
@@ -126,7 +127,7 @@ def seed(rig, env):
                 label=f'desk-{size}-{i}'
                 cases.append(dict(id=insert_parent(c,label,'east',depth),resource=label,size=size,warm=i==0))
                 insert_parent(c,label,'west',depth)
-        for shape in ('quoted','escaped'):
+        for shape in ('quoted','escaped','jsonlike','nulls'):
             insert_parent(c,'desk-'+shape+'-1','east',99)
         for label in ('lost', 'deleted', 'reopened', 'transferred'):
             insert_parent(c,label,'east',1)
@@ -242,7 +243,21 @@ def measured_reads(rig, env, keys):
                         bodyhash=digest
                         if rep:
                             rows[a].append(sample)
-                evidence[mode+'/'+size]=dict(samples=rows,body_sha256=bodyhash,full_detail_sha256=full_digest)
+                full_samples = {}
+                raw_detail_hash = None
+                if mode=='stock':
+                    full_samples = {a:[] for a in ARMS}
+                    for rep in range(41):
+                        for a in (ARMS if rep%2 else ARMS[::-1]):
+                            status,raw,sample=sampled_get(ports[a],keys['desk'],path)
+                            check(status==200 and json.loads(raw)['alert']['id']==target,'Full detail lost target')
+                            h=sha256(raw).hexdigest()
+                            check(raw_detail_hash in (None,h),'Full response bytes differ between arms')
+                            raw_detail_hash=h
+                            if rep:
+                                full_samples[a].append(sample)
+                evidence[mode+'/'+size]=dict(samples=rows,body_sha256=bodyhash,full_detail_sha256=full_digest,
+                    full_samples=full_samples,raw_detail_sha256=raw_detail_hash)
     return evidence
 
 
