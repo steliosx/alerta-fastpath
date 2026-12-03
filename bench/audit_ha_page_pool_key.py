@@ -15,14 +15,14 @@ CONTROLS = [
 ]
 
 
-def verify(result):
+def verify(result, *, modes=MODES, harness='383da1aa6c49bb54d05b34fec53601c464d10bd7'):
     pool, key, slot = mode = (result['pool'], result['key_mode'], result['coherent_slot'])
-    assert mode in MODES
+    assert mode in modes
     assert result['application'] == '8a3dc6ee93218a8cb7a207516fdb227d637d58c6'
-    assert result['harness'] == '383da1aa6c49bb54d05b34fec53601c464d10bd7'
+    assert result['harness'] == harness
     assert result['postgres'].startswith('16.16') and result['rtt_ms'] == 50 and result['rows'] == sum(TENANTS.values())
     assert 0 < result['calibration']['local'] < 10 and result['calibration']['remote'] > 45
-    if pool == 'pgbouncer':
+    if pool in ('pgbouncer', 'layered'):
         assert result['allocations'] == {s: {'fastpath': {'database':'fastpath', 'pool_size':2, 'max_connections':2}} for s in ('a','b')}
         assert 'pgbouncer' in result['pgbouncer'].lower()
     assert [(p['writer'],p['timeline']) for p in result['phases']] == [('a','00000001'),('b','00000002'),('a','00000003')]
