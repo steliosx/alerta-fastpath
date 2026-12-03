@@ -3,6 +3,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 from tempfile import TemporaryDirectory
 from time import perf_counter
 
@@ -26,7 +27,7 @@ def probe():
                         controls[file]=(d/file).read_text().strip()
     device=os.stat(os.environ['PG_BENCH_DEVICE']).st_rdev
     disk=f'{os.major(device)}:{os.minor(device)}'
-    print('Backing device and active limits:', disk, controls, flush=True)
+    print('Backing device and active limits:', disk, controls, file=sys.stderr, flush=True)
     if 'cpu.max' in controls:
         quota,period=controls['cpu.max'].split()
     else:
@@ -50,7 +51,7 @@ def probe():
             start=perf_counter()
             subprocess.run(['dd','bs=1M',f'count={size}','status=none',*args],check=True,timeout=30)
             values[name]=round(size/(perf_counter()-start),2)
-    print('Direct I/O MiB/s:',values,flush=True)
+    print('Direct I/O MiB/s:',values,file=sys.stderr,flush=True)
     assert 12<=values['write']<=36 and 23<=values['read']<=72, values
     return {'disk_major_minor':disk,'cpu_cores':2,'kernel_controls':controls,'direct_128_MiB_per_second':values}
 

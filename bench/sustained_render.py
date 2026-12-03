@@ -68,9 +68,9 @@ def history_request(port, key, oracle):
     return elapsed_ms
 
 
-def sample_lane(name, start, port, keys, controls, baseline, warm_receipt):
+def sample_lane(name, start, port, keys, controls, baseline, warm_receipt, duration=DURATION):
     rate = RATES[name]
-    offered = rate * DURATION
+    offered = rate * duration
     offset = OFFSETS[name]
     records, errors = [], []
     seen = {warm_receipt} if warm_receipt else set()

@@ -51,11 +51,11 @@ def count_snapshot(cur):
     return {'checkpointer':check,'wal_records':records,'wal_full_page_images':fpi,'wal_record_bytes':counted_bytes,'lsn':lsn}
 
 
-def backup(lab, env, start):
+def backup(lab, env, start, checkpoint='fast'):
     sleep(max(0, start+BACKUP_START-perf_counter()))
     destination = lab/'base'
     begin = perf_counter()
-    command('pg_basebackup', env, '--pgdata',destination,'--format=plain','--wal-method=stream','--checkpoint=fast',
+    command('pg_basebackup', env, '--pgdata',destination,'--format=plain','--wal-method=stream','--checkpoint='+checkpoint,
             '--max-rate',str(CAP),'--manifest-checksums=SHA256','--no-password',timeout=80)
     end=perf_counter()
     m=json.loads((destination/'backup_manifest').read_bytes())
@@ -236,7 +236,7 @@ def restore_and_verify(lab,env,keys,writer,build,markers,tokens,fence,control,bi
             'retained_ack_replay_created_no_write_to_target_or_receipt':True}
 
 
-def one(lab,build,queries,migration,mode):
+def one(lab,build,queries,migration,mode, *, measurement=timed, additional_settings='', setup_sql=None):
     engine.setup(lab,build)
     archive=lab/'archive'
     archive.mkdir()
@@ -245,7 +245,9 @@ def one(lab,build,queries,migration,mode):
     # Atomic rename prevents a restore process from seeing a partially copied WAL segment.
     arch=f"cp %p {archive}/%f.tmp && mv {archive}/%f.tmp {archive}/%f"
     auto="-c archive_mode=on -c wal_level=replica -c archive_command="+shlex.quote(arch)
-    with http.cluster(lab,auto) as (env,sql,version):
+    with http.cluster(lab,auto+' '+additional_settings) as (env,sql,version):
+        if setup_sql:
+            sql(setup_sql)
         require(int(sql('SHOW server_version_num'))==180007, 'Wrong PG minor')
         keys,controls=mixed.seed(lab,env,queries,sql,load.ROWS)
         writer=http.command([str(Path(sys.executable).parent/'alertad'),'key','--force','--username','bench@example.invalid',
@@ -258,7 +260,7 @@ def one(lab,build,queries,migration,mode):
             ddl.execute('ALTER DATABASE sample RENAME TO active')
         with closing(mixed.connect(lab,'active')) as mon,mon.cursor() as cur:
             with load.server(lab,env,'after',keys['admin']) as (port,_):
-                record=timed(lab,env,cur,keys,controls,port,mode)
+                record=measurement(lab,env,cur,keys,controls,port,mode)
                 markers,tokens,cut=add_cutoff(lab,cur,keys,writer,port,record)
             recovered=restore_and_verify(lab,env,keys,writer,build,markers,tokens,cut,cur,record['backup']) if record['backup'] else None
     record.pop('original')

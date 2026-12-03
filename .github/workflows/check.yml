@@ -1,14 +1,39 @@
-name: Verify capped hosted backup storage
-on: workflow_dispatch
+name: Measure dirty-checkpoint physical backups under calibrated resource limits
+on:
+  workflow_dispatch:
+    inputs:
+      smoke:
+        type: boolean
+        description: One dirty spread backup and restore instead of the six matched phases
+        default: false
 permissions:
   contents: read
 jobs:
-  calibration:
+  database:
     runs-on: ubuntu-24.04
-    timeout-minutes: 6
+    timeout-minutes: 28
+    env:
+      SMOKE: ${{ inputs.smoke }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           persist-credentials: false
-      - name: Inspect actual mounted device and enforce the private benchmark cgroup
-        run: bash bench/hosted_backup_limits.sh /usr/bin/python3 bench/backup_limit_probe.py
+          fetch-depth: 0
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+      - name: Install locked application dependencies and PostgreSQL tools
+        run: |
+          set -euo pipefail
+          bash bench/hosted_pg18_pg19.sh 18
+          python -m venv .venv
+          . .venv/bin/activate
+          bash scripts/install-locked.sh
+      - name: Measure matched dirty baselines and physical recoveries in one capped cgroup
+        run: |
+          set -euo pipefail
+          args=()
+          if [[ "$SMOKE" == true ]]; then args+=(--smoke); fi
+          file="$RUNNER_TEMP/dirty-backup.json"
+          bash bench/hosted_backup_limits.sh "$PWD/.venv/bin/python" bench/dirty_backup.py --disposable-local "${args[@]}" > "$file"
+          gzip -nc "$file" | base64 -w 512 | sed 's/^/FASTPATH_DIRTY_BACKUP /'
