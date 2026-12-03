@@ -127,10 +127,12 @@ class QueueTest(TestCase):
             @staticmethod
             def from_params(*args, **kwargs):
                 return Alerts.from_params(*args, **kwargs)._replace(where='custom_filter()')
+        self.app.extensions['fastpath.filtered_queue_fields'] = frozenset({'status'})
         with patch.object(queue.qb, 'alerts', Custom):
-            query = queue._filtered_query(MultiDict(), {}, '2026-01-01T00:00:00.000000Z', ordered_page=True)
-        self.assertIn('custom_filter()', query.where)
-        self.assertNotIn('_queue_single_customer', query.where)
+            for pickers in ({}, {'status': ['open']}):
+                query = queue._filtered_query(MultiDict(), pickers, '2026-01-01T00:00:00.000000Z', ordered_page=True)
+                self.assertIn('custom_filter()', query.where)
+                self.assertNotIn('_queue_single_customer', query.vars)
 
     def test_multi_customer_page_keeps_scope_seek_and_lookahead(self):
         self.app.extensions['fastpath.multi_customer_queue'] = True

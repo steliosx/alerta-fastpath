@@ -22,7 +22,7 @@ from operator_shift import request
 from pool_matrix import ROOT, command, db_url, matrix
 
 CONTROL = '981e7fe3a5019eed14af5e8c56e6bf3b564c996e'
-CANDIDATE = '9b4157edb4749d1242848e09e62e21a2a0162c03'
+CANDIDATE = 'aea59a1406dc06f92dcb033de2ce33dd7634fd5c'
 TAIL = 'last_receive_time DESC, id DESC'
 DDL = {'global': f'({TAIL})', 'status': f'(customer, status, {TAIL})',
        'severity': f'(customer, severity, {TAIL})'}
@@ -104,6 +104,12 @@ def catalog_controls(site, uri, db_env):
             observed[name] = fields
             if definition:
                 cur.execute('DROP INDEX gate')
+        # varchar can use text's default btree class through binary coercion.
+        # The filtered optimization qualifies only the exact known comparison.
+        cur.execute('ALTER TABLE alerts ALTER COLUMN status TYPE varchar')
+        cur.execute('CREATE INDEX gate ON alerts '+DDL['status'])
+        assert not Backend._has_customer_queue_index(conn, 'status')
+        observed['binary_compatible_other_input'] = []
     return observed
 
 
@@ -247,6 +253,15 @@ def trial(args, lab, env, admin, cmd, sql, unused, harness):
                     inspected = json.loads(subprocess.check_output([sys.executable,'-I',__file__,'--inspect',site],
                                                 env=local,cwd=lab,text=True,timeout=60))
                     assert inspected['admitted']==expected, (inspected,expected)
+                    if arm=='candidate' and layout==LAYOUTS[-1]:
+                        for configured, active in (('', []), ('status', ['status']), ('severity', ['severity'])):
+                            env_subset=dict(local,FIELDS=configured)
+                            subset=json.loads(subprocess.check_output([sys.executable,'-I',__file__,'--inspect',site],
+                                               env=env_subset,cwd=lab,text=True,timeout=60))
+                            assert subset['admitted']==active and all(
+                                value == (key.split('/')[0]!='shared' and key.split('/')[1] in active)
+                                for key,value in subset['hint'].items())
+
                     for role,customers in SCOPES.items():
                         for field in ('status','severity'):
                             assert inspected['hint'][role+'/'+field] == (len(customers)==1 and field in expected)
