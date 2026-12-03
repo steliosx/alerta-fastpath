@@ -1,0 +1,109 @@
+{
+  "actual_workload_wall_s": 28800.001,
+  "awake_workload_s": 28800.001,
+  "measured_request_cap": 4032,
+  "scheduled_slots": {
+    "east": 1440,
+    "west": 1440,
+    "intake": 240
+  },
+  "completed_slots": {
+    "east": 1440,
+    "west": 1440,
+    "intake": 240
+  },
+  "missed_slots": {
+    "east": 0,
+    "west": 0,
+    "intake": 0
+  },
+  "memory": {
+    "n": 49,
+    "elapsed_s": 28799.908,
+    "first_mib": 66.6171875,
+    "last_mib": 21.609375,
+    "peak_sample_mib": 68.40234375,
+    "ols_mib_per_hour": -2.4306
+  },
+  "observed_peak_native_connections": 3,
+  "database_sessions_delta": 2,
+  "pool_size": 4,
+  "requests_started_total": 4032,
+  "responses_in_window": 4032,
+  "latency": {
+    "west_queue": {
+      "n": 720,
+      "median_ms": 21.922,
+      "max_ms": 101.102,
+      "p95_ms": 34.164
+    },
+    "east_queue": {
+      "n": 720,
+      "median_ms": 21.972,
+      "max_ms": 133.031,
+      "p95_ms": 34.596
+    },
+    "ordinary_submit": {
+      "n": 240,
+      "median_ms": 49.675,
+      "max_ms": 183.325,
+      "p95_ms": 74.885
+    },
+    "west_ack": {
+      "n": 96,
+      "median_ms": 48.707,
+      "max_ms": 118.816,
+      "p95_ms": 71.934
+    },
+    "ordinary_readback": {
+      "n": 240,
+      "median_ms": 22.162,
+      "max_ms": 76.562,
+      "p95_ms": 40.92
+    },
+    "west_ack_readback": {
+      "n": 96,
+      "median_ms": 30.135,
+      "max_ms": 76.106,
+      "p95_ms": 42.759
+    },
+    "generic_submit": {
+      "n": 240,
+      "median_ms": 23.366,
+      "max_ms": 74.366,
+      "p95_ms": 37.164
+    },
+    "generic_readback": {
+      "n": 240,
+      "median_ms": 21.407,
+      "max_ms": 40.848,
+      "p95_ms": 33.682
+    },
+    "east_history": {
+      "n": 720,
+      "median_ms": 38.391,
+      "max_ms": 90.749,
+      "p95_ms": 56.042
+    },
+    "west_history": {
+      "n": 720,
+      "median_ms": 37.978,
+      "max_ms": 99.946,
+      "p95_ms": 55.773
+    }
+  },
+  "verified": {
+    "verified_ack_targets": 96,
+    "verified_fixture_rows": 120,
+    "ingest": {
+      "ordinary": {
+        "verified_receipts": 240,
+        "duplicates": 239
+      },
+      "generic": {
+        "verified_receipts": 240,
+        "duplicates": 239
+      }
+    }
+  }
+}
