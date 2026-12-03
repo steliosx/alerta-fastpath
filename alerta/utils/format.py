@@ -1,5 +1,6 @@
 import datetime
 import json
+import re
 import traceback
 from decimal import Decimal
 from typing import Any, Optional, Union
@@ -7,6 +8,7 @@ from typing import Any, Optional, Union
 from flask.json.provider import JSONProvider
 
 dt = datetime.datetime
+_UTC_WITH_FRACTION = re.compile(r'[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{1,6}Z')
 
 
 class AlertaJsonProvider(JSONProvider):
@@ -62,6 +64,10 @@ class DateTime:
         if not isinstance(date_str, str):
             return None
         try:
+            if type(date_str) is str and _UTC_WITH_FRACTION.fullmatch(date_str):
+                # The public API returns a naive UTC datetime. Keep all other
+                # accepted legacy strptime spellings on the original path.
+                return datetime.datetime.fromisoformat(date_str[:-1])
             return datetime.datetime.strptime(date_str, '%Y-%m-%dT%H:%M:%S.%fZ')
         except Exception:
             raise ValueError('dates must be ISO 8601 date format YYYY-MM-DDThh:mm:ss.sssZ')
