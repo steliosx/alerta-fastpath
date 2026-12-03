@@ -16,21 +16,29 @@ from pool_matrix import DB_PORT, db_url, matrix
 
 
 @contextmanager
-def delayed_pg_socket(socket_path, rtt_ms):
+def delayed_pg_socket(socket_path, rtt_ms, *, downstream_kib_s=None):
     """Delay bytes equally in each direction. Bound buffering without serializing delay per packet."""
+    if downstream_kib_s is not None and downstream_kib_s <= 0:
+        raise ValueError('The downstream bandwidth must be positive')
     loop = asyncio.new_event_loop()
     ready = threading.Event()
     port = []
     tasks = set()
     stop = None
 
-    async def pipe(reader, writer):
+    async def pipe(reader, writer, rate=None):
         pending = asyncio.Queue(maxsize=64)
 
         async def receive():
+            available = 0.0
             while True:
-                data = await reader.read(65536)
-                await pending.put((loop.time() + rtt_ms / 2000, data))
+                data = await reader.read(4096 if rate else 65536)
+                # Pipeline the fixed propagation delay and serialize bytes on
+                # the capped direction. Time spent above the cap earns no credit.
+                available = max(available, loop.time() + rtt_ms / 2000)
+                if rate:
+                    available += len(data) / (1024 * rate)
+                await pending.put((available, data))
                 if not data:
                     return
 
@@ -56,7 +64,7 @@ def delayed_pg_socket(socket_path, rtt_ms):
         directions = []
         try:
             db_reader, upstream = await asyncio.open_unix_connection(str(socket_path))
-            directions = [asyncio.create_task(pipe(reader, upstream)), asyncio.create_task(pipe(db_reader, writer))]
+            directions = [asyncio.create_task(pipe(reader, upstream)), asyncio.create_task(pipe(db_reader, writer, downstream_kib_s))]
             await asyncio.gather(*directions)
         except (OSError, asyncio.IncompleteReadError):
             pass
@@ -77,10 +85,11 @@ def delayed_pg_socket(socket_path, rtt_ms):
         async with server:
             ready.set()
             await stop.wait()
-        active = list(tasks)
-        for task in active:
-            task.cancel()
-        await asyncio.gather(*active, return_exceptions=True)
+            server.close()
+            active = list(tasks)
+            for task in active:
+                task.cancel()
+            await asyncio.gather(*active, return_exceptions=True)
 
     def run():
         try:
