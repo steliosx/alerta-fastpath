@@ -9,7 +9,7 @@ from time import perf_counter_ns
 
 import psycopg2
 
-from pool_matrix import db_url
+from run import db_url
 
 SETTINGS = ('fsync', 'synchronous_commit', 'full_page_writes', 'wal_sync_method',
             'wal_level', 'wal_compression', 'commit_delay', 'checkpoint_timeout',
