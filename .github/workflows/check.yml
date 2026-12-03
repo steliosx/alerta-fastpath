@@ -1,11 +1,15 @@
-name: Eight simultaneous full first-page desks at one million alerts
+name: Compare Gunicorn and uWSGI on the installed pilot at equal handler and database budgets
 on: workflow_dispatch
 permissions:
   contents: read
 jobs:
   qualify:
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 23
+    strategy:
+      fail-fast: false
+      matrix:
+        order: [forward, reverse]
     env:
       FASTPATH_PG_BINDIR: /usr/lib/postgresql/18/bin
     steps:
@@ -31,16 +35,18 @@ jobs:
           fi
           echo 'create_main_cluster = false' | sudo tee -a /etc/postgresql-common/createcluster.conf >/dev/null
           sudo apt-get install -y --no-install-recommends postgresql-18 pgbouncer
-      - name: Compare mixed tenant pages on one known wheel in opposite orders
+      - name: Compare mixed tenant pages and quiet desks with both servers
+        env:
+          BENCH_ORDER: ${{ matrix.order }}
         run: |
           set -euo pipefail
           mkdir -m 700 "$RUNNER_TEMP/desk"
-          bash bench/concurrent_pages/build.sh "$RUNNER_TEMP/desk" forward
-          gzip -nc "$RUNNER_TEMP/desk/result.json" | base64 -w 512 | sed 's/^/CONCURRENT_FULL_PAGES_GZIP /'
+          bash bench/wsgi_desk/build.sh "$RUNNER_TEMP/desk" "$BENCH_ORDER"
+          gzip -nc "$RUNNER_TEMP/desk/result.json" | base64 -w 512 | sed 's/^/WSGI_DESK_GZIP /'
       - name: Retain raw response times and statement counters
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: million-full-pages
+          name: wsgi-desk-${{ matrix.order }}
           path: ${{ runner.temp }}/desk/result.json
           if-no-files-found: error
           retention-days: 14
@@ -48,7 +54,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: verified-cells-only
+          name: verified-cells-${{ matrix.order }}
           path: ${{ runner.temp }}/desk/completed-cells.json
           if-no-files-found: ignore
           retention-days: 5
