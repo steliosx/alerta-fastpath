@@ -28,7 +28,9 @@ class LinkTest(unittest.TestCase):
         hit, pos = f.match(b"PUT /al", 0)
         self.assertFalse(hit)
         self.assertEqual(f.match(b"ert/fixture/action HTTP/1.1\r\n", pos), (True, 0))
-        self.assertEqual(f.match(b"PUT /alert/fixture/action HTTP/1.1\r\n", 0), (False, 0))
+        self.assertEqual(
+            f.match(b"PUT /alert/fixture/action HTTP/1.1\r\n", 0), (False, 0)
+        )
 
     def test_only_remote_a_app_routes_use_faultable_link(self):
         lab = object.__new__(EdgeLab)
@@ -39,7 +41,12 @@ class LinkTest(unittest.TestCase):
         ):
             factory.return_value.__enter__.return_value = 20
             with ExitStack() as stack:
-                for site, kind in (("a", "pg"), ("a", "rest"), ("b", "app1"), ("b", "app2")):
+                for site, kind in (
+                    ("a", "pg"),
+                    ("a", "rest"),
+                    ("b", "app1"),
+                    ("b", "app2"),
+                ):
                     self.assertEqual(lab.remote_path(stack, site, kind), 10)
                 self.assertFalse(factory.called)
                 for k in ("app1", "app2"):
@@ -47,7 +54,9 @@ class LinkTest(unittest.TestCase):
             self.assertEqual(factory.call_count, 2)
 
     def test_boundary_crossing_is_reported(self):
-        self.assertEqual(phase(0, 9, 10, 20, 30, 40), "before")
-        self.assertEqual(phase(10, 19, 10, 20, 30, 40), "cut")
-        self.assertEqual(phase(9, 11, 10, 20, 30, 40), "boundary")
-        self.assertEqual(phase(31, 35, 10, 20, 30, 40), "sender_reconnect")
+        self.assertEqual(phase(0, 9, 10, 20, 30, 40, 50), "before")
+        self.assertEqual(phase(10, 19, 10, 20, 30, 40, 50), "cut")
+        self.assertEqual(phase(9, 11, 10, 20, 30, 40, 50), "boundary")
+        self.assertEqual(phase(31, 35, 10, 20, 30, 40, 50), "sender_reconnect")
+        self.assertEqual(phase(41, 46, 10, 20, 30, 40, 50), "desk_recovery")
+        self.assertEqual(phase(51, 52, 10, 20, 30, 40, 50), "after")

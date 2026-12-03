@@ -135,10 +135,13 @@ jobs:
             --disposable-local --pg-bin /usr/lib/postgresql/16/bin --haproxy "$RUNNER_TEMP/haproxy-3.4.7/haproxy" \
             --rtt-ms 50 --app-check-ms 2000 --desk-timeout 5 --repetitions "$reps" \
             --output "$RUNNER_TEMP/edge.json" --journal "$RUNNER_TEMP/edge.jsonl"
+      - name: Recompute pending and committed effects from both physical members
+        if: ${{ inputs.app_link == 'rehearsal' || inputs.app_link == 'both-orders' }}
+        run: .venv/bin/python bench/audit_ha_app_link.py "$RUNNER_TEMP/edge.json" > "$RUNNER_TEMP/edge.audit"
       - name: Preserve sanitized app-path observations on success or failure
         if: ${{ always() && (inputs.app_link == 'rehearsal' || inputs.app_link == 'both-orders') }}
         run: |
-          for ext in json jsonl; do
+          for ext in json jsonl audit; do
             path="$RUNNER_TEMP/edge.$ext"
             if [[ -s "$path" ]]; then gzip -nc "$path" | base64 -w 512 | sed "s/^/FASTPATH_EDGE_${ext^^}_GZIP /"; fi
           done
