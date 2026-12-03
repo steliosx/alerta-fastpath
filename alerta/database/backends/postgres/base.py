@@ -9,7 +9,7 @@ from datetime import datetime
 from weakref import WeakValueDictionary
 
 import psycopg2
-from flask import current_app, g, has_app_context
+from flask import current_app, g, has_app_context, has_request_context, request
 from psycopg2.extensions import TRANSACTION_STATUS_IDLE, AsIs, adapt, register_adapter
 from psycopg2.extras import Json, register_composite
 
@@ -441,7 +441,8 @@ class Backend(Database):
             if record is not None:
                 return record
 
-        if (has_app_context() and current_app.config.get('FASTPATH_RECEIPT_ID_DETAIL') is True
+        if (has_request_context() and current_app.config.get('FASTPATH_RECEIPT_ID_DETAIL') is True
+                and request.method == 'GET' and request.endpoint == 'api.get_alert' and not request.args.get('view')
                 and FULL_ID.fullmatch(id) and (type(self) is Backend or type(self).__bases__ == (Backend, Database))
                 and all(name not in vars(self) and getattr(type(self), name) is method
                         for name, method in _STANDARD_DETAIL_METHODS.items())):
