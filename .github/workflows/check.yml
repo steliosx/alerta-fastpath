@@ -24,11 +24,23 @@ jobs:
           export PATH="/usr/lib/postgresql/16/bin:/usr/sbin:$PATH"
           export TMPDIR="$RUNNER_TEMP/ha-readiness"
           mkdir -m 700 "$TMPDIR"
+          PYTHONPATH=bench python - <<'PYCFG' > "$TMPDIR/check.cfg"
+          from ha_topology import allocate_ports, haproxy_config
+          ports = allocate_ports()
+          print(haproxy_config('a', ports, ports))
+          PYCFG
+          /usr/sbin/haproxy -c -f "$TMPDIR/check.cfg" || true
+          curl --proto '=https' --fail --silent --show-error --location \
+            https://www.haproxy.org/download/3.4/src/haproxy-3.4.7.tar.gz -o "$TMPDIR/haproxy-3.4.7.tar.gz"
+          echo 'ccfd342f3724c2cd659574044d788f44e20b212467c6bd5edbbfc517a2775dca  haproxy-3.4.7.tar.gz' | (cd "$TMPDIR" && sha256sum -c -)
+          tar -xzf "$TMPDIR/haproxy-3.4.7.tar.gz" -C "$TMPDIR"
+          make -s -C "$TMPDIR/haproxy-3.4.7" -j2 TARGET=linux-glibc
+          "$TMPDIR/haproxy-3.4.7/haproxy" -c -f "$TMPDIR/check.cfg"
           for trial in close:native-first keep-alive:pgbouncer-first keep-alive:native-first close:pgbouncer-first; do
             mode="${trial%:*}"
             order="${trial#*:}"
             report="$RUNNER_TEMP/$mode-$order.json"
             python bench/ha_capacity.py --disposable-local --pg-bin /usr/lib/postgresql/16/bin \
-              --app-probe "$mode" --order "$order" --samples 24 --rtt-ms 50 > "$report"
+              --haproxy "$TMPDIR/haproxy-3.4.7/haproxy" --app-probe "$mode" --order "$order" --samples 24 --rtt-ms 50 > "$report"
             gzip -nc "$report" | base64 -w 512 | sed "s/^/FASTPATH_PROBE_${mode}_${order}_GZIP /"
           done
