@@ -35,7 +35,7 @@ def mark_dirty(cur):
     # An actual counter change on deterministic rows from the alert heap. IDs
     # are UUIDs distributed through the physical seed, so this touches many pages.
     cur.execute("""CREATE TEMP TABLE touched_ids AS SELECT id FROM alerts
-                   WHERE resource LIKE 'node-%' ORDER BY id LIMIT %s""",(ROWS_TO_DIRTY,))
+                   WHERE resource LIKE %s ORDER BY id LIMIT %s""",('node-%', ROWS_TO_DIRTY))
     cur.execute('SELECT md5(string_agg(id,\',\' ORDER BY id)) FROM touched_ids')
     fingerprint=cur.fetchone()[0]
     cur.execute('CHECKPOINT')
@@ -44,6 +44,7 @@ def mark_dirty(cur):
     cur.execute('UPDATE alerts a SET duplicate_count=a.duplicate_count+1 FROM touched_ids t WHERE a.id=t.id')
     trial.require(cur.rowcount==ROWS_TO_DIRTY,'Wrong number of pre-dirtied alerts')
     after=dirty_buffers(cur)
+    print('Prepared dirty baseline:', before, after, file=sys.stderr, flush=True)
     trial.require(after['alert_heap']>=2500 and after['database']>=4096,'Too few physically dirty alert pages')
     return {'rows':ROWS_TO_DIRTY,'id_set_md5':fingerprint,'before':before,'after':after,'prior_checkpoint':checkpoint}
 
