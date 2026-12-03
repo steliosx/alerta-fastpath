@@ -1,0 +1,1330 @@
+{
+  "driver": "afadb9656320d91af42bd93aac41d1b4ba65e109",
+  "fastpath": "51730b84031ffa70b50823f72899da8632665638",
+  "stock": "ed6795f5515b4aee264535214e05400fa332f0e1",
+  "postgres": "postgres (PostgreSQL) 16.16 (Ubuntu 16.16-1.pgdg24.04+1)",
+  "cpu": {
+    "affinity_cpus": 4,
+    "visible_cpu_max_controls": 2,
+    "smallest_visible_finite_cpu_quota": null
+  },
+  "rows": 4000,
+  "seconds": 12,
+  "rate": 32,
+  "window_seconds": 4,
+  "order": "stock-first",
+  "workers": 2,
+  "threads": 4,
+  "db_application_slots": 8,
+  "settings": {
+    "autovacuum": "on",
+    "autovacuum_naptime": "60s",
+    "autovacuum_vacuum_scale_factor": "0.2",
+    "block_size": "8192",
+    "checkpoint_completion_target": "0.9",
+    "checkpoint_timeout": "300s",
+    "fsync": "on",
+    "full_page_writes": "on",
+    "max_parallel_workers_per_gather": "2",
+    "max_wal_size": "1024MB",
+    "shared_buffers": "40968kB",
+    "synchronous_commit": "on"
+  },
+  "results": [
+    {
+      "arm": "stock_pgb",
+      "raw_name": "stock_pgb.json.gz",
+      "raw_sha256": "697c80839444f895a21201ace5d9213faf941aa356d620c9eb4a17166e597a9c",
+      "raw_bytes": 4339,
+      "verified_ack_histories": 48,
+      "verified_sender_receipts": 192,
+      "observed_seconds": 11.982,
+      "confirmed_foreign_404": 404,
+      "windows": [
+        {
+          "begin_s": 0,
+          "end_s": 4,
+          "lanes": {
+            "east_queue": {
+              "offered": 16,
+              "completed": 16,
+              "missed": 0,
+              "offer_to_result_ms": {
+                "p50": 12.304,
+                "p95": 15.023,
+                "p99": 15.023
+              },
+              "service_ms": {
+                "p50": 12.167,
+                "p95": 14.911,
+                "p99": 14.911
+              }
+            },
+            "west_queue": {
+              "offered": 16,
+              "completed": 16,
+              "missed": 0,
+              "offer_to_result_ms": {
+                "p50": 12.242,
+                "p95": 13.336,
+                "p99": 13.336
+              },
+              "service_ms": {
+                "p50": 12.163,
+                "p95": 13.255,
+                "p99": 13.255
+              }
+            },
+            "east_detail": {
+              "offered": 16,
+              "completed": 16,
+              "missed": 0,
+              "offer_to_result_ms": {
+                "p50": 11.837,
+                "p95": 12.489,
+                "p99": 12.489
+              },
+              "service_ms": {
+                "p50": 11.747,
+                "p95": 12.369,
+                "p99": 12.369
+              }
+            },
+            "ack_readback": {
+              "offered": 16,
+              "completed": 16,
+              "missed": 0,
+              "offer_to_result_ms": {
+                "p50": 24.491,
+                "p95": 26.806,
+                "p99": 26.806
+              },
+              "service_ms": {
+                "p50": 24.402,
+                "p95": 26.72,
+                "p99": 26.72
+              }
+            },
+            "sender_0": {
+              "offered": 16,
+              "completed": 16,
+              "missed": 0,
+              "offer_to_result_ms": {
+                "p50": 12.037,
+                "p95": 12.481,
+                "p99": 12.481
+              },
+              "service_ms": {
+                "p50": 11.969,
+                "p95": 12.411,
+                "p99": 12.411
+              }
+            },
+            "sender_1": {
+              "offered": 16,
+              "completed": 16,
+              "missed": 0,
+              "offer_to_result_ms": {
+                "p50": 12.568,
+                "p95": 13.617,
+                "p99": 13.617
+              },
+              "service_ms": {
+                "p50": 12.493,
+                "p95": 13.529,
+                "p99": 13.529
+              }
+            },
+            "sender_2": {
+              "offered": 16,
+              "completed": 16,
+              "missed": 0,
+              "offer_to_result_ms": {
+                "p50": 12.553,
+                "p95": 13.259,
+                "p99": 13.259
+              },
+              "service_ms": {
+                "p50": 12.464,
+                "p95": 13.185,
+                "p99": 13.185
+              }
+            },
+            "sender_3": {
+              "offered": 16,
+              "completed": 16,
+              "missed": 0,
+              "offer_to_result_ms": {
+                "p50": 12.329,
+                "p95": 13.289,
+                "p99": 13.289
+              },
+              "service_ms": {
+                "p50": 12.242,
+                "p95": 13.203,
+                "p99": 13.203
+              }
+            }
+          },
+          "resources": {
+            "wal_lsn_bytes": 576840,
+            "checkpoints_timed": 0,
+            "checkpoints_req": 0,
+            "buffers_checkpoint": 0,
+            "checkpoint_write_time": 0.0,
+            "autovacuum_count": 0,
+            "autoanalyze_count": 0,
+            "n_tup_upd": 207,
+            "n_tup_hot_upd": 135,
+            "sessions": 4,
+            "worker_cpu_seconds": 0.91,
+            "client_peak": 4,
+            "running_peak": 0,
+            "parallel_peak": 0,
+            "vacuum_peak": 0,
+            "n_dead_tup_peak": 91,
+            "worker_pss_kib_peak": 97020,
+            "sample_count": 2,
+            "worker_pss_start_kib": 96073,
+            "worker_pss_end_kib": 97020
+          }
+        },
+        {
+          "begin_s": 4,
+          "end_s": 8,
+          "lanes": {
+            "east_queue": {
+              "offered": 16,
+              "completed": 16,
+              "missed": 0,
+              "offer_to_result_ms": {
+                "p50": 12.084,
+                "p95": 14.192,
+                "p99": 14.192
+              },
+              "service_ms": {
+                "p50": 12.002,
+                "p95": 14.096,
+                "p99": 14.096
+              }
+            },
+            "west_queue": {
+              "offered": 16,
+              "completed": 16,
+              "missed": 0,
+              "offer_to_result_ms": {
+                "p50": 11.799,
+                "p95": 14.092,
+                "p99": 14.092
+              },
+              "service_ms": {
+                "p50": 11.705,
+                "p95": 14.018,
+                "p99": 14.018
+              }
+            },
+            "east_detail": {
+              "offered": 16,
+              "completed": 16,
+              "missed": 0,
+              "offer_to_result_ms": {
+                "p50": 11.364,
+                "p95": 12.639,
+                "p99": 12.639
+              },
+              "service_ms": {
+                "p50": 11.241,
+                "p95": 12.548,
+                "p99": 12.548
+              }
+            },
+            "ack_readback": {
+              "offered": 16,
+              "completed": 16,
+              "missed": 0,
+              "offer_to_result_ms": {
+                "p50": 23.325,
+                "p95": 25.061,
+                "p99": 25.061
+              },
+              "service_ms": {
+                "p50": 23.232,
+                "p95": 24.974,
+                "p99": 24.974
+              }
+            },
+            "sender_0": {
+              "offered": 16,
+              "completed": 16,
+              "missed": 0,
+              "offer_to_result_ms": {
+                "p50": 11.315,
+                "p95": 12.884,
+                "p99": 12.884
+              },
+              "service_ms": {
+                "p50": 11.242,
+                "p95": 12.814,
+                "p99": 12.814
+              }
+            },
+            "sender_1": {
+              "offered": 16,
+              "completed": 16,
+              "missed": 0,
+              "offer_to_result_ms": {
+                "p50": 11.628,
+                "p95": 13.912,
+                "p99": 13.912
+              },
+              "service_ms": {
+                "p50": 11.516,
+                "p95": 13.823,
+                "p99": 13.823
+              }
+            },
+            "sender_2": {
+              "offered": 16,
+              "completed": 16,
+              "missed": 0,
+              "offer_to_result_ms": {
+                "p50": 11.596,
+                "p95": 13.555,
+                "p99": 13.555
+              },
+              "service_ms": {
+                "p50": 11.507,
+                "p95": 13.468,
+                "p99": 13.468
+              }
+            },
+            "sender_3": {
+              "offered": 16,
+              "completed": 16,
+              "missed": 0,
+              "offer_to_result_ms": {
+                "p50": 11.969,
+                "p95": 13.988,
+                "p99": 13.988
+              },
+              "service_ms": {
+                "p50": 11.88,
+                "p95": 13.915,
+                "p99": 13.915
+              }
+            }
+          },
+          "resources": {
+            "wal_lsn_bytes": 477448,
+            "checkpoints_timed": 0,
+            "checkpoints_req": 0,
+            "buffers_checkpoint": 0,
+            "checkpoint_write_time": 0.0,
+            "autovacuum_count": 0,
+            "autoanalyze_count": 0,
+            "n_tup_upd": 340,
+            "n_tup_hot_upd": 221,
+            "sessions": 0,
+            "worker_cpu_seconds": 1.1,
+            "client_peak": 4,
+            "running_peak": 0,
+            "parallel_peak": 0,
+            "vacuum_peak": 0,
+            "n_dead_tup_peak": 208,
+            "worker_pss_kib_peak": 97192,
+            "sample_count": 2,
+            "worker_pss_start_kib": 97020,
+            "worker_pss_end_kib": 97192
+          }
+        },
+        {
+          "begin_s": 8,
+          "end_s": 12,
+          "lanes": {
+            "east_queue": {
+              "offered": 16,
+              "completed": 16,
+              "missed": 0,
+              "offer_to_result_ms": {
+                "p50": 12.656,
+                "p95": 13.56,
+                "p99": 13.56
+              },
+              "service_ms": {
+                "p50": 12.567,
+                "p95": 13.473,
+                "p99": 13.473
+              }
+            },
+            "west_queue": {
+              "offered": 16,
+              "completed": 16,
+              "missed": 0,
+              "offer_to_result_ms": {
+                "p50": 12.307,
+                "p95": 13.586,
+                "p99": 13.586
+              },
+              "service_ms": {
+                "p50": 12.163,
+                "p95": 13.464,
+                "p99": 13.464
+              }
+            },
+            "east_detail": {
+              "offered": 16,
+              "completed": 16,
+              "missed": 0,
+              "offer_to_result_ms": {
+                "p50": 11.583,
+                "p95": 12.721,
+                "p99": 12.721
+              },
+              "service_ms": {
+                "p50": 11.479,
+                "p95": 12.631,
+                "p99": 12.631
+              }
+            },
+            "ack_readback": {
+              "offered": 16,
+              "completed": 16,
+              "missed": 0,
+              "offer_to_result_ms": {
+                "p50": 23.293,
+                "p95": 25.678,
+                "p99": 25.678
+              },
+              "service_ms": {
+                "p50": 23.206,
+                "p95": 25.606,
+                "p99": 25.606
+              }
+            },
+            "sender_0": {
+              "offered": 16,
+              "completed": 16,
+              "missed": 0,
+              "offer_to_result_ms": {
+                "p50": 11.265,
+                "p95": 13.196,
+                "p99": 13.196
+              },
+              "service_ms": {
+                "p50": 11.195,
+                "p95": 13.128,
+                "p99": 13.128
+              }
+            },
+            "sender_1": {
+              "offered": 16,
+              "completed": 16,
+              "missed": 0,
+              "offer_to_result_ms": {
+                "p50": 11.392,
+                "p95": 12.817,
+                "p99": 12.817
+              },
+              "service_ms": {
+                "p50": 11.302,
+                "p95": 12.723,
+                "p99": 12.723
+              }
+            },
+            "sender_2": {
+              "offered": 16,
+              "completed": 16,
+              "missed": 0,
+              "offer_to_result_ms": {
+                "p50": 11.771,
+                "p95": 13.125,
+                "p99": 13.125
+              },
+              "service_ms": {
+                "p50": 11.672,
+                "p95": 13.046,
+                "p99": 13.046
+              }
+            },
+            "sender_3": {
+              "offered": 16,
+              "completed": 16,
+              "missed": 0,
+              "offer_to_result_ms": {
+                "p50": 11.892,
+                "p95": 13.804,
+                "p99": 13.804
+              },
+              "service_ms": {
+                "p50": 11.796,
+                "p95": 13.717,
+                "p99": 13.717
+              }
+            }
+          },
+          "resources": {
+            "wal_lsn_bytes": 277648,
+            "checkpoints_timed": 0,
+            "checkpoints_req": 0,
+            "buffers_checkpoint": 0,
+            "checkpoint_write_time": 0.0,
+            "autovacuum_count": 0,
+            "autoanalyze_count": 0,
+            "n_tup_upd": 210,
+            "n_tup_hot_upd": 139,
+            "sessions": 0,
+            "worker_cpu_seconds": 0.65,
+            "client_peak": 4,
+            "running_peak": 0,
+            "parallel_peak": 0,
+            "vacuum_peak": 0,
+            "n_dead_tup_peak": 271,
+            "worker_pss_kib_peak": 97268,
+            "sample_count": 2,
+            "worker_pss_start_kib": 97192,
+            "worker_pss_end_kib": 97268
+          }
+        }
+      ],
+      "lane_totals": {
+        "east_queue": {
+          "offered": 48,
+          "completed": 48,
+          "missed": 0,
+          "offer_to_result_ms": {
+            "p50": 12.304,
+            "p95": 13.56,
+            "p99": 15.023
+          },
+          "service_ms": {
+            "p50": 12.177,
+            "p95": 13.473,
+            "p99": 14.911
+          }
+        },
+        "west_queue": {
+          "offered": 48,
+          "completed": 48,
+          "missed": 0,
+          "offer_to_result_ms": {
+            "p50": 12.226,
+            "p95": 13.55,
+            "p99": 14.092
+          },
+          "service_ms": {
+            "p50": 12.146,
+            "p95": 13.45,
+            "p99": 14.018
+          }
+        },
+        "east_detail": {
+          "offered": 48,
+          "completed": 48,
+          "missed": 0,
+          "offer_to_result_ms": {
+            "p50": 11.648,
+            "p95": 12.489,
+            "p99": 12.721
+          },
+          "service_ms": {
+            "p50": 11.563,
+            "p95": 12.369,
+            "p99": 12.631
+          }
+        },
+        "ack_readback": {
+          "offered": 48,
+          "completed": 48,
+          "missed": 0,
+          "offer_to_result_ms": {
+            "p50": 23.734,
+            "p95": 25.678,
+            "p99": 26.806
+          },
+          "service_ms": {
+            "p50": 23.648,
+            "p95": 25.606,
+            "p99": 26.72
+          }
+        },
+        "sender_0": {
+          "offered": 48,
+          "completed": 48,
+          "missed": 0,
+          "offer_to_result_ms": {
+            "p50": 11.699,
+            "p95": 12.884,
+            "p99": 13.196
+          },
+          "service_ms": {
+            "p50": 11.628,
+            "p95": 12.814,
+            "p99": 13.128
+          }
+        },
+        "sender_1": {
+          "offered": 48,
+          "completed": 48,
+          "missed": 0,
+          "offer_to_result_ms": {
+            "p50": 11.924,
+            "p95": 13.478,
+            "p99": 13.912
+          },
+          "service_ms": {
+            "p50": 11.836,
+            "p95": 13.388,
+            "p99": 13.823
+          }
+        },
+        "sender_2": {
+          "offered": 48,
+          "completed": 48,
+          "missed": 0,
+          "offer_to_result_ms": {
+            "p50": 12.015,
+            "p95": 13.125,
+            "p99": 13.555
+          },
+          "service_ms": {
+            "p50": 11.928,
+            "p95": 13.046,
+            "p99": 13.468
+          }
+        },
+        "sender_3": {
+          "offered": 48,
+          "completed": 48,
+          "missed": 0,
+          "offer_to_result_ms": {
+            "p50": 12.178,
+            "p95": 13.759,
+            "p99": 13.988
+          },
+          "service_ms": {
+            "p50": 12.102,
+            "p95": 13.655,
+            "p99": 13.915
+          }
+        }
+      },
+      "reconciliation": {
+        "sender_rows": [
+          "shift-load-sender_0|1cec23c0-d8f5-59a5-bdf5-64d2a1886050|48|f38cc703-3c69-5549-a7b8-8f2d48a545b3",
+          "shift-load-sender_1|e5d0ecaf-7559-5743-bf48-8c2ad7f02621|48|353d4240-2ffc-53e5-91e7-2e8bf48e388d",
+          "shift-load-sender_2|83a3484b-2af8-5e2a-b589-47a87c474dc0|48|542176e9-9fd4-58bf-80c3-fe7aa08c2417",
+          "shift-load-sender_3|3f9fb73a-a1ec-5f08-93d4-b023e11c6b2e|48|8549277d-aff2-5b36-af7d-fb2171634708"
+        ],
+        "ack_fingerprint": "532b8dbba3527fba5859a43452398d2eadacefabba64b9031085ed1637f127b8",
+        "ack_target_count": 48,
+        "read_targets": {
+          "east": [
+            "ba9373b6-2096-bfbe-0549-758f3802827e",
+            "b5766a9c-cf02-efad-896b-a0306eeea76a",
+            "76a56c4c-7d1a-0cb6-addf-8a55f3c73e2e",
+            "60081547-1464-f628-ab39-446168be4e1f",
+            "b84a791a-3f41-48a1-d043-217fea75c0ea",
+            "ff032fae-0de4-4147-315c-12da2fde4f01",
+            "80fe1cf6-3d03-367c-d441-49d1ba83c1bb",
+            "a370a44f-4141-2708-98e8-28d5c7628853",
+            "e01dd73d-905e-c213-defd-c804f1e7bf99",
+            "45b3ab5d-8b8f-17f3-db0a-eddb116c6a41"
+          ],
+          "west": [
+            "d2a23bf2-5eba-65e5-8dc3-cd46499d1f81",
+            "ea714c05-1221-4521-eda2-7f4661be64f8",
+            "b6eb9ccf-66c4-c207-028e-9b73b167e924",
+            "e95176b2-23ba-5344-822d-88bace5f0d43",
+            "ba742997-f199-d8b1-1289-2627eeb326f2",
+            "8cb2eb26-ea97-8f66-5c63-5b5a2dd820fa",
+            "9ccffc07-9e27-63c4-c52c-b948351a1fc5",
+            "c91b2b54-581a-c4e1-019f-ea2e882d636f",
+            "db404149-75ac-c496-359c-fdf0fae275c9",
+            "7978547f-f5ab-648a-dfec-90da6201945c"
+          ]
+        }
+      },
+      "count_signatures": [
+        {
+          "signature": "stock_severity",
+          "calls": 96,
+          "exec_ms": 21.17
+        },
+        {
+          "signature": "stock_status",
+          "calls": 96,
+          "exec_ms": 18.43
+        }
+      ],
+      "resources": {
+        "wal_lsn_bytes": 1331936,
+        "checkpoints_timed": 0,
+        "checkpoints_req": 0,
+        "buffers_checkpoint": 0,
+        "checkpoint_write_time": 0.0,
+        "autovacuum_count": 0,
+        "autoanalyze_count": 0,
+        "n_tup_upd": 757,
+        "n_tup_hot_upd": 495,
+        "sessions": 4,
+        "worker_cpu_seconds": 2.66,
+        "client_peak": 4,
+        "running_peak": 0,
+        "parallel_peak": 0,
+        "vacuum_peak": 0,
+        "n_dead_tup_peak": 271,
+        "worker_pss_kib_peak": 97268,
+        "sample_count": 4,
+        "worker_pss_start_kib": 96073,
+        "worker_pss_end_kib": 97268
+      }
+    },
+    {
+      "arm": "fastpath_native",
+      "raw_name": "fastpath_native.json.gz",
+      "raw_sha256": "363164c21244ee57b5f9804aea6b9936849dc7438f6c0d40e49c2b5a8035541e",
+      "raw_bytes": 4113,
+      "verified_ack_histories": 48,
+      "verified_sender_receipts": 192,
+      "observed_seconds": 11.972,
+      "confirmed_foreign_404": 404,
+      "windows": [
+        {
+          "begin_s": 0,
+          "end_s": 4,
+          "lanes": {
+            "east_queue": {
+              "offered": 16,
+              "completed": 16,
+              "missed": 0,
+              "offer_to_result_ms": {
+                "p50": 3.599,
+                "p95": 5.746,
+                "p99": 5.746
+              },
+              "service_ms": {
+                "p50": 3.51,
+                "p95": 5.644,
+                "p99": 5.644
+              }
+            },
+            "west_queue": {
+              "offered": 16,
+              "completed": 16,
+              "missed": 0,
+              "offer_to_result_ms": {
+                "p50": 3.389,
+                "p95": 5.051,
+                "p99": 5.051
+              },
+              "service_ms": {
+                "p50": 3.3,
+                "p95": 4.971,
+                "p99": 4.971
+              }
+            },
+            "east_detail": {
+              "offered": 16,
+              "completed": 16,
+              "missed": 0,
+              "offer_to_result_ms": {
+                "p50": 2.621,
+                "p95": 3.411,
+                "p99": 3.411
+              },
+              "service_ms": {
+                "p50": 2.531,
+                "p95": 3.321,
+                "p99": 3.321
+              }
+            },
+            "ack_readback": {
+              "offered": 16,
+              "completed": 16,
+              "missed": 0,
+              "offer_to_result_ms": {
+                "p50": 7.141,
+                "p95": 8.634,
+                "p99": 8.634
+              },
+              "service_ms": {
+                "p50": 7.052,
+                "p95": 8.544,
+                "p99": 8.544
+              }
+            },
+            "sender_0": {
+              "offered": 16,
+              "completed": 16,
+              "missed": 0,
+              "offer_to_result_ms": {
+                "p50": 3.741,
+                "p95": 4.578,
+                "p99": 4.578
+              },
+              "service_ms": {
+                "p50": 3.638,
+                "p95": 4.491,
+                "p99": 4.491
+              }
+            },
+            "sender_1": {
+              "offered": 16,
+              "completed": 16,
+              "missed": 0,
+              "offer_to_result_ms": {
+                "p50": 3.782,
+                "p95": 4.469,
+                "p99": 4.469
+              },
+              "service_ms": {
+                "p50": 3.695,
+                "p95": 4.379,
+                "p99": 4.379
+              }
+            },
+            "sender_2": {
+              "offered": 16,
+              "completed": 16,
+              "missed": 0,
+              "offer_to_result_ms": {
+                "p50": 3.713,
+                "p95": 4.054,
+                "p99": 4.054
+              },
+              "service_ms": {
+                "p50": 3.633,
+                "p95": 3.966,
+                "p99": 3.966
+              }
+            },
+            "sender_3": {
+              "offered": 16,
+              "completed": 16,
+              "missed": 0,
+              "offer_to_result_ms": {
+                "p50": 3.705,
+                "p95": 4.263,
+                "p99": 4.263
+              },
+              "service_ms": {
+                "p50": 3.617,
+                "p95": 4.175,
+                "p99": 4.175
+              }
+            }
+          },
+          "resources": {
+            "wal_lsn_bytes": 523632,
+            "checkpoints_timed": 0,
+            "checkpoints_req": 0,
+            "buffers_checkpoint": 0,
+            "checkpoint_write_time": 0.0,
+            "autovacuum_count": 0,
+            "autoanalyze_count": 0,
+            "n_tup_upd": 108,
+            "n_tup_hot_upd": 36,
+            "sessions": 2,
+            "worker_cpu_seconds": 0.39,
+            "client_peak": 4,
+            "running_peak": 0,
+            "parallel_peak": 0,
+            "vacuum_peak": 0,
+            "n_dead_tup_peak": 73,
+            "worker_pss_kib_peak": 97278,
+            "sample_count": 2,
+            "worker_pss_start_kib": 96289,
+            "worker_pss_end_kib": 97278
+          }
+        },
+        {
+          "begin_s": 4,
+          "end_s": 8,
+          "lanes": {
+            "east_queue": {
+              "offered": 16,
+              "completed": 16,
+              "missed": 0,
+              "offer_to_result_ms": {
+                "p50": 3.692,
+                "p95": 4.572,
+                "p99": 4.572
+              },
+              "service_ms": {
+                "p50": 3.605,
+                "p95": 4.484,
+                "p99": 4.484
+              }
+            },
+            "west_queue": {
+              "offered": 16,
+              "completed": 16,
+              "missed": 0,
+              "offer_to_result_ms": {
+                "p50": 3.584,
+                "p95": 4.449,
+                "p99": 4.449
+              },
+              "service_ms": {
+                "p50": 3.497,
+                "p95": 4.362,
+                "p99": 4.362
+              }
+            },
+            "east_detail": {
+              "offered": 16,
+              "completed": 16,
+              "missed": 0,
+              "offer_to_result_ms": {
+                "p50": 2.719,
+                "p95": 3.072,
+                "p99": 3.072
+              },
+              "service_ms": {
+                "p50": 2.632,
+                "p95": 2.986,
+                "p99": 2.986
+              }
+            },
+            "ack_readback": {
+              "offered": 16,
+              "completed": 16,
+              "missed": 0,
+              "offer_to_result_ms": {
+                "p50": 7.346,
+                "p95": 8.427,
+                "p99": 8.427
+              },
+              "service_ms": {
+                "p50": 7.248,
+                "p95": 8.337,
+                "p99": 8.337
+              }
+            },
+            "sender_0": {
+              "offered": 16,
+              "completed": 16,
+              "missed": 0,
+              "offer_to_result_ms": {
+                "p50": 3.777,
+                "p95": 4.098,
+                "p99": 4.098
+              },
+              "service_ms": {
+                "p50": 3.664,
+                "p95": 4.011,
+                "p99": 4.011
+              }
+            },
+            "sender_1": {
+              "offered": 16,
+              "completed": 16,
+              "missed": 0,
+              "offer_to_result_ms": {
+                "p50": 3.772,
+                "p95": 4.06,
+                "p99": 4.06
+              },
+              "service_ms": {
+                "p50": 3.678,
+                "p95": 3.96,
+                "p99": 3.96
+              }
+            },
+            "sender_2": {
+              "offered": 16,
+              "completed": 16,
+              "missed": 0,
+              "offer_to_result_ms": {
+                "p50": 3.698,
+                "p95": 4.751,
+                "p99": 4.751
+              },
+              "service_ms": {
+                "p50": 3.609,
+                "p95": 4.685,
+                "p99": 4.685
+              }
+            },
+            "sender_3": {
+              "offered": 16,
+              "completed": 16,
+              "missed": 0,
+              "offer_to_result_ms": {
+                "p50": 3.743,
+                "p95": 4.33,
+                "p99": 4.33
+              },
+              "service_ms": {
+                "p50": 3.655,
+                "p95": 4.224,
+                "p99": 4.224
+              }
+            }
+          },
+          "resources": {
+            "wal_lsn_bytes": 697768,
+            "checkpoints_timed": 0,
+            "checkpoints_req": 0,
+            "buffers_checkpoint": 0,
+            "checkpoint_write_time": 0.0,
+            "autovacuum_count": 0,
+            "autoanalyze_count": 0,
+            "n_tup_upd": 186,
+            "n_tup_hot_upd": 64,
+            "sessions": 0,
+            "worker_cpu_seconds": 0.45,
+            "client_peak": 4,
+            "running_peak": 0,
+            "parallel_peak": 0,
+            "vacuum_peak": 0,
+            "n_dead_tup_peak": 207,
+            "worker_pss_kib_peak": 97490,
+            "sample_count": 2,
+            "worker_pss_start_kib": 97278,
+            "worker_pss_end_kib": 97490
+          }
+        },
+        {
+          "begin_s": 8,
+          "end_s": 12,
+          "lanes": {
+            "east_queue": {
+              "offered": 16,
+              "completed": 16,
+              "missed": 0,
+              "offer_to_result_ms": {
+                "p50": 3.63,
+                "p95": 3.879,
+                "p99": 3.879
+              },
+              "service_ms": {
+                "p50": 3.546,
+                "p95": 3.787,
+                "p99": 3.787
+              }
+            },
+            "west_queue": {
+              "offered": 16,
+              "completed": 16,
+              "missed": 0,
+              "offer_to_result_ms": {
+                "p50": 3.529,
+                "p95": 3.803,
+                "p99": 3.803
+              },
+              "service_ms": {
+                "p50": 3.442,
+                "p95": 3.697,
+                "p99": 3.697
+              }
+            },
+            "east_detail": {
+              "offered": 16,
+              "completed": 16,
+              "missed": 0,
+              "offer_to_result_ms": {
+                "p50": 2.673,
+                "p95": 2.989,
+                "p99": 2.989
+              },
+              "service_ms": {
+                "p50": 2.588,
+                "p95": 2.861,
+                "p99": 2.861
+              }
+            },
+            "ack_readback": {
+              "offered": 16,
+              "completed": 16,
+              "missed": 0,
+              "offer_to_result_ms": {
+                "p50": 6.951,
+                "p95": 7.933,
+                "p99": 7.933
+              },
+              "service_ms": {
+                "p50": 6.863,
+                "p95": 7.846,
+                "p99": 7.846
+              }
+            },
+            "sender_0": {
+              "offered": 16,
+              "completed": 16,
+              "missed": 0,
+              "offer_to_result_ms": {
+                "p50": 3.676,
+                "p95": 4.118,
+                "p99": 4.118
+              },
+              "service_ms": {
+                "p50": 3.591,
+                "p95": 4.038,
+                "p99": 4.038
+              }
+            },
+            "sender_1": {
+              "offered": 16,
+              "completed": 16,
+              "missed": 0,
+              "offer_to_result_ms": {
+                "p50": 3.812,
+                "p95": 4.024,
+                "p99": 4.024
+              },
+              "service_ms": {
+                "p50": 3.706,
+                "p95": 3.936,
+                "p99": 3.936
+              }
+            },
+            "sender_2": {
+              "offered": 16,
+              "completed": 16,
+              "missed": 0,
+              "offer_to_result_ms": {
+                "p50": 3.631,
+                "p95": 4.234,
+                "p99": 4.234
+              },
+              "service_ms": {
+                "p50": 3.56,
+                "p95": 4.101,
+                "p99": 4.101
+              }
+            },
+            "sender_3": {
+              "offered": 16,
+              "completed": 16,
+              "missed": 0,
+              "offer_to_result_ms": {
+                "p50": 3.764,
+                "p95": 4.471,
+                "p99": 4.471
+              },
+              "service_ms": {
+                "p50": 3.675,
+                "p95": 4.384,
+                "p99": 4.384
+              }
+            }
+          },
+          "resources": {
+            "wal_lsn_bytes": 267504,
+            "checkpoints_timed": 0,
+            "checkpoints_req": 0,
+            "buffers_checkpoint": 0,
+            "checkpoint_write_time": 0.0,
+            "autovacuum_count": 0,
+            "autoanalyze_count": 0,
+            "n_tup_upd": 111,
+            "n_tup_hot_upd": 38,
+            "sessions": 0,
+            "worker_cpu_seconds": 0.28,
+            "client_peak": 4,
+            "running_peak": 0,
+            "parallel_peak": 0,
+            "vacuum_peak": 0,
+            "n_dead_tup_peak": 275,
+            "worker_pss_kib_peak": 97562,
+            "sample_count": 2,
+            "worker_pss_start_kib": 97490,
+            "worker_pss_end_kib": 97562
+          }
+        }
+      ],
+      "lane_totals": {
+        "east_queue": {
+          "offered": 48,
+          "completed": 48,
+          "missed": 0,
+          "offer_to_result_ms": {
+            "p50": 3.648,
+            "p95": 4.064,
+            "p99": 5.746
+          },
+          "service_ms": {
+            "p50": 3.557,
+            "p95": 3.985,
+            "p99": 5.644
+          }
+        },
+        "west_queue": {
+          "offered": 48,
+          "completed": 48,
+          "missed": 0,
+          "offer_to_result_ms": {
+            "p50": 3.529,
+            "p95": 4.391,
+            "p99": 5.051
+          },
+          "service_ms": {
+            "p50": 3.442,
+            "p95": 4.303,
+            "p99": 4.971
+          }
+        },
+        "east_detail": {
+          "offered": 48,
+          "completed": 48,
+          "missed": 0,
+          "offer_to_result_ms": {
+            "p50": 2.673,
+            "p95": 3.049,
+            "p99": 3.411
+          },
+          "service_ms": {
+            "p50": 2.588,
+            "p95": 2.974,
+            "p99": 3.321
+          }
+        },
+        "ack_readback": {
+          "offered": 48,
+          "completed": 48,
+          "missed": 0,
+          "offer_to_result_ms": {
+            "p50": 7.166,
+            "p95": 7.939,
+            "p99": 8.634
+          },
+          "service_ms": {
+            "p50": 7.083,
+            "p95": 7.846,
+            "p99": 8.544
+          }
+        },
+        "sender_0": {
+          "offered": 48,
+          "completed": 48,
+          "missed": 0,
+          "offer_to_result_ms": {
+            "p50": 3.741,
+            "p95": 4.098,
+            "p99": 4.578
+          },
+          "service_ms": {
+            "p50": 3.655,
+            "p95": 4.011,
+            "p99": 4.491
+          }
+        },
+        "sender_1": {
+          "offered": 48,
+          "completed": 48,
+          "missed": 0,
+          "offer_to_result_ms": {
+            "p50": 3.806,
+            "p95": 4.257,
+            "p99": 4.469
+          },
+          "service_ms": {
+            "p50": 3.706,
+            "p95": 4.169,
+            "p99": 4.379
+          }
+        },
+        "sender_2": {
+          "offered": 48,
+          "completed": 48,
+          "missed": 0,
+          "offer_to_result_ms": {
+            "p50": 3.698,
+            "p95": 4.063,
+            "p99": 4.751
+          },
+          "service_ms": {
+            "p50": 3.609,
+            "p95": 3.975,
+            "p99": 4.685
+          }
+        },
+        "sender_3": {
+          "offered": 48,
+          "completed": 48,
+          "missed": 0,
+          "offer_to_result_ms": {
+            "p50": 3.731,
+            "p95": 4.312,
+            "p99": 4.471
+          },
+          "service_ms": {
+            "p50": 3.645,
+            "p95": 4.189,
+            "p99": 4.384
+          }
+        }
+      },
+      "reconciliation": {
+        "sender_rows": [
+          "shift-load-sender_0|1cec23c0-d8f5-59a5-bdf5-64d2a1886050|48|f38cc703-3c69-5549-a7b8-8f2d48a545b3",
+          "shift-load-sender_1|e5d0ecaf-7559-5743-bf48-8c2ad7f02621|48|353d4240-2ffc-53e5-91e7-2e8bf48e388d",
+          "shift-load-sender_2|83a3484b-2af8-5e2a-b589-47a87c474dc0|48|542176e9-9fd4-58bf-80c3-fe7aa08c2417",
+          "shift-load-sender_3|3f9fb73a-a1ec-5f08-93d4-b023e11c6b2e|48|8549277d-aff2-5b36-af7d-fb2171634708"
+        ],
+        "ack_fingerprint": "532b8dbba3527fba5859a43452398d2eadacefabba64b9031085ed1637f127b8",
+        "ack_target_count": 48,
+        "read_targets": {
+          "east": [
+            "ba9373b6-2096-bfbe-0549-758f3802827e",
+            "b5766a9c-cf02-efad-896b-a0306eeea76a",
+            "76a56c4c-7d1a-0cb6-addf-8a55f3c73e2e",
+            "60081547-1464-f628-ab39-446168be4e1f",
+            "b84a791a-3f41-48a1-d043-217fea75c0ea",
+            "ff032fae-0de4-4147-315c-12da2fde4f01",
+            "80fe1cf6-3d03-367c-d441-49d1ba83c1bb",
+            "a370a44f-4141-2708-98e8-28d5c7628853",
+            "e01dd73d-905e-c213-defd-c804f1e7bf99",
+            "45b3ab5d-8b8f-17f3-db0a-eddb116c6a41"
+          ],
+          "west": [
+            "d2a23bf2-5eba-65e5-8dc3-cd46499d1f81",
+            "ea714c05-1221-4521-eda2-7f4661be64f8",
+            "b6eb9ccf-66c4-c207-028e-9b73b167e924",
+            "e95176b2-23ba-5344-822d-88bace5f0d43",
+            "ba742997-f199-d8b1-1289-2627eeb326f2",
+            "8cb2eb26-ea97-8f66-5c63-5b5a2dd820fa",
+            "9ccffc07-9e27-63c4-c52c-b948351a1fc5",
+            "c91b2b54-581a-c4e1-019f-ea2e882d636f",
+            "db404149-75ac-c496-359c-fdf0fae275c9",
+            "7978547f-f5ab-648a-dfec-90da6201945c"
+          ]
+        }
+      },
+      "count_signatures": [
+        {
+          "signature": "paired",
+          "calls": 96,
+          "exec_ms": 25.05
+        }
+      ],
+      "resources": {
+        "wal_lsn_bytes": 1488904,
+        "checkpoints_timed": 0,
+        "checkpoints_req": 0,
+        "buffers_checkpoint": 0,
+        "checkpoint_write_time": 0.0,
+        "autovacuum_count": 0,
+        "autoanalyze_count": 0,
+        "n_tup_upd": 405,
+        "n_tup_hot_upd": 138,
+        "sessions": 2,
+        "worker_cpu_seconds": 1.12,
+        "client_peak": 4,
+        "running_peak": 0,
+        "parallel_peak": 0,
+        "vacuum_peak": 0,
+        "n_dead_tup_peak": 275,
+        "worker_pss_kib_peak": 97562,
+        "sample_count": 4,
+        "worker_pss_start_kib": 96289,
+        "worker_pss_end_kib": 97562
+      }
+    }
+  ],
+  "wheel_sha256": {
+    "stock": "0b861204aa7d39d1db2d2f12397c3fbf52bb07e76b5b6596c767126a31eed2d6",
+    "fastpath": "7425846a9bef555cf506d7b53f5d853ac88c317a323ce2ef346d67d87c7dabe1"
+  }
+}

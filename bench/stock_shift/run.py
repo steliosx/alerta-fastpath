@@ -184,7 +184,7 @@ def timed_lane(lane, start, duration, rate, port, key, queue, expected, targets,
 
 
 def phase(arm, rate, duration, rep, lab, env, cmd, sql, rig, keys, expected, targets,
-          *, pilot_layout=False, processes=1, threads=8, monitor=False):
+          *, pilot_layout=False, processes=1, threads=8, monitor=False, sustained=False):
     cmd('createdb','-T','seed','sample')
     try:
         if arm!='stock':
@@ -200,6 +200,8 @@ def phase(arm, rate, duration, rep, lab, env, cmd, sql, rig, keys, expected, tar
         with worker(arm,lab,env,rig,keys['east_queue'],cmd,processes=processes,threads=threads,observe=monitor) as workers:
             port, pids = workers if monitor else (workers, [])
             ensure(request(port,keys['west_queue'],'GET','/alert/'+expected['east'][0])[0]==404,'Foreign alert was visible')
+            if sustained:
+                sql('sample','SELECT pg_stat_statements_reset()')
             if monitor:
                 from duplicates import worker_resources
                 from live_counts import concurrent_sessions
@@ -211,7 +213,11 @@ def phase(arm, rate, duration, rep, lab, env, cmd, sql, rig, keys, expected, tar
             with ThreadPoolExecutor(max_workers=len(LANES)+int(monitor)) as pool:
                 if monitor:
                     stop = Event()
-                    watch = pool.submit(concurrent_sessions,lab,env,stop)
+                    if sustained:
+                        from sustained_probes import sample_resources
+                        watch = pool.submit(sample_resources,lab,env,stop,pids,start)
+                    else:
+                        watch = pool.submit(concurrent_sessions,lab,env,stop)
                 try:
                     fut={lane:pool.submit(timed_lane,lane,start,duration,rate,port,keys[lane],arm=='fastpath_queue',expected,
                                           targets,f'{rep}-{rate}') for lane in LANES}
@@ -229,6 +235,10 @@ def phase(arm, rate, duration, rep, lab, env, cmd, sql, rig, keys, expected, tar
                     observed = {'pg_samples': samples, 'added_db_sessions_including_observer_commands':sessions_after-sessions_before,
                                 'wal_bytes':wal, 'worker_cpu_s':sum(after[p][0]-before[p][0] for p in pids)/os.sysconf('SC_CLK_TCK'),
                                 'worker_pss_kib':sum(after[p][1] for p in pids)}
+        if sustained:
+            from sustained_probes import count_signatures, verify_signatures
+            observed['count_signatures'] = count_signatures(sql)
+            verify_signatures(observed['count_signatures'], arm, results)
         ack_ids=results['ack_readback'][1]
         persisted=sql('sample',"""SELECT a.id,count(*) FROM alerts a CROSS JOIN LATERAL unnest(a.history) h
                     WHERE a.customer='ops' AND a.status='ack' AND h.status='ack' AND h.text='slo-fixture'
@@ -243,6 +253,11 @@ def phase(arm, rate, duration, rep, lab, env, cmd, sql, rig, keys, expected, tar
                 ensure(ids and len(ids)==len(set(ids)),'A sender made no distinct confirmed progress')
                 expected_stored.append('|'.join(['shift-load-'+lane,parent,str(len(ids)),ids[-1]]))
         ensure(sorted(expected_stored)==stored,'Sender SQL reconciliation differs from the receipt stream')
+        if sustained:
+            ensure(len(ack_ids)==len(set(ack_ids)), 'A desk acknowledgement target was reused')
+            observed['reconciliation'] = {'sender_rows':stored, 'ack_fingerprint':sha256(
+                '\n'.join(persisted).encode()).hexdigest(), 'ack_target_count':len(ack_ids),
+                'read_targets':expected}
         return {'arm':arm,'operations_per_second_offered':rate,'repetition':rep,'seconds_observed':round(elapsed,3),
                 'observed':observed,'lanes':{l:r[0] for l,r in results.items()},'verified_ack_histories':len(ack_ids),
                 'verified_sender_receipts':sum(len(r[2]) for r in results.values()),'foreign_control_http':404}
