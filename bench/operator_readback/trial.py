@@ -11,6 +11,7 @@ import shutil
 import socket
 import subprocess
 import sys
+import time
 from uuid import uuid5, NAMESPACE_DNS
 
 import psycopg2
@@ -187,6 +188,51 @@ def verify_db(rig,arm,cases):
             check(c.fetchall()==[('ack',PROFILE)],'Expected exactly one durable ACK by the scoped desk')
 
 
+def sampled_get(port, key, path):
+    with closing(HTTPConnection('127.0.0.1', port, timeout=12)) as conn:
+        start=time.perf_counter_ns()
+        conn.request('GET',path,headers={'Authorization':'Key '+key, 'Accept-Encoding':'identity'})
+        response=conn.getresponse()
+        raw=response.read(2**20)
+        wall=(time.perf_counter_ns()-start)/1_000_000
+        cpu=float(response.getheader('Server-Timing').split('dur=')[1])
+        return response.status,raw,response.getheader('X-Lab-Compact-SQL'),dict(wall_ms=round(wall,5),worker_cpu_ms=cpu,bytes=len(raw))
+
+
+def measured_reads(ports, keys):
+    evidence={}
+    for size in SIZES:
+        label=f'desk-{size}-1'
+        target=ident('east/'+label)
+        path='/alert/'+target
+        expected=None
+        for a in ARMS:
+            status,body,_,_ = api(ports[a],keys['desk'],path)
+            check(status==200,'Reference detail unavailable')
+            full=body['alert']
+            view={k:full[k] for k in ('id','resource','status','updateTime') if k in full}
+            if expected is not None:
+                check(view==expected,'Site reference differs by build')
+            expected=view
+            code,_,_,_=api(ports[a],keys['foreign'],path+'?view=operator-ack')
+            check(code==404,'Protected row visible to foreign tenant')
+        rows={a:[] for a in ARMS}
+        bodyhash=None
+        for rep in range(101):
+            for a in ARMS if rep%2==0 else ARMS[::-1]:
+                status,raw,sql_marker,sample=sampled_get(ports[a],keys['desk'],path+'?view=operator-ack')
+                check(sql_marker==('1' if a=='candidate' else None),'Wrong SQL path')
+                check(status==200 and json.loads(raw)['alert']==expected,'Projected read changed authorized data')
+                digest=sha256(raw).hexdigest()
+                if bodyhash is not None:
+                    check(digest==bodyhash,'Raw projected HTTP responses differ')
+                bodyhash=digest
+                if rep:
+                    rows[a].append(sample)
+        evidence[size]=dict(samples=rows,body_sha256=bodyhash)
+    return evidence
+
+
 def run(args):
     rig = args.rig
     shutil.copyfile(HERE/'app_fixture.py',rig/'app_fixture.py')
@@ -200,6 +246,7 @@ def run(args):
         with ExitStack() as stack:
             ports={a:stack.enter_context(worker(rig,env,a,keys['desk'])) for a in ARMS}
             integrity = projection_cases(rig,ports['candidate'],keys)
+            reads=measured_reads(ports,keys)
             settings=dict(ports=ports,key=keys['desk'],cases=cases,lostId=ident('east/lost'),
                           foreignId=ident('west/desk-deep-1'))
             driver=subprocess.run(['node',str(HERE/'browser.cjs')],input=json.dumps(settings),env=env,cwd=rig,
@@ -209,7 +256,7 @@ def run(args):
             browser=json.loads(driver.stdout)
             for arm in ARMS:
                 verify_db(rig,arm,cases)
-    return dict(postgres=version,background=ROWS,integrity=integrity,timings=browser,pg_profile=profile_data,
+    return dict(postgres=version,background=ROWS,integrity=integrity,timings=browser,pg_profile=profile_data,reads=reads,
                 wheels={a:dict(source=getattr(args,a),sha256=sha256(next((rig/a/'wheels').glob('*.whl')).read_bytes()).hexdigest()) for a in ARMS},
                 harness=command(['git','rev-parse','HEAD'],os.environ,HERE))
 

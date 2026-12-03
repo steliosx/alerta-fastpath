@@ -10,7 +10,7 @@ from alerta.fastpath import create_app
 def application():
     if not Path(alerta.__file__).resolve().is_relative_to(Path(os.environ['EXPECTED_VENV']).resolve()):
         raise RuntimeError('Application did not load from the expected installed wheel')
-    from flask import request
+    from flask import g, request
     from types import SimpleNamespace
     from alerta.app import db, alarm_model
     from alerta.database.backends.postgres.base import CANONICAL_UUID
@@ -27,10 +27,17 @@ def application():
                 row = db._fetchone(f'SELECT id, resource, status, update_time FROM alerts WHERE id=%(id)s AND {scope}',
                                    {'id':ident,'customers':customers})
                 if row is not None:
+                    g.used_compact_sql = True
                     return SimpleNamespace(serialize=dict(id=row.id, resource=row.resource,
                         status=row.status or alarm_model.DEFAULT_STATUS, updateTime=row.update_time))
             return original(ident, customers)
         Alert.find_by_id=staticmethod(projected)
+    @app.after_request
+    def sql_marker(response):
+        if getattr(g, "used_compact_sql", False):
+            response.headers["X-Lab-Compact-SQL"] = "1"
+        return response
+
     serving = app.wsgi_app
 
     def timed(environ, start_response):

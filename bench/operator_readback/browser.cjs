@@ -59,6 +59,7 @@ async function timedAck(desk, arm, spec) {
     await button.click();
     const response = await detail;
     assert.equal(response.status(), 200);
+    assert.equal(await response.headerValue("x-lab-compact-sql"), arm === "candidate" ? "1" : null);
     const body = (await response.json()).alert;
     assert.equal(body.id, spec.id);
     assert.equal(body.resource, spec.resource);
