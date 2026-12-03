@@ -100,7 +100,7 @@ def unique_fixture(rows):
 
 
 @contextmanager
-def cluster(lab):
+def cluster(lab, server_options=""):
     bindir = Path(os.environ.get("FASTPATH_PG_BINDIR") or
                   subprocess.check_output(["pg_config", "--bindir"], text=True).strip())
     env = {k: os.environ[k] for k in ("PATH", "HOME", "LANG", "LC_ALL", "LD_LIBRARY_PATH", "TZ") if k in os.environ}
@@ -121,7 +121,7 @@ def cluster(lab):
         init.extend(["-L", os.environ["FASTPATH_PG_SHAREDIR"]])
     cmd("initdb", *init)
     cmd("pg_ctl", "-D", lab / "pg", "-l", lab / "pg.log", "-w", "-o",
-        f"-h '' -p {DB_PORT} -k {lab} -c max_connections=16 -c shared_buffers=32MB", "start")
+        f"-h '' -p {DB_PORT} -k {lab} -c max_connections=16 -c shared_buffers=32MB {server_options}", "start")
     try:
         cmd("createdb", "sample")
         env["DATABASE_URL"] = db_url("sample", lab)
