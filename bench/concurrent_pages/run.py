@@ -28,7 +28,7 @@ import multi_customer_queue as joint
 from pool_matrix import daemon, db_url, matrix, wait_ready
 
 WHEEL='3f25e70e97e88f47aa4113f71740570a67441f78adc3bec09492fe81e848a0ef'
-CUTS={'full':joint.CUTOFF, 'earlier':(datetime(2020,1,1,tzinfo=timezone.utc)+timedelta(seconds=999950)).isoformat()}
+CUTS={'full':joint.CUTOFF, 'earlier':(datetime(2020,1,1,tzinfo=timezone.utc)+timedelta(seconds=999950)).strftime('%Y-%m-%dT%H:%M:%S.%fZ')}
 ROLES=('large','quiet')
 OFFSETS=(0,.004,.011,.019,.032,.043,.057,.073)
 WAVES=12
@@ -224,6 +224,7 @@ def run(args,lab,env,admin,cmd,sql,base,driver):
                 identity.mkdir()
                 with server(lab,env,uri,identity,combined,paired,parallel) as port:
                     serial={}
+                    serial_statements={}
                     for role,cut in product(ROLES,CUTS):
                         idx=roles.index(role)
                         t=expected[role,cut]
@@ -232,17 +233,24 @@ def run(args,lab,env,admin,cmd,sql,base,driver):
                         if t['digest'] is None:
                             t['digest']=first['digest']
                         timings=[]
+                        cur.execute('SELECT pg_stat_statements_reset()')
                         for n in range(4):
                             reading=http(port,tokens[idx],role,cut,t)
                             must(reading['status']=='ok','serial baseline')
                             timings.append(reading['ms'])
-                        serial[f'{role}/{cut}']=timings
+                        key=f'{role}/{cut}'
+                        serial[key]=timings
+                        serial_statements[key]=sqlstats(cur)
+                        want={'combined':4} if combined else {'counts':4,'page':4}
+                        must({k:v['calls'] for k,v in serial_statements[key].items()}==want,('serial SQL counts',key))
                     rates=(.25,1.) if reverse else (1.,.25)
                     loads=[burst(port,tokens,expected,roles,uri,env,cur,period,(combined,paired)) for period in rates]
                     if parallel==0:
                         must(all(m['max_simultaneous_workers']==0 for m in loads),'workers present with zero cap')
                 samples.append(dict(visit=visit+1,sequence=len(samples),combined=combined,paired=paired,
-                                    parallel=parallel,serial_ms=serial,loads=loads))
+                                    parallel=parallel,serial_ms=serial,serial_statements=serial_statements,loads=loads))
+                backup=args.source.parent/'completed-cells.json'
+                backup.write_text(json.dumps({'qualified_cells':samples,'harness':driver,'wheel':WHEEL},separators=(',',':')))
                 print('Qualified',visit+1,combined,paired,parallel,
                       [(s['outcomes'],s['max_simultaneous_workers']) for s in loads],file=sys.stderr,flush=True)
     return dict(product='bfdeeb817ded5052e2b246566ad5eb8a1aa3f95c',wheel_sha256=WHEEL,harness=driver,fixture='a0be0ffa4f7372f307619789d9c9368a830cfe72',

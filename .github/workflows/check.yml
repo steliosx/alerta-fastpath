@@ -44,3 +44,11 @@ jobs:
           path: ${{ runner.temp }}/desk/result.json
           if-no-files-found: error
           retention-days: 14
+      - name: Retain only already verified cells if a later check fails
+        if: failure()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: verified-cells-only
+          path: ${{ runner.temp }}/desk/completed-cells.json
+          if-no-files-found: ignore
+          retention-days: 5
