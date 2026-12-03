@@ -32,6 +32,12 @@ At a fixed mixed 40 requests/s on 100,000 alerts, the request-local link prefix 
 
 The combined wheel at `ee0a36c` passed the installed PostgreSQL smoke, 12 query parser tests and three physical pool/promotion tests. Discovery ran 129 tests with nine skipped. Its 100k operator and essential-integration runs are available here. [Exact CI](https://github.com/steliosx/alerta-fastpath/actions/runs/47047228971) · [Operator results](../bench/results/2026-12-03-render-receipts-operator.json) · [Ingest results](../bench/results/2026-12-03-render-receipts-ingest.json)
 
+## Confirming an operator action
+
+The desk can confirm a committed ACK by reading four fields through the authenticated alert endpoint. In a real Chromium trial over a 50 ms link, the 100-entry alert went from 120,528 to 471 response bytes and click-to-confirm fell from 208 to 111 ms. With only two history entries it went from 112 to 111 ms. Both response forms correctly reconciled a lost reply to a single stored action. The site’s own lookup and serializer still run before the response is narrowed. [Reproduction, samples and installed site-redaction controls](https://github.com/steliosx/alerta-fastpath/blob/c7acf2240de5845894820ea6becd7943efd233ed/bench/results/2026-12-03-operator-ack-readback.md)
+
+The integrated application at `a6de776` passed the installed smoke, 12 query parser tests and three physical pool/promotion tests. Discovery ran 132 tests with nine skipped. Nine 100k desk trials each reconciled five ACKs and 160 background duplicates. Generic and Zabbix intake reconciled 303 notifications on four TLS connections, with zero foreign deliveries and zero writes from the invalid batch. [Exact CI](https://github.com/steliosx/alerta-fastpath/actions/runs/47050094368) · [Operator samples](../bench/results/2026-12-03-readback-shift.json) · [Receiver samples](../bench/results/2026-12-03-readback-receivers.json)
+
 ## Integrated candidate
 
 On hosted Linux the integrated application completed the installed-wheel acceptance test, 12 query parser tests and three native pool/physical promotion tests. Its operator trial rotated three worker arrangements on 100,000 alerts. Across three runs of five cycles each, median ACK-to-readback was 48–51 ms on the legacy desk, 35–40 ms on the shared Fastpath desk and 14–15 ms with a reserved desk worker. Each arm reconciled its alerts, ACKs and background duplicates. The generic and Zabbix replay also reconciled 303 outbound notifications over four TLS connections, with zero foreign-tenant deliveries and zero writes from an invalid batch. The separate partial-batch test retained its one admitted write. [Hosted check](https://github.com/steliosx/alerta-fastpath/actions/runs/47038110420) · [Operator samples](../bench/results/2026-12-03-integrated-shift.json) · [Receiver samples](../bench/results/2026-12-03-integrated-receivers.json)
@@ -44,7 +50,7 @@ To reproduce this candidate on a disposable PostgreSQL database, clone the repos
 
 ```sh
 git fetch origin integration/shift-read-write
-git switch --detach ee0a36cfec03187bd0c9863d9de663c9b92561b7
+git switch --detach a6de776d6173f978aba4dbc19b61c40fce87549d
 python3.12 -m venv .venv
 . .venv/bin/activate
 bash scripts/install-locked.sh
