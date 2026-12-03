@@ -99,3 +99,17 @@ PostgreSQL chose the resource/event trigram indexes for the selective 3- and 9-c
 ## Continuing a bulk ACK after a row lock timeout
 
 A real PostgreSQL lock on the first of two west-site alerts reproduced the worker’s failure. The previous worker left both alerts open. With per-item rollback the worker acknowledged the second alert and reported one failure in the two-item task. The locked alert and both east-site controls stayed untouched in all four combinations of direct or pooled worker connections and full-row or ID selection. This exercises a recoverable SQL error on a live connection. [Five-arm PostgreSQL and Celery results](../bench/results/2026-12-03-bulk-lock-timeout-laptop.json)
+
+## When Celery interrupts a bulk ACK
+
+A prefork worker can reach its soft time limit while an action or status plugin is running. In the previous implementation the worker swallowed the signal under the permissive plugin error policy, ACKed all three selected alerts and reported success. With the fix, reaching the deadline ends the batch with a durable `FAILURE` and the original `SoftTimeLimitExceeded` cause. Earlier committed work survives. A later selected alert stays untouched. [Hosted run](https://github.com/steliosx/alerta-fastpath/actions/runs/47039305340)
+
+| Hook interrupted on the second alert | First alert | Second alert | Third alert |
+| --- | --- | --- | --- |
+| Action before the write | ACK and status history committed | Open, original history | Open, original history |
+| Status before the ACK write | ACK and status history committed | Open, original history | Open, original history |
+| Status after the ACK write | ACK and status history committed | ACK committed, no second status entry | Open, original history |
+
+Each case used the authenticated HTTP producer, PostgreSQL 18.7, Celery 5.7.0, one prefork child, a one-slot application connection pool and a three-second soft limit. A synthetic Python hook recorded the real worker signal. A follow-up task on the same child completed successfully, and both out-of-tenant controls retained their original rows. In these cases, reconcile each selected alert against its status and history before submitting unfinished work. A hard deadline that kills the child or a third-party hook that catches the signal internally needs its own recovery test. [Exact-source results](../bench/results/2026-12-03-bulk-soft-limit-hosted.json)
+
+To reproduce on a disposable PostgreSQL lab, install the optional worker wheels from `locks/bench-worker.txt` and run `python bench/bulk_worker.py --disposable-local --scenario soft-limit`.

@@ -1,0 +1,132 @@
+{
+  "source": "dc49da0bc7d8d376cbb557b9a56eb653b7a2e7b1",
+  "control": "95239cad25ee3da8224d1196393b8a29232b5793",
+  "postgres": "postgres (PostgreSQL) 18.7 (Ubuntu 18.7-1.pgdg24.04+5)",
+  "packages": {
+    "celery": "5.7.0",
+    "billiard": "4.3.2",
+    "kombu": "5.7.0",
+    "sqlalchemy": "2.1.9",
+    "psycopg2": "2.9.11"
+  },
+  "worker_pool": "prefork",
+  "worker_concurrency": 1,
+  "results": [
+    {
+      "source": "95239cad25ee3da8224d1196393b8a29232b5793",
+      "id_batches": false,
+      "observations": {
+        "stage": "action",
+        "plugins_raise_on_error": false,
+        "selections": 3,
+        "task_state": "SUCCESS",
+        "durable_cause": null,
+        "signal_observed_inside_hook": true,
+        "history_additions": {
+          "node-1": [
+            "status",
+            "ack"
+          ],
+          "node-2": [
+            "status",
+            "ack"
+          ],
+          "node-3": [
+            "status",
+            "ack"
+          ],
+          "node-4": []
+        },
+        "same_prefork_child_confirmed_next_task": true,
+        "next_task_state": "success",
+        "east_controls_unchanged": 2,
+        "worker_pool_size": 1,
+        "soft_limit_seconds": 3,
+        "hard_limit_seconds": 15
+      }
+    },
+    {
+      "source": "dc49da0bc7d8d376cbb557b9a56eb653b7a2e7b1",
+      "id_batches": true,
+      "observations": {
+        "stage": "action",
+        "plugins_raise_on_error": false,
+        "selections": 3,
+        "task_state": "FAILURE",
+        "durable_cause": "SoftTimeLimitExceeded",
+        "signal_observed_inside_hook": true,
+        "history_additions": {
+          "node-1": [
+            "status",
+            "ack"
+          ],
+          "node-2": [],
+          "node-3": [],
+          "node-4": []
+        },
+        "same_prefork_child_confirmed_next_task": true,
+        "next_task_state": "success",
+        "east_controls_unchanged": 2,
+        "worker_pool_size": 1,
+        "soft_limit_seconds": 3,
+        "hard_limit_seconds": 15
+      }
+    },
+    {
+      "source": "dc49da0bc7d8d376cbb557b9a56eb653b7a2e7b1",
+      "id_batches": false,
+      "observations": {
+        "stage": "status_before",
+        "plugins_raise_on_error": true,
+        "selections": 3,
+        "task_state": "FAILURE",
+        "durable_cause": "SoftTimeLimitExceeded",
+        "signal_observed_inside_hook": true,
+        "history_additions": {
+          "node-1": [
+            "status",
+            "ack"
+          ],
+          "node-2": [],
+          "node-3": [],
+          "node-4": []
+        },
+        "same_prefork_child_confirmed_next_task": true,
+        "next_task_state": "success",
+        "east_controls_unchanged": 2,
+        "worker_pool_size": 1,
+        "soft_limit_seconds": 3,
+        "hard_limit_seconds": 15
+      }
+    },
+    {
+      "source": "dc49da0bc7d8d376cbb557b9a56eb653b7a2e7b1",
+      "id_batches": true,
+      "observations": {
+        "stage": "status_after",
+        "plugins_raise_on_error": false,
+        "selections": 3,
+        "task_state": "FAILURE",
+        "durable_cause": "SoftTimeLimitExceeded",
+        "signal_observed_inside_hook": true,
+        "history_additions": {
+          "node-1": [
+            "status",
+            "ack"
+          ],
+          "node-2": [
+            "ack"
+          ],
+          "node-3": [],
+          "node-4": []
+        },
+        "same_prefork_child_confirmed_next_task": true,
+        "next_task_state": "success",
+        "east_controls_unchanged": 2,
+        "worker_pool_size": 1,
+        "soft_limit_seconds": 3,
+        "hard_limit_seconds": 15
+      }
+    }
+  ]
+}
