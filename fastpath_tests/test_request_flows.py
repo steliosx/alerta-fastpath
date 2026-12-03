@@ -61,19 +61,42 @@ class RequestFlowTest(unittest.TestCase):
                     cursor.fetchmany.return_value = rows[:min(size, 2)]
                     reference = alert.get_alert_history(alert)
                     original_query = cursor.execute.call_args
+                    cursor.fetchall.return_value = rows[:min(size, 3)]
+                    cursor.fetchmany.reset_mock()
                     recent = alert._get_hist_info()
-                    self.assertEqual(cursor.execute.call_args, original_query)
+                    if size > 1:
+                        self.assertEqual(cursor.execute.call_args, original_query)
+                        cursor.fetchmany.assert_called_once_with(2)
+                    else:
+                        self.assertTrue(cursor.execute.call_args.args[0].endswith(' LIMIT 3 OFFSET 0'))
+                        cursor.fetchmany.assert_not_called()
                     self.assertEqual(recent, (reference[0].status if reference else None,
                                               reference[0].value if reference else None,
                                               reference[1].status if size > 1 else None,
                                               reference[1].timeout if size > 1 else None))
-                    cursor.fetchmany.assert_called_with(2)
+            cursor.fetchall.return_value = rows
             cursor.fetchmany.reset_mock()
             for action, expected in [('unack', ('shelved', 3)), ('unshelve', ('open', 4))]:
                 self.assertEqual(alert._get_hist_info(action)[2:], expected)
             cursor.fetchall.return_value = rows[:2]
             self.assertEqual(alert._get_hist_info('unack')[2:], ('open', None))
             cursor.fetchmany.assert_not_called()
+
+    def test_transition_distinct_times_and_tie_at_second_entry(self):
+        backend = Backend()
+        with Flask(__name__).app_context(), patch.object(backend, 'get_db') as conn:
+            cursor = conn.return_value.cursor.return_value.__enter__.return_value
+            for times, tied in [([9, 7, 4], False), ([9, 7, 7], True), ([None, None, 1], True)]:
+                rows = [SimpleNamespace(update_time=t) for t in times]
+                cursor.fetchall.return_value = rows
+                cursor.fetchmany.return_value = ['original', 'ordering']
+                cursor.reset_mock()
+                result = backend._transition_history_rows('SELECT rows', {})
+                self.assertEqual(result, ['original', 'ordering'] if tied else rows[:2])
+                self.assertEqual(cursor.execute.call_count, 2 if tied else 1)
+            with patch.object(backend, '_select_rows', return_value=[]) as site:
+                self.assertEqual(backend._transition_history_rows('SELECT rows', {}), [])
+                site.assert_called_once_with('SELECT rows LIMIT 100 OFFSET 0', {}, fetch_size=2)
 
     def test_site_alert_history_hook_keeps_its_original_call_signature(self):
         marker = SimpleNamespace(status='ack', value='1', timeout=60, change_type='note')
