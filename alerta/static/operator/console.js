@@ -181,7 +181,9 @@ async function refresh() {
             signOut("Queue access denied. Enter a credential with read access.");
         } else {
             snapshot = null;
-            element("notice").textContent = "Queue refresh failed. Displayed rows may be stale.";
+            element("notice").textContent = pageCursor
+                ? "Queue refresh failed. Displayed rows may be stale. Select Refresh to check this page again."
+                : "Queue refresh failed. Displayed rows may be stale.";
         }
     } finally {
         if (activeRead === controller) {
@@ -230,7 +232,7 @@ async function acknowledge(id) {
             message.textContent = "Your credential cannot acknowledge this alert.";
         } else {
             awaitingReadback.add(id);
-            message.textContent = "Action outcome requires confirmation. Check the refreshed alert before retrying.";
+            message.textContent = "Action outcome requires confirmation. The first request may still finish. Check the alert history before retrying.";
         }
     } finally {
         if (identity === session) {

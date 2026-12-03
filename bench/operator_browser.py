@@ -1,7 +1,8 @@
 """Run a two-desk Chromium check against a private, seeded PostgreSQL/Gunicorn instance."""
 
 import argparse
-from contextlib import contextmanager
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing, contextmanager
 import json
 import os
 from pathlib import Path
@@ -10,6 +11,9 @@ import socket
 import subprocess
 import sys
 import tempfile
+import time
+
+import psycopg2
 
 from pool_matrix import ROOT, command, daemon, db_url, matrix, row_id, transport, wait_ready
 
@@ -40,16 +44,16 @@ def prepare_recovery(lab, env, source, sql, rows):
     return dict(key=keys[0], colleagueKey=keys[1], targetId=target, decoyId=decoy)
 
 
-def check_recovery(sql, target, decoy):
+def check_recovery(sql, target, decoy, expected_entries):
     ack_rows = int(sql('sample', "SELECT count(*) FROM alerts WHERE status = 'ack'"))
     target_history = int(sql('sample', f"""
         SELECT count(*)
         FROM alerts a CROSS JOIN LATERAL unnest(a.history) h
-        WHERE a.id = '{target}' AND a.customer = 'west' AND a.status = 'ack' AND cardinality(a.history) = 1
+        WHERE a.id = '{target}' AND a.customer = 'west' AND a.status = 'ack' AND cardinality(a.history) = {expected_entries}
           AND h.id = a.id AND h.status = 'ack' AND h.type = 'ack' AND h."user" = '{DESK_USERS[0]}'
     """))
-    if ack_rows != 1 or target_history != 1:
-        raise RuntimeError('Expected only the target to be acknowledged with one action by the first desk')
+    if ack_rows != 1 or target_history != expected_entries:
+        raise RuntimeError(f'Expected one acknowledged alert and {expected_entries} ACK history entries by the first desk')
     unchanged = int(sql('sample', f"""
         SELECT count(*) FROM alerts a JOIN recovery_decoy d ON a.id = d.id
         WHERE a.id = '{decoy}' AND a.customer = 'east' AND a.status = 'open' AND to_jsonb(a) = to_jsonb(d)
@@ -57,6 +61,45 @@ def check_recovery(sql, target, decoy):
     if unchanged != 1:
         raise RuntimeError('The foreign-tenant decoy changed during recovery')
     return dict(persisted_ack_rows=ack_rows, target_ack_history_entries=target_history, unchanged_foreign_decoys=unchanged)
+
+
+def run_while_target_locked(lab, env, target, driver):
+    """Let the browser reconcile an open row while its original UPDATE is blocked inside PostgreSQL."""
+    with ThreadPoolExecutor(max_workers=1) as executor, closing(psycopg2.connect(
+        db_url('sample', lab), user=env['PGUSER'], password=env['PGPASSWORD'], connect_timeout=3,
+        options='-c statement_timeout=3s',
+    )) as conn, conn.cursor() as cur:
+        cur.execute('SELECT id FROM alerts WHERE id=%s FOR UPDATE NOWAIT', (target,))
+        if cur.fetchone() != (target,):
+            raise RuntimeError('Late-commit target is missing')
+        pending = executor.submit(driver)
+        # The second writer may wait for the first one's tuple lock, so follow
+        # the blocker chain from this connection rather than only its direct waiters.
+        for required in (1, 2):
+            deadline = time.monotonic() + 30
+            while True:
+                if pending.done():
+                    pending.result()
+                    raise RuntimeError('Browser exited before both writes reached the target lock')
+                cur.execute('SELECT pg_stat_clear_snapshot()')
+                cur.execute("""
+                    WITH RECURSIVE blocked(pid) AS (
+                        SELECT pg_backend_pid()
+                        UNION
+                        SELECT a.pid FROM pg_stat_activity a JOIN blocked b ON b.pid = ANY(pg_blocking_pids(a.pid))
+                        WHERE a.datname=current_database() AND a.wait_event_type='Lock'
+                          AND a.query ~* '^[[:space:]]*UPDATE[[:space:]]+alerts[[:space:]]'
+                    ) SELECT count(*) - 1 FROM blocked
+                """)
+                if cur.fetchone() == (required,):
+                    break
+                if time.monotonic() >= deadline:
+                    raise RuntimeError(f'Expected {required} blocked alert UPDATE(s) before releasing the row')
+                time.sleep(0.025)
+            if required == 1:
+                (lab / 'original-update-blocked').touch(exist_ok=False)
+        conn.rollback()
+        return pending.result()
 
 
 @contextmanager
@@ -80,7 +123,9 @@ def main():
     parser.add_argument('--disposable-local', required=True, action='store_true')
     parser.add_argument('--rows', type=int, choices=(1000, 100000), default=1000)
     parser.add_argument('--working-tree', action='store_true', help='Unpinned developer smoke only')
-    parser.add_argument('--recovery', action='store_true', help='Run search cancellation and ambiguous write checks')
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument('--recovery', action='store_true', help='Run search cancellation and ambiguous write checks')
+    modes.add_argument('--late-commit', action='store_true', help='Retry while an earlier submitted ACK is still blocked in PostgreSQL')
     args = parser.parse_args()
     browser = shutil.which(os.environ.get('CHROMIUM_PATH', 'chromium'))
     if not browser or not shutil.which('node'):
@@ -92,7 +137,7 @@ def main():
             raise RuntimeError('The selected source has no operator console.')
         with (lab / 'conf.py').open('a') as conf:
             conf.write('\nFASTPATH_OPERATOR_CONSOLE = True\nAUTO_REFRESH_INTERVAL = 700\n')
-            if args.recovery:
+            if args.recovery or args.late_commit:
                 conf.write('CUSTOMER_VIEWS = True\n')
         # Select the benchmark encoding at the private WSGI ingress. Browsers reserve
         # Accept-Encoding for their network stack. The application still compresses
@@ -113,22 +158,26 @@ def create_app():
 ''')
         cmd('createdb', '-T', 'seed', 'sample')
         inputs = dict(key=key, rows=args.rows)
-        if args.recovery:
+        recovery = args.recovery or args.late_commit
+        if recovery:
             inputs.update(prepare_recovery(lab, env, source, sql, args.rows))
+        if args.late_commit:
+            inputs['lateWaitFile'] = str(lab / 'original-update-blocked')
         with lab_api(source, lab, env, inputs['key'], db_url('sample', lab)) as port:
-            script = 'operator_recovery.cjs' if args.recovery else 'operator_browser.cjs'
-            result = subprocess.run(
-                ['node', str(ROOT / 'bench' / script)],
-                input=json.dumps(dict(port=port, **inputs)),
-                env=dict(os.environ, CHROMIUM_PATH=browser), capture_output=True,
-                text=True, timeout=110, check=False,
-            )
-            if result.returncode:
-                # The harness only reports sanitized step names and failure types.
-                raise RuntimeError(result.stderr.strip() or 'Chromium check failed')
-            measurements = json.loads(result.stdout)
-        if args.recovery:
-            measurements.update(check_recovery(sql, inputs['targetId'], inputs['decoyId']))
+            def driver():
+                script = 'operator_recovery.cjs' if recovery else 'operator_browser.cjs'
+                result = subprocess.run(
+                    ['node', str(ROOT / 'bench' / script)], input=json.dumps(dict(port=port, **inputs)),
+                    env=dict(os.environ, CHROMIUM_PATH=browser), capture_output=True, text=True, timeout=110,
+                )
+                if result.returncode:
+                    # The harness only reports sanitized step names and failure types.
+                    raise RuntimeError(result.stderr.strip() or 'Chromium check failed')
+                return json.loads(result.stdout)
+
+            measurements = run_while_target_locked(lab, env, inputs['targetId'], driver) if args.late_commit else driver()
+        if recovery:
+            measurements.update(check_recovery(sql, inputs['targetId'], inputs['decoyId'], 2 if args.late_commit else 1))
         return dict(source=head, working_tree=args.working_tree, rows=args.rows, postgres=cmd('postgres', '--version'),
                     **measurements)
 
