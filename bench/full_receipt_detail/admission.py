@@ -10,6 +10,7 @@ import psycopg2
 
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from run import setup,fixtures,db_url,auth,verify,server,indexes,matrix,CANDIDATE,req,must
+from wide import measure as measure_wide
 
 
 def qualify(args,lab,env,admin,cmd,sql,base,driver):
@@ -48,8 +49,9 @@ def qualify(args,lab,env,admin,cmd,sql,base,driver):
                 cur.execute("ALTER TABLE alerts ALTER COLUMN last_receive_id TYPE text COLLATE pg_catalog.ucs_basic")
                 with server(lab,env,uri,args.rig,'candidate',True) as port:
                     predicates['different-column-collation']=verify(port,keys,cur,cases,'candidate',True,'other-collation',{},0,2)
+            wide=measure_wide(lab,env,uri,args.rig,cur,keys,cases) if args.rows==10000 else None
             return dict(rows=args.rows+15,driver=driver,candidate=CANDIDATE,postgres=cmd('postgres','--version'),
-                        shapes=shapes,negative=predicates,results=data)
+                        shapes=shapes,negative=predicates,results=data,wide=wide)
 
 
 if __name__=='__main__':

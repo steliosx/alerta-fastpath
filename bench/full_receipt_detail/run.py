@@ -23,7 +23,8 @@ from pool_matrix import command, daemon, db_url, matrix, row_id, wait_ready
 AUD='receipt-test.invalid'
 UPSTREAM='50e3d49655e14a2361341871901b9a23a8a99658c1c93316a636f8585ab3e2df'
 CONTROL='144e0ea3c7ee97170b113f4a35c777376ce985e1'
-CANDIDATE='61979cd794cfe5795d62fcbb3a5cda1549f105c1'
+CANDIDATE='419d1e6d0644de0fa85feab86f302b3ed15ed43c'
+PREVIOUS='61979cd794cfe5795d62fcbb3a5cda1549f105c1'
 ARMS=[('upstream','base',False),('upstream','trgm',False),('control','base',False),
       ('control','trgm',False),('candidate','sparse',False),('candidate','sparse',True)]
 TRGM=[('lab_detail_id_trgm','CREATE INDEX lab_detail_id_trgm ON alerts USING gin(id gin_trgm_ops)'),
@@ -141,15 +142,15 @@ def fixtures(cur):
 
 
 def stats(cur):
-    cur.execute("""SELECT query,calls,total_exec_time,shared_blks_hit+shared_blks_read FROM pg_stat_statements
+    cur.execute("""SELECT query,calls,total_exec_time,shared_blks_hit+shared_blks_read,rows FROM pg_stat_statements
       WHERE dbid=(SELECT oid FROM pg_database WHERE datname=current_database())""")
     out={}
-    for stmt,n,ms,blocks in cur:
+    for stmt,n,ms,blocks,rows in cur:
         text=' '.join(stmt.split())
         mark=('probe' if text.startswith('WITH detail_capability AS') else
               'regex' if text.startswith('SELECT * FROM alerts WHERE (id ~*') else
               'primary' if text.startswith('SELECT * FROM alerts WHERE id=') else None)
-        if mark: out[mark]={'calls':n,'sql_ms_per_call':round(ms/n,3),'buffers_per_call':round(blocks/n,2)}
+        if mark: out[mark]={'calls':n,'rows_per_call':round(rows/n,3),'sql_ms_per_call':round(ms/n,3),'buffers_per_call':round(blocks/n,2)}
     return out
 
 
