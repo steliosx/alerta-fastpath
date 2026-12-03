@@ -23,7 +23,7 @@ from pool_matrix import command, daemon, db_url, matrix, row_id, wait_ready
 AUD='receipt-test.invalid'
 UPSTREAM='50e3d49655e14a2361341871901b9a23a8a99658c1c93316a636f8585ab3e2df'
 CONTROL='144e0ea3c7ee97170b113f4a35c777376ce985e1'
-CANDIDATE='fc54b8905d09f6e8f14d86b58e9b6c73c2c6b6ff'
+CANDIDATE='61979cd794cfe5795d62fcbb3a5cda1549f105c1'
 ARMS=[('upstream','base',False),('upstream','trgm',False),('control','base',False),
       ('control','trgm',False),('candidate','sparse',False),('candidate','sparse',True)]
 TRGM=[('lab_detail_id_trgm','CREATE INDEX lab_detail_id_trgm ON alerts USING gin(id gin_trgm_ops)'),
@@ -290,7 +290,8 @@ def run(args,lab,env,admin,cmd,sqlfn,unused,driver):
     sqlfn('seed','VACUUM ANALYZE alerts')
     keys={r:auth(env,r) for r in ('east','west','all')}
     samples=[];negative={};digests={};winning={}
-    for label,mod,hits in [('rare',199,1),('frequent',197,39)]:
+    densities=[('rare',199,1),('frequent',197,39)] if not args.dense else [('frequent',197,39),('dense',101,96)]
+    for label,mod,hits in densities:
         base='seed_'+label
         cmd('createdb','-T','seed',base)
         sqlfn(base, f"UPDATE alerts SET last_receive_id=md5('seed-receipt-'||id)::uuid::text,duplicate_count=4 WHERE resource LIKE 'node-%' AND substring(resource from 6)::int%{mod}<{hits}; VACUUM ANALYZE alerts;")
@@ -337,6 +338,7 @@ def run(args,lab,env,admin,cmd,sqlfn,unused,driver):
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--disposable-local',required=True,action='store_true');p.add_argument('--rig',required=True,type=Path)
+    p.add_argument('--dense',action='store_true',help='qualify 20% and 95% changed receipts instead of 0.5% and 20%')
     args=p.parse_args();args.rows=100000
     with TemporaryDirectory(prefix='fp-receipt-') as lab:
         print(json.dumps(matrix(Path(lab),args,experiment=lambda *v:run(args,*v)),separators=(',',':')))

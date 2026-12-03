@@ -41,6 +41,10 @@ def qualify(args,lab,env,admin,cmd,sql,base,driver):
                     measured=verify(port,keys,cur,cases,'candidate',flag,'sparse',hashes,visit%2,8)
                 data.append(dict(enabled=flag,visit=visit+1,cases=measured))
             if args.rows==1000:
+                cur.execute('ALTER TABLE alerts ENABLE ROW LEVEL SECURITY')
+                with server(lab,env,uri,args.rig,'candidate',True) as port:
+                    predicates['row-security-table']=verify(port,keys,cur,cases,'candidate',True,'row-security',{},0,2)
+                cur.execute('ALTER TABLE alerts DISABLE ROW LEVEL SECURITY')
                 cur.execute("ALTER TABLE alerts ALTER COLUMN last_receive_id TYPE text COLLATE pg_catalog.ucs_basic")
                 with server(lab,env,uri,args.rig,'candidate',True) as port:
                     predicates['different-column-collation']=verify(port,keys,cur,cases,'candidate',True,'other-collation',{},0,2)

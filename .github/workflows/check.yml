@@ -4,10 +4,15 @@ permissions:
   contents: read
 jobs:
   stock-and-pilot:
+    strategy:
+      fail-fast: false
+      matrix:
+        postgres: [16, 18]
     runs-on: ubuntu-24.04
     timeout-minutes: 65
     env:
-      FASTPATH_PG_BINDIR: /usr/lib/postgresql/16/bin
+      FASTPATH_PG_BINDIR: /usr/lib/postgresql/${{ matrix.postgres }}/bin
+      PG_MAJOR: ${{ matrix.postgres }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -21,7 +26,16 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends postgresql-16 pgbouncer
+          sudo apt-get install -y --no-install-recommends ca-certificates postgresql-common
+          if ! apt-cache show "postgresql-$PG_MAJOR" >/dev/null 2>&1; then
+            curl --fail --silent --show-error --location https://www.postgresql.org/media/keys/ACCC4CF8.asc -o "$RUNNER_TEMP/pgdg.asc"
+            test "$(gpg --batch --show-keys --with-colons "$RUNNER_TEMP/pgdg.asc" | awk -F: '$1 == "fpr" {print $10; exit}')" = B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8
+            sudo install -m 0644 "$RUNNER_TEMP/pgdg.asc" /usr/share/keyrings/fastpath-pgdg.asc
+            echo 'deb [signed-by=/usr/share/keyrings/fastpath-pgdg.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main' | sudo tee /etc/apt/sources.list.d/fastpath-pgdg.list >/dev/null
+            sudo apt-get update -qq
+          fi
+          echo 'create_main_cluster = false' | sudo tee -a /etc/postgresql-common/createcluster.conf >/dev/null
+          sudo apt-get install -y --no-install-recommends "postgresql-$PG_MAJOR" pgbouncer
           mkdir -m 700 "$RUNNER_TEMP/rig"
           bash bench/full_receipt_detail/build.sh "$RUNNER_TEMP/rig"
       - name: Check catalog fallbacks and small populations at the same public endpoint
@@ -30,7 +44,8 @@ jobs:
           "$RUNNER_TEMP/rig/control/venv/bin/python" -I bench/full_receipt_detail/admission.py --disposable-local --rig "$RUNNER_TEMP/rig" > "$RUNNER_TEMP/small.json"
           gzip -nc "$RUNNER_TEMP/small.json" | base64 -w 512 | sed 's/^/FULL_RECEIPT_SMALL_GZIP /'
       - name: Measure the identical public detail route on matched receipt populations
+        if: matrix.postgres == 18
         run: |
           set -euo pipefail
-          timeout 34m "$RUNNER_TEMP/rig/control/venv/bin/python" -I bench/full_receipt_detail/run.py --disposable-local --rig "$RUNNER_TEMP/rig" > "$RUNNER_TEMP/receipt.json"
+          timeout 34m "$RUNNER_TEMP/rig/control/venv/bin/python" -I bench/full_receipt_detail/run.py --disposable-local --dense --rig "$RUNNER_TEMP/rig" > "$RUNNER_TEMP/receipt.json"
           gzip -nc "$RUNNER_TEMP/receipt.json" | base64 -w 512 | sed 's/^/FULL_RECEIPT_DETAIL_GZIP /'
