@@ -202,6 +202,22 @@ class BulkWorkerContextTest(unittest.TestCase):
         with app.app_context(), patch.object(forwarder, 'get_config', return_value=[]):
             self.assertIs(forwarder.take_action(alert, 'ack', 'operator text'), alert)
 
+    def test_forwarder_preserves_deadline_during_outbound_action(self):
+        app = Flask(__name__)
+        app.config['BASE_URL'] = 'https://local.example'
+        forwarder = Forwarder()
+        deadline = SoftTimeLimitExceeded()
+        with (
+            app.test_request_context('/alert/id/action'),
+            patch.object(forwarder, 'get_config', return_value=[('https://peer.example', {}, ['actions'])]),
+            patch('alerta.plugins.forwarder.Client') as client,
+            self.assertRaises(SoftTimeLimitExceeded) as raised,
+        ):
+            client.return_value.action.side_effect = deadline
+            forwarder.take_action(Mock(id='queued'), 'ack', 'text')
+        self.assertIs(raised.exception, deadline)
+        client.return_value.action.assert_called_once_with('queued', 'ack', 'text')
+
     def test_http_action_with_own_loop_header_is_rejected_even_with_no_destinations(self):
         app = Flask(__name__)
         app.config['BASE_URL'] = 'https://local.example'

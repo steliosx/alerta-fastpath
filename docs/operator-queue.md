@@ -121,3 +121,16 @@ Direct database connections gave a similar median improvement on the same laptop
 The legacy-prefix check matters on large tables. At 100,000 alerts the exact guard used nine PostgreSQL buffers for a custom plan on libc C. With a generic plan it used 933. C.UTF-8, libc en_US and deterministic ICU en-US used 933 with either plan on the original indexes. Adding the optional pattern index reduced custom plans to nine buffers, while a generic plan still used 723. An experimental explicit byte range plus that index used nine even for generic plans and preserved all tested matches. Keep your collation, actual ID formats, connection driver and index configuration in the trial. The shipped feature defaults off and does not install an index. [Plan shapes, buffers and matching-row checks](../bench/results/2026-12-03-ack-metadata-plans-100k.json)
 
 The direct-connection hosted trial used workflow-only commit `28c095e0b2c0cee5f2a92b8ebc751abd30f65cc8`. Its application matches `eb06153`. The laptop direct run shared the host with a low-rate operator shift. Compare paired arms on the same host and connection mode.
+## When Celery interrupts a bulk ACK
+
+A prefork worker can reach its soft time limit while an action or status plugin is running. In the previous implementation the worker swallowed the signal under the permissive plugin error policy, ACKed all three selected alerts and reported success. With the fix, reaching the deadline ends the batch with a durable `FAILURE` and the original `SoftTimeLimitExceeded` cause. Earlier committed work survives. A later selected alert stays untouched. [Hosted run](https://github.com/steliosx/alerta-fastpath/actions/runs/47039305340)
+
+| Hook interrupted on the second alert | First alert | Second alert | Third alert |
+| --- | --- | --- | --- |
+| Action before the write | ACK and status history committed | Open, original history | Open, original history |
+| Status before the ACK write | ACK and status history committed | Open, original history | Open, original history |
+| Status after the ACK write | ACK and status history committed | ACK committed, no second status entry | Open, original history |
+
+Each case used the authenticated HTTP producer, PostgreSQL 18.7, Celery 5.7.0, one prefork child, a one-slot application connection pool and a three-second soft limit. A synthetic Python hook recorded the real worker signal. A follow-up task on the same child completed successfully, and both out-of-tenant controls retained their original rows. In these cases, reconcile each selected alert against its status and history before submitting unfinished work. A hard deadline that kills the child or a third-party hook that catches the signal internally needs its own recovery test. [Exact-source results](../bench/results/2026-12-03-bulk-soft-limit-hosted.json)
+
+To reproduce on a disposable PostgreSQL lab, install the optional worker wheels from `locks/bench-worker.txt` and run `python bench/bulk_worker.py --disposable-local --scenario soft-limit`.
