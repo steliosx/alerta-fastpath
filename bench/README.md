@@ -67,3 +67,26 @@ The harness creates its own PostgreSQL cluster and expiring API key. Each arm ge
 Each rotation changes which arm runs first. Read cases cover exact ID, whole-table count, the first sorted page and a selective three-term search. Write cases cover fresh alerts, duplicates, changed-severity correlations and operator acknowledgements. The driver verifies IDs, ordering and distributions on reads, validates write responses and queries PostgreSQL independently for persisted state. Warm-up requests are excluded from latency and throughput. The PostgreSQL session counter is an observed delta and includes verification traffic. Use end-to-end throughput and tail latency to make the pooling decision. A single host cannot supply evidence about a WAN partition, a production plugin or a different database connection budget.
 
 Add `--index-trial` on a server with `pg_trgm` available to compare the seed indexes, a covering timestamp index, a severity trigram index and their combination. Each treatment gets a distinct clone. The report includes query plans, measured execution time and buffers, ordered IDs, bucket counts, index storage and WAL for a 256-row update. These SQL measurements supplement the HTTP results. They apply no migration to a deployed database.
+
+## Sustained operator shift
+
+The shift driver measures two independent desks and one ingest client on a private PostgreSQL cluster with one four-thread Gunicorn worker and a four-connection native pool. It runs under the host's ordinary resource and thermal controls. Each desk alternates an eight-row queue with an eight-row history page. Both use tenant-scoped keys. The east desk has read access. The west desk periodically acknowledges a different, predesignated open alert and reads it back. The ingest client sends an ordinary alert and a generic mapped event per slot, then reads back both receipts. The driver checks every response and reconciles the exact ACK transitions, unchanged controls, latest receipts and duplicate counts against PostgreSQL.
+
+Run a one-minute smoke test from the repository root with the same Python, PostgreSQL and PgBouncer toolchain as the pooling matrix. The cluster uses a private Unix socket and the HTTP listener binds loopback. The shared harness requires the PgBouncer binary. This workload connects directly to PostgreSQL.
+
+```sh
+.venv/bin/python bench/operator_shift_soak.py --disposable-local \
+  --seconds 60 --journal shift-smoke.jsonl
+```
+
+This six-hour example schedules a read per desk every 20 seconds, an ACK every fifteenth west-desk slot and two ingest/readback pairs every two minutes. For eight hours set `--seconds 28800`. The eight-hour configuration schedules at most 4,032 workload HTTP requests. Add `--skip-unchanged-metadata` to measure the opt-in ACK metadata optimization. Compare equivalent shifts separately.
+
+```sh
+.venv/bin/python bench/operator_shift_soak.py --disposable-local \
+  --seconds 21600 --desk-seconds 20 --intake-seconds 120 --ack-every 15 \
+  --checkpoint-seconds 600 --journal shift-six-hours.jsonl
+```
+
+Each run requires a new journal path. The driver appends and flushes sanitized JSONL records at the selected interval. Windows include per-flow request latency, observed PostgreSQL backend counts and worker resident memory. P95 uses nearest rank once a flow has 20 observations in that window. The final result includes cumulative latency and worker RSS trend, measured from the first to last sample. A short-run slope can reflect process warmup. Session counts come from periodic PostgreSQL statistics and can lag recent connections. Readiness calls, three scope checks and database verification are outside the workload HTTP budget.
+
+A `complete` record requires the full elapsed window, every scheduled slot, database reconciliation and normal lab shutdown. The clock includes laptop suspension. Missed slots are skipped and a gapped run keeps partial status. Interrupted journals also keep partial status. A minute-long smoke demonstrates functional coverage for that minute. Running the longer comparison requires six or eight hours of actual elapsed time.
