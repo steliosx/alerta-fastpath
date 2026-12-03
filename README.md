@@ -6,18 +6,61 @@ Fastpath is an independently maintained Python fork of Alerta 9.1.0 for teams th
 
 **A Fastpath pilot confirmed acknowledgments 16–31× faster at p95 than tuned Alerta 9.1.0** in two synthetic service-desk trials. We timed the complete action, from the scheduled request until the operator could read back the saved ACK. Each runner exercised both builds for 35 minutes each against 200,000 alerts at 96 scheduled operations per second. The second runner reversed the order.
 
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="./docs/images/confirmed-ack.png">
+  <img src="./docs/images/confirmed-ack.gif" alt="Confirmed ACK p95 on the two runners. Tuned Alerta took 418.5 and 407.1 ms. Fastpath took 13.5 and 24.8 ms." width="760">
+</picture>
+
+[Open ACK animation](docs/images/confirmed-ack.gif) · [Static chart](docs/images/confirmed-ack.png) · [Benchmark report](https://github.com/steliosx/alerta-fastpath/blob/1dbcf5e454ca5a986977bb13463dffb37db4c117/bench/results/2026-12-03-sustained-stock-desk.md)
+
+### Four actions on the same busy desk
+
+Each cell shows the stock-first runner followed by the Fastpath-first runner. The p95 is the time by which 95% of completed operations had returned a result.
+
 | Desk measure | Tuned Alerta + PgBouncer | Fastpath + native pooling |
 | --- | ---: | ---: |
-| Confirmed ACK p95, stock-first / Fastpath-first | 418.5 / 407.1 ms | **13.5 / 24.8 ms** |
-| Full alert list p95, same runner order | 220.4 / 210.4 ms | **39.9 / 49.0 ms** |
+| Acknowledge an alert and read it back, p95 | 418.5 / 407.1 ms | **13.5 / 24.8 ms** |
+| Open one alert by ID, p95 | 255.9 / 245.9 ms | **9.0 / 12.7 ms** |
+| Refresh the full alert list with exact counts, p95 | 220.4 / 210.4 ms | **39.9 / 49.0 ms** |
+| Submit a duplicate alert and receive its full API response, p95 | 169.7 / 146.3 ms | **4.0 / 10.0 ms** |
 | Scheduled operations completed, both runs | 307,632 / 403,200 (76.30%) | **403,064 / 403,200 (99.97%)** |
 
-Both builds used the same indexes, five built-in plugins and an eight-connection PostgreSQL budget. Fastpath fetched severity and status counts together. Latencies cover completed operations. The completion row includes missed slots. PostgreSQL confirmed one history entry per admitted ACK. [Workload, raw timings and reproduction steps](https://github.com/steliosx/alerta-fastpath/blob/1dbcf5e454ca5a986977bb13463dffb37db4c117/bench/results/2026-12-03-sustained-stock-desk.md)
+Both builds used the same indexes, five built-in plugins and an eight-connection PostgreSQL budget. Fastpath fetched severity and status counts together. The completion row includes missed slots. PostgreSQL confirmed one history entry per admitted ACK. [Workload, raw timings and reproduction steps](https://github.com/steliosx/alerta-fastpath/blob/1dbcf5e454ca5a986977bb13463dffb37db4c117/bench/results/2026-12-03-sustained-stock-desk.md)
 
-### Receipt lookup and shift reliability
+<details>
+<summary>Watch the four actions on one time scale (stock-first runner)</summary>
+
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="./docs/images/operator-flows.png">
+  <img src="./docs/images/operator-flows.gif" alt="Stock-first runner. Confirmed ACK, single alert, full list and duplicate receipt all finish sooner on Fastpath. Exact p95 times for both runners are in the table above." width="760">
+</picture>
+
+[Open four-action animation](docs/images/operator-flows.gif) · [Static chart](docs/images/operator-flows.png) · [First runner’s raw measurements](https://github.com/steliosx/alerta-fastpath/blob/1dbcf5e454ca5a986977bb13463dffb37db4c117/bench/results/sustained-2026-12-03/stock-first/summary.json)
+
+</details>
+
+### Six more head-to-head measurements
+
+These studies used different Fastpath builds and workloads. Each link gives the exact revisions, settings and raw results. The history and lookup rows measure time to receive the whole HTTP response. The sender row measures how many duplicates reached PostgreSQL each second.
+
+| Operator or sender task | Alerta 9.1.0 | Fastpath pilot | Test conditions |
+| --- | ---: | ---: | --- |
+| See the 10 newest history entries across all customers, median | 564.95 ms | **7.43 ms** | 100,000 alerts, admin view, optional Fastpath history indexes. [History trial](https://github.com/steliosx/alerta-fastpath/blob/9eb429882b08aebf2bc9e137398b73fdb0c0edc8/bench/results/2026-12-03-stock-indexed-history.md) |
+| Read 1,000 customer history entries over a WAN, median | 592.9 ms | **229.8 ms** | 50.2 ms emulated round trip, warm reused connection, gzip on both. [WAN trial](https://github.com/steliosx/alerta-fastpath/blob/1000c5629a147c14a2ae02180eb91ecdc1094e3e/docs/history-wan.md#hosted-measurements) |
+| Follow a sender’s latest full receipt ID, median | 8.38 ms | **2.83 ms** | Same two PostgreSQL trigram indexes, 100,015 alerts. [Receipt trial](https://github.com/steliosx/alerta-fastpath/blob/57f8ef8b1da6a9a11a818c750356c7e4d2f17a77/bench/results/2026-12-03-full-receipt-detail.md#what-reached-the-desk) |
+| Find an alert from a short site-defined ID prefix, median | 7.53 ms | **2.03 ms** | Same indexed fixture, full alert returned. [Prefix lookup](https://github.com/steliosx/alerta-fastpath/blob/57f8ef8b1da6a9a11a818c750356c7e4d2f17a77/bench/results/2026-12-03-full-receipt-detail.md#what-reached-the-desk) |
+| Resolve a stale or missing full ID, median | 7.46 ms | **2.50 ms** | Same indexed fixture, including the lookup miss. [Missing-ID lookup](https://github.com/steliosx/alerta-fastpath/blob/57f8ef8b1da6a9a11a818c750356c7e4d2f17a77/bench/results/2026-12-03-full-receipt-detail.md#what-reached-the-desk) |
+| Ingest duplicates from eight senders with distinct API keys | 129–155/s | **232–296/s** | Three 24-second repetitions. Stock used direct connections and original indexes. Fastpath used native pooling and an ID-prefix index. [Sender trial](https://github.com/steliosx/alerta-fastpath/blob/f2fd32a55396516fde3039a790fae64af49cd78e/bench/results/2026-12-03-stock-duplicate-capacity.md) |
+
+The history indexes add write and replication cost. The lookup fixture had 512 alerts whose latest receipt differed from their original ID. Use the closest match to your traffic when repeating a comparison.
+
+### Tuning within Fastpath
 
 - **Open an alert from a sender’s receipt.** On PostgreSQL 18.7, enabling full-UUID receipt lookup cut the median warm HTTP response from **92.10 to 5.25 ms** with the same Fastpath build and indexes. The database held 100,015 alerts, 95% with a latest receipt different from the alert’s original ID. The extra indexes increased write traffic, and ambiguous receipt IDs could take longer. [Lookup timings and index costs](https://github.com/steliosx/alerta-fastpath/blob/57f8ef8b1da6a9a11a818c750356c7e4d2f17a77/bench/results/2026-12-03-full-receipt-detail.md#postgresql-18-and-a-mature-receipt-population)
-- **Follow a full shift.** An earlier pilot completed **4,032 of 4,032 authenticated requests** in an eight-hour, low-volume run on a laptop with one PostgreSQL writer. The final database check accounted for all 96 operator ACKs and 480 distinct sender receipts. [Shift journal and reproduction steps](https://github.com/steliosx/alerta-fastpath/blob/caedaa78d7f7ba8ac784821b557b237a6ca59a2f/bench/results/2026-12-03-eight-hour-shift.md)
+- **Refresh a console while keeping keyboard focus.** Reusing alert rows cut median browser update and layout time from **1.1–1.2 to 0.2–0.3 ms** for one changed alert on a ten-row desk. The focused ACK button kept focus in all 240 updates. [Chromium measurements](https://github.com/steliosx/alerta-fastpath/blob/24ba7660728c62c8784a831c47bd2c83c75c6cf1/bench/results/2026-12-03-keyed-console.md)
+- **Absorb a Zabbix alert storm.** With eight synthetic senders repeating the same alert, changing Gunicorn from one eight-thread worker to four two-thread workers raised verified Zabbix duplicates from **264 to 527 per second**. The PostgreSQL row lock still limited this workload. [Receiver contention trial](https://github.com/steliosx/alerta-fastpath/blob/0302a9a56ee3d4ef3b638855c98934f5cb4f1fa4/bench/results/2026-12-03-receiver-contention.md)
+
+**Over a full shift**, an earlier pilot completed **4,032 of 4,032 authenticated requests** in an eight-hour, low-volume run on a laptop with one PostgreSQL writer. The final database check accounted for all 96 operator ACKs and 480 distinct sender receipts. [Shift journal and reproduction steps](https://github.com/steliosx/alerta-fastpath/blob/caedaa78d7f7ba8ac784821b557b237a6ca59a2f/bench/results/2026-12-03-eight-hour-shift.md)
 
 ## Get started
 
