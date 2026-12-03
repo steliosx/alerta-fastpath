@@ -1,5 +1,11 @@
 name: Fastpath checks
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      history_projection:
+        description: Compare the verified history response projection on disposable PostgreSQL
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -48,8 +54,24 @@ jobs:
           FASTPATH_PG_BINDIR: /usr/lib/postgresql/16/bin
         run: .venv/bin/python -I -m unittest discover -v -s fastpath_tests -p test_pool_postgres.py
       - name: Compare database connection modes on matched 100,000-row databases
+        if: ${{ !inputs.history_projection }}
         env:
           FASTPATH_PG_BINDIR: /usr/lib/postgresql/16/bin
         run: |
           .venv/bin/python bench/pool_matrix.py --disposable-local --rows 100000 --reads 64 --writes 128 --repetitions 4 --index-trial > "$RUNNER_TEMP/matrix.json"
           gzip -c "$RUNNER_TEMP/matrix.json" | base64 -w 512 | sed 's/^/FASTPATH_MATRIX_GZIP /'
+      - name: Compare history pages and verify every HTTP response
+        if: ${{ inputs.history_projection }}
+        env:
+          FASTPATH_PG_BINDIR: /usr/lib/postgresql/16/bin
+        run: |
+          set -euo pipefail
+          .venv/bin/python -m unittest -q bench.test_history_projection_http
+          for cell in '1000 20' '100000 3'; do
+            read -r rows pairs <<< "$cell"
+            .venv/bin/python bench/history_projection_http.py --disposable-local \
+              --source-commit 317457e5d530a49e02811e50101fc9eb5123ed30 \
+              --candidate-commit 83922364889a91faeff4c02ef523212601ec58d9 \
+              --rows "$rows" --pairs "$pairs" > "$RUNNER_TEMP/history-$rows.json"
+            gzip -c "$RUNNER_TEMP/history-$rows.json" | base64 -w 512 | sed "s/^/FASTPATH_HISTORY_${rows}_GZIP /"
+          done
