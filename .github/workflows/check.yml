@@ -1,25 +1,15 @@
-name: Indexed history operator qualification
-on:
-  workflow_dispatch:
-    inputs:
-      stock:
-        description: Use unchanged Alerta 9.1.0 as the flat control
-        type: boolean
-        default: false
-      product:
-        description: Exact Fastpath application commit
-        required: true
-        type: string
+name: Compare response CPU and indexed HTTP history
+on: workflow_dispatch
 permissions:
   contents: read
 jobs:
-  product:
+  response:
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 20
     env:
       FASTPATH_PG_BINDIR: /usr/lib/postgresql/16/bin
-      PRODUCT: ${{ inputs.product }}
-      STOCK: ${{ inputs.stock }}
+      BEFORE: b8bd741adaecc9a5a2874ee0d7c83933a8f73173
+      AFTER: 5f786bb0cd919f035605cab291843952f4aef1bd
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -28,24 +18,19 @@ jobs:
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
           python-version: '3.12'
-      - name: Test the exact candidate with and without its optional indexes
+      - name: Measure native response construction and actual authenticated HTTP
         run: |
           set -euo pipefail
-          [[ "$PRODUCT" =~ ^[0-9a-f]{40}$ ]]
-          test "$(git rev-parse --verify "$PRODUCT^{commit}")" = "$PRODUCT"
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends postgresql-16 pgbouncer
           python -m venv .venv
           . .venv/bin/activate
           bash scripts/install-locked.sh
-          flags=()
-          pairs=6
-          if [[ "$STOCK" == true ]]; then
-            flags+=(--stock)
-            pairs=20
-          fi
-          for rows in 1000 100000; do
-            file="$RUNNER_TEMP/indexed-history-$rows.json"
-            python bench/indexed_history_product.py --disposable-local --product "$PRODUCT" --rows "$rows" --pairs "$pairs" "${flags[@]}" > "$file"
-            gzip -nc "$file" | base64 -w 512 | sed "s/^/FASTPATH_INDEXED_${rows}_GZIP /"
+          git show "$AFTER:bench/history_cpu_profile.py" > "$RUNNER_TEMP/history_cpu_profile.py"
+          # The profiler resolves its source tree from its path under bench.
+          cp "$RUNNER_TEMP/history_cpu_profile.py" bench/hosted_history_cpu.py
+          python bench/hosted_history_cpu.py --before "$BEFORE" --after "$AFTER" > "$RUNNER_TEMP/render_cpu.json"
+          python bench/history_render_pairs.py > "$RUNNER_TEMP/render_http.json"
+          for sample in render_cpu render_http; do
+            gzip -nc "$RUNNER_TEMP/$sample.json" | base64 -w 512 | sed "s/^/FASTPATH_${sample}_GZIP /"
           done
