@@ -18,7 +18,11 @@ from urllib.parse import urlencode
 import psycopg2
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from count_page_snapshot import APP
+SOURCES={
+    'lateral':'981d79156a5aa6af3fffa62d455322ab1194c180',
+    'scalar':'8a3dc6ee93218a8cb7a207516fdb227d637d58c6',
+    'narrow':'7da23c695b45836a79113226990a888b2616e0aa'
+}
 from filtered_queue_admission import install
 import multi_customer_queue as joint
 from pool_matrix import daemon, db_url, matrix, wait_ready
@@ -76,7 +80,7 @@ def collect(cur):
                      FROM pg_stat_statements WHERE dbid=(SELECT oid FROM pg_database WHERE datname=current_database())""")
     rows={}
     for sql, calls, avg, low, high, hits, reads, tmpread, tmpwrite in cur:
-        name = ('combined' if sql.lstrip().startswith('WITH first_page_counts AS') else
+        name = ('combined' if sql.lstrip().startswith(('WITH first_page_counts AS','WITH first_page_candidates AS')) else
                 'count' if sql.lstrip().startswith('SELECT severity, status, GROUPING') else
                 'page' if sql.lstrip().startswith('SELECT id, resource, event, environment, severity, correlate, status') else None)
         if name:
@@ -160,7 +164,7 @@ def measure(port,token,cur,case,expected,hashes,combined,*,timeout=0,n=10):
 
 
 def run(args,lab,env,admin,cmd,sql,_,driver):
-    product,wheel=install(lab,APP)
+    product,wheel=install(lab,SOURCES[args.variant])
     sql('seed',"ALTER SYSTEM SET shared_preload_libraries='pg_stat_statements'")
     cmd('pg_ctl','-D',lab/'pg','-l',lab/'pg.log','-w','restart')
     sql('seed',"""CREATE EXTENSION pg_stat_statements;
@@ -214,12 +218,13 @@ def run(args,lab,env,admin,cmd,sql,_,driver):
                         deadline=max(5,int(math.ceil((legacy+together)/2)))
                         exploratory.append(dict(case=chosen,legacy_slower_statement_ms=legacy,combined_ms=together,timeout_ms=deadline))
                         sql('sample',"ALTER DATABASE sample SET work_mem='4MB'")
-                        for rep,order in enumerate(((True,False),(False,True))):
-                            for combined in order:
-                                active=dict(env,ONE_PAGE='on' if combined else 'off')
-                                with serve(product,lab,active,uri+'&'+urlencode({'options':f'-cstatement_timeout={deadline}ms'})) as port:
-                                    result=measure(port,tokens['busy'],cur,chosen,oracle[chosen],hashes,combined,timeout=deadline,n=12)
-                                heldout.append(dict(repeat=rep,combined=combined,case=chosen,timeout_ms=deadline,**result))
+                        for deadline in sorted({deadline, 86, 150}):
+                            for rep,order in enumerate(((True,False),(False,True))):
+                                for combined in order:
+                                    active=dict(env,ONE_PAGE='on' if combined else 'off')
+                                    with serve(product,lab,active,uri+'&'+urlencode({'options':f'-cstatement_timeout={deadline}ms'})) as port:
+                                        result=measure(port,tokens['busy'],cur,chosen,oracle[chosen],hashes,combined,timeout=deadline,n=12)
+                                    heldout.append(dict(repeat=rep,combined=combined,case=chosen,timeout_ms=deadline,**result))
                     else:
                         sql('sample', """CREATE TYPE lab_import_severity AS ENUM ('critical','normal');
                             ALTER TABLE alerts ALTER COLUMN severity TYPE lab_import_severity USING severity::lab_import_severity;
@@ -237,13 +242,14 @@ def run(args,lab,env,admin,cmd,sql,_,driver):
                                 expected_total=oracle['total'],actual_total=body['total'],names_match=body['severityCounts']==oracle['sev'])
         finally:
             cmd('dropdb','sample')
-    return dict(harness=driver,application=APP,wheel_sha256=wheel,postgres=cmd('postgres','--version'),
+    return dict(harness=driver,variant=args.variant,application=SOURCES[args.variant],wheel_sha256=wheel,postgres=cmd('postgres','--version'),
                 rows=args.rows,cpus=len(os.sched_getaffinity(0)),digests=hashes,runs=matrix_rows,calibration=exploratory,deadlines=heldout,site_enum=schema)
 
 
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--disposable-local',required=True,action='store_true')
+    parser.add_argument('--variant', choices=SOURCES, required=True)
     args=parser.parse_args()
     args.rows=100000
     with TemporaryDirectory(prefix='fp-tail-risk-') as lab:

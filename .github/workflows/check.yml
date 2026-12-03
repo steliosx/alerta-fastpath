@@ -1,17 +1,16 @@
-name: Operator first-page headroom and database timeouts
+name: Compare membership scans under operator PostgreSQL deadlines
 on:
   workflow_dispatch:
-    inputs:
-      enum_only:
-        type: boolean
-        default: false
-        description: Check the installed previous and corrected wheels on the existing enum schema
 permissions:
   contents: read
 jobs:
   test:
+    strategy:
+      fail-fast: false
+      matrix:
+        order: [forward, reverse]
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -29,19 +28,16 @@ jobs:
           python -m venv .venv
           . .venv/bin/activate
           bash scripts/install-locked.sh
-      - name: Measure authenticated wide and bounded first pages
-        if: ${{ !inputs.enum_only }}
+      - name: Verify three installed page implementations at matched site timeouts
         env:
           FASTPATH_PG_BINDIR: /usr/lib/postgresql/16/bin
+          SOURCE_DATE_EPOCH: 1796256000
+          ORDER: ${{ matrix.order }}
         run: |
           set -euo pipefail
-          .venv/bin/python -I bench/count_page_tail_risk.py --disposable-local > "$RUNNER_TEMP/first-page-risk.json"
-          gzip -nc "$RUNNER_TEMP/first-page-risk.json" | base64 -w 512 | sed 's/^/FIRST_PAGE_RISK_GZIP /'
-      - name: Qualify enum fields with the selected exact wheels
-        if: inputs.enum_only
-        env:
-          FASTPATH_PG_BINDIR: /usr/lib/postgresql/16/bin
-        run: |
-          set -euo pipefail
-          .venv/bin/python -I bench/first_page_custom_types.py --disposable-local > "$RUNNER_TEMP/custom-types.json"
-          gzip -nc "$RUNNER_TEMP/custom-types.json" | base64 -w 512 | sed 's/^/FIRST_PAGE_ENUM_GZIP /'
+          variants=(lateral scalar narrow)
+          if [[ "$ORDER" == reverse ]]; then variants=(narrow scalar lateral); fi
+          for v in "${variants[@]}"; do
+            .venv/bin/python -I bench/count_page_tail_risk.py --disposable-local --variant "$v" > "$RUNNER_TEMP/$v.json"
+            gzip -nc "$RUNNER_TEMP/$v.json" | base64 -w 512 | sed "s/^/PAGE_PLAN_${v^^}_GZIP /"
+          done
