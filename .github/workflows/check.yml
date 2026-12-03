@@ -1,39 +1,14 @@
-name: Qualify a physical hot backup and receipt-scoped WAL restore
-on:
-  workflow_dispatch:
-    inputs:
-      smoke:
-        description: One live backup and restore instead of matched order-reversed phases
-        type: boolean
-        default: false
+name: Verify capped hosted backup storage
+on: workflow_dispatch
 permissions:
   contents: read
 jobs:
-  database:
+  calibration:
     runs-on: ubuntu-24.04
-    timeout-minutes: 22
-    env:
-      SMOKE: ${{ inputs.smoke }}
+    timeout-minutes: 6
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
-          fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
-        with:
-          python-version: '3.12'
-      - name: Install PostgreSQL 18 tools and Fastpath dependencies
-        run: |
-          set -euo pipefail
-          bash bench/hosted_pg18_pg19.sh 18
-          python -m venv .venv
-          . .venv/bin/activate
-          bash scripts/install-locked.sh
-      - name: Take and restore real physical backups
-        run: |
-          set -euo pipefail
-          args=()
-          if [[ "$SMOKE" == "true" ]]; then args+=(--smoke); fi
-          file="$RUNNER_TEMP/backup.json"
-          .venv/bin/python bench/online_backup_restore.py --disposable-local "${args[@]}" > "$file"
-          gzip -nc "$file" | base64 -w 512 | sed 's/^/FASTPATH_HOT_BACKUP /'
+      - name: Inspect actual mounted device and enforce the private benchmark cgroup
+        run: bash bench/hosted_backup_limits.sh /usr/bin/python3 bench/backup_limit_probe.py
