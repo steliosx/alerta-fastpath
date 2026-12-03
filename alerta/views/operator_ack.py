@@ -105,7 +105,7 @@ def claim(cur, key, payload, issued):
         cur.execute('SELECT payload FROM fastpath_ack_receipts WHERE key = %s', (key,))
         receipt = cur.fetchone()
     if receipt is None or bytes(receipt[0]) != payload:
-        raise ApiError('ACK intent does not match its original payload.', 409)
+        raise ApiError('ACK intent does not match its original payload.', 409, errors=['ack_intent_conflict'])
 
 
 def apply_locked_ack(cur, current, text):
