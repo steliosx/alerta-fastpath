@@ -75,7 +75,10 @@ def _filtered_query(search, pickers, cutoff, *, ordered_page=False):
     parts = [f'({query.where})', 'last_receive_time <= %(_queue_cutoff)s::timestamp']
     bindings = dict(query.vars, _queue_cutoff=cutoff)
     customers = g.customers
-    if (ordered_page and not search and not pickers and qb.alerts.from_params is PostgresAlerts.from_params
+    filtered_field = next(iter(pickers)) if len(pickers) == 1 else None
+    indexed_filter = (filtered_field in current_app.extensions.get('fastpath.filtered_queue_fields', ())
+                      and len(pickers[filtered_field]) == 1)
+    if (ordered_page and not search and (not pickers or indexed_filter) and qb.alerts.from_params is PostgresAlerts.from_params
             and isinstance(customers, list) and len(customers) == 1 and isinstance(customers[0], str)
             and query.vars == {'customers': customers} and query.where == '1=1\nAND customer=ANY(%(customers)s)'):
         parts.append('customer=%(_queue_single_customer)s')

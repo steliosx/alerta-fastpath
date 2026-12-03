@@ -31,6 +31,7 @@ QUERY_LIMIT = 50
 DEFAULT_PAGE_SIZE = QUERY_LIMIT  # maximum number of alerts returned by a single query
 FASTPATH_INDEXED_HISTORY = False
 FASTPATH_MULTI_CUSTOMER_QUEUE = False
+FASTPATH_FILTERED_QUEUE_FIELDS = ()
 HISTORY_LIMIT = 100  # cap the number of alert history entries
 HISTORY_ON_VALUE_CHANGE = True  # history entry for duplicate alerts if value changes
 

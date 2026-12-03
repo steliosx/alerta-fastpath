@@ -100,6 +100,28 @@ class QueueTest(TestCase):
         queue.queue_page(MultiDict({'service-contains': 'not-found', 'page-size': '10'}))
         self.assertNotIn('_queue_single_customer', self.db.get_operator_queue.call_args.args[0].vars)
 
+    def test_filtered_hint_requires_one_admitted_field_and_one_unmodified_customer(self):
+        self.app.extensions['fastpath.filtered_queue_fields'] = frozenset({'status'})
+        g.customers = ['west']
+        query = queue._filtered_query(MultiDict(), {'status': ['open']}, '2026-01-01', ordered_page=True)
+        self.assertEqual(query.vars['customers'], ['west'])
+        self.assertEqual(query.vars['_queue_single_customer'], 'west')
+        self.assertIn('customer=ANY(%(customers)s)', query.where)
+        self.assertEqual(query.vars['_queue_status'], 'open')
+        for customers, pickers, search, ordered in (
+            (['west'], {'severity': ['critical']}, {}, True),
+            (['west'], {'status': ['open', 'ack']}, {}, True),
+            (['west'], {'status': ['open'], 'severity': ['major']}, {}, True),
+            (['west', 'east'], {'status': ['open']}, {}, True),
+            ([], {'status': ['open']}, {}, True),
+            (['west'], {'status': ['open']}, {}, False),
+            (['west'], {'status': ['open']}, {'q': 'event:foo'}, True),
+        ):
+            with self.subTest(customers=customers, pickers=pickers, search=search, ordered=ordered):
+                g.customers = customers
+                query = queue._filtered_query(MultiDict(search), pickers, '2026-01-01', ordered_page=ordered)
+                self.assertNotIn('_queue_single_customer', query.vars)
+
     def test_custom_customer_query_builder_keeps_its_visibility_semantics(self):
         class Custom(Alerts):
             @staticmethod
