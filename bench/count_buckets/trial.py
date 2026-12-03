@@ -225,9 +225,9 @@ def qualified(rig,env,tokens,shards,number):
             'typed_null_empty_string_literal_null':bool(shards),'rolled_back_changes':True,'paired_flips_oracle':races}
 
 
-def receipts(port,key,route,client,group,pos):
-    name=f'{route}-c{client}-g{group}'
-    recovered=pos==5
+def receipts(port,key,route,client,group,pos,*,steady=False):
+    name=f'{route}-c{client}-g{group}' if not steady else f'pure-{route}-{client}'
+    recovered=pos==5 and not steady
     if route=='zabbix':
         payload={'host':name,'trigger_id':'7','event_id':str(1000+group*8+pos),'event_value':int(not recovered),'event_nseverity':5}
         path='/webhooks/zabbix'
@@ -281,7 +281,7 @@ def traffic(uri,port,key,tokens,shards,mode):
     stress=mode=='hot_counters'
     nwriters=12 if stress else 4
     senders=0 if stress else 4
-    nloops=96
+    nloops=96 if stress else 512
     stop=Event()
     gate=Event()
     start_barrier=Barrier(nwriters+senders+1)
@@ -304,7 +304,7 @@ def traffic(uri,port,key,tokens,shards,mode):
         stamps=[]
         last={}
         received=set()
-        for i in range(96):
+        for i in range(512):
             group,pos=divmod(i,8)
             a,t=receipts(port,key,route,j,group,pos)
             received.add(a['lastReceiveId'])
@@ -372,6 +372,59 @@ def traffic(uri,port,key,tokens,shards,mode):
             'wal_bytes':bytes_,'monitor':monitor,'deadlocks':0}
 
 
+def pure_duplicates(uri,port,key,shards):
+    # Isolate the cost of evaluating the row-trigger WHEN clause when the
+    # three count dimensions really are unchanged under both receiver flows.
+    for client in range(4):
+        route='zabbix' if client%2==0 else 'generic'
+        receipts(port,key,route,client,0,0,steady=True)
+    query(uri,'CHECKPOINT')
+    start_wal=lsn(uri)
+    gate=Barrier(5)
+    def run(client):
+        route='zabbix' if client%2==0 else 'generic'
+        gate.wait(timeout=15)
+        received=set()
+        samples=[]
+        for i in range(1,129):
+            a,t=receipts(port,key,route,client,0,i,steady=True)
+            check(a['duplicateCount']==i and a['repeat'],'Expected same-state duplicate')
+            received.add(a['lastReceiveId'])
+            samples.append(t)
+        check(len(received)==128,'Duplicate receipt ID in steady stream')
+        persisted=query(uri,"SELECT duplicate_count,last_receive_id FROM alerts WHERE resource=%s AND customer='east'",(f'pure-{route}-{client}',))
+        check(persisted==[(128,a['lastReceiveId'])],'Steady receipt ledger')
+        return samples
+    with ThreadPoolExecutor(4) as workers:
+        jobs=[workers.submit(run,i) for i in range(4)]
+        started=monotonic()
+        gate.wait(timeout=15)
+        samples=[j.result() for j in jobs]
+        elapsed=monotonic()-started
+    written=wal(uri,start_wal)
+    # Each HTTP worker may flush relation stats on its own schedule, so we do
+    # not use asynchronous table stats as proof of no bucket UPDATE.
+    if shards:
+        equal(uri)
+    return {'elapsed_ms':round(elapsed*1000,3),'accepted':512,'sender_ms':samples,'wal_bytes':written}
+
+
+def placebo(uri,shards):
+    if shards==0:
+        return None
+    start=lsn(uri)
+    when=monotonic()
+    with closing(connect(uri)) as c:
+        c.autocommit=False
+        with c.cursor() as q:
+            q.execute('LOCK TABLE public.alerts IN SHARE ROW EXCLUSIVE MODE')
+            q.execute("""SELECT customer,severity,status,hashtextextended(id,0)&%s,count(*)
+                         FROM alerts GROUP BY 1,2,3,4""",(shards-1,))
+            groups=q.fetchall()
+            c.commit()
+    return {'ms':round((monotonic()-when)*1000,3),'wal_bytes':wal(uri,start),'groups':len(groups)}
+
+
 def flips_equality(uri,shards):
     # The oracle and the maintained result share one MVCC snapshot within each
     # SELECT. Run it outside the timing blocks so scan cost cannot bias results.
@@ -417,6 +470,11 @@ def main(rig,source):
                 name=f'bucket_lab_{number}'
                 uri=db_url(name,rig)
                 query(catalog,f'CREATE DATABASE {name} TEMPLATE bucket_seed STRATEGY FILE_COPY')
+                placebo_measure=None
+                if shards:
+                    placebo_measure=placebo(uri,shards)
+                    query(catalog,f'DROP DATABASE {name}')
+                    query(catalog,f'CREATE DATABASE {name} TEMPLATE bucket_seed STRATEGY FILE_COPY')
                 installation=install(uri,shards)
                 if rep==0:
                     qual[shards]=qualified(rig,env,tokens,shards,number)
@@ -424,7 +482,7 @@ def main(rig,source):
                     query(catalog,f'CREATE DATABASE {name} TEMPLATE bucket_seed STRATEGY FILE_COPY')
                     install(uri,shards)
                 with serve(rig,env,uri,shards) as port:
-                    case={'rep':rep+1,'shards':shards,'setup':installation}
+                    case={'rep':rep+1,'shards':shards,'setup':installation,'scan_placebo':placebo_measure}
                     standalone={}
                     for r in tokens:
                         durations=[]
@@ -436,6 +494,7 @@ def main(rig,source):
                     case['standalone_http_ms']=standalone
                     case['mixed']=traffic(uri,port,key,tokens,shards,'mixed')
                     case['hot_counters']=traffic(uri,port,key,tokens,shards,'hot_counters')
+                    case['steady_duplicates']=pure_duplicates(uri,port,key,shards)
                     if shards:
                         case['final_buckets']=query(uri,'SELECT count(*),count(*) FILTER (WHERE n=0) FROM lab_count.totals')[0]
                     print('Committed mixed and hot trial',shards,rep+1,file=sys.stderr,flush=True)
