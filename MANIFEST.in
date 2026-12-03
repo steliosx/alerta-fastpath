@@ -2,3 +2,4 @@ include VERSION LICENSE NOTICE README.md
 recursive-include alerta/templates *
 recursive-include alerta/static *
 include alerta/sql/schema.sql alerta/sql/desk_ack.sql
+include alerta/sql/indexed_history.sql
