@@ -135,7 +135,7 @@ def timeline(start, begin, end):
     return [round(1000 * (begin - start), 3), round(1000 * (end - begin), 3)]
 
 
-def sample(port, keys, controls, cur, schedule, stagger):
+def sample(port, keys, controls, cur, schedule, stagger, *, mode='mixed', audit=None):
     # Warm the authenticated paths first. The WAL interval then covers both desks and both senders.
     windows = {}
     for role in ROLES:
@@ -150,6 +150,8 @@ def sample(port, keys, controls, cur, schedule, stagger):
         if alert['id'] != before[route][0] or senders_state(cur)[route][-1] != before[route][-1]:
             raise ValueError('Invalid warm sender parent')
         prewarm[route] = alert['lastReceiveId']
+    if audit:
+        cur.execute('SELECT pg_stat_statements_reset()')
     fence = scalar(cur, 'SELECT pg_current_wal_insert_lsn()')
     gate, stop = Event(), Event()
     start = perf_counter() + .150
@@ -160,7 +162,10 @@ def sample(port, keys, controls, cur, schedule, stagger):
         stamps = []
         receipts = {prewarm[route]}
         last = None
-        while not stop.is_set():
+        while (mode == 'mixed_paced' and len(stamps) < schedule * 25) or (mode != 'mixed_paced' and not stop.is_set()):
+            if mode == 'mixed_paced':
+                due = start + (.5 + len(stamps)) / 25
+                sleep(max(0, due - perf_counter()))
             alert, begin, end = sender_request(port, keys['east'], route, len(stamps) + 2)
             last = alert['lastReceiveId']
             if alert['id'] != before[route][0] or last in receipts:
@@ -195,17 +200,24 @@ def sample(port, keys, controls, cur, schedule, stagger):
         return samples
 
     with ThreadPoolExecutor(4) as jobs:
-        writers = {route: jobs.submit(duplicate_loop, route) for route in ROUTES}
-        readers = {role: jobs.submit(history_loop, role, int(role == stagger) * .250) for role in ROLES}
+        writers = {route: jobs.submit(duplicate_loop, route) for route in ROUTES if mode != 'desk_only'}
+        readers = {role: jobs.submit(history_loop, role, int(role == stagger) * .250) for role in ROLES if mode != 'sender_only'}
         try:
             gate.set()
             reads = {role: f.result() for role, f in readers.items()}
+            if audit:
+                sleep(max(0, start + schedule - perf_counter()))
         finally:
             stop.set()
         outcomes = {route: f.result() for route, f in writers.items()}
-    wal = scalar(cur, 'SELECT pg_wal_lsn_diff(pg_current_wal_insert_lsn(),%s)::bigint', (fence,))
+    wall_ms = round((perf_counter() - start) * 1000, 3)
+    end = scalar(cur, 'SELECT pg_current_wal_insert_lsn()')
+    wal = scalar(cur, 'SELECT pg_wal_lsn_diff(%s,%s)::bigint', (end, fence))
+    inventory = audit(cur, fence, end) if audit else {}
     state = senders_state(cur)
     samples = {}
+    if not outcomes and any(state[r][1] != 1 or state[r][-1] != before[r][-1] for r in ROUTES):
+        raise ValueError('Desk-only traffic changed its sender fixtures')
     all_ids = set()
     last_finish = 0
     for route, (stamps, last, ids) in outcomes.items():
@@ -222,8 +234,9 @@ def sample(port, keys, controls, cur, schedule, stagger):
                 raise ValueError(f'{role} desk read had no in-flight request from one of the two senders')
     accepted = sum(map(len, samples.values()))
     return {'desk': reads, 'sender': samples, 'wal': wal, 'accepted': accepted,
-            'elapsed_ms': round(last_finish, 3), 'accepted_per_second': round(1000*accepted/last_finish, 3),
-            'mixed_wal_per_receipt': round(wal/accepted, 2)}
+            'elapsed_ms': wall_ms if audit else round(last_finish, 3),
+            'accepted_per_second': round(1000*accepted/(wall_ms if audit else last_finish), 3),
+            'mixed_wal_per_receipt': round(wal/accepted, 2) if accepted else None, **inventory}
 
 
 def clone(cur, name, template):
