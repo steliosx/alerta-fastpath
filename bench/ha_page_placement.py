@@ -10,12 +10,14 @@ import json
 from pathlib import Path
 import subprocess
 import tarfile
+import secrets
+from uuid import uuid4
 from tempfile import TemporaryDirectory
 import time
 from urllib.parse import urlencode
 
 from ha_capacity import add_lab_options, check_tenant, prepare_lab, switch, wait_pair, wait_replay
-from ha_sender_burst import PROFILE
+from ha_sender_burst import PROFILE, pool_allocation
 from ha_topology import ROOT, SITES, VOTERS, Topology, http, until
 from pool_matrix import row_id
 
@@ -35,6 +37,7 @@ class PageLab(Topology):
         if name == 'a-app1':
             with (self.root / 'conf.py').open('a') as config:
                 config.write("\nBASE_URL = 'https://desk.invalid'\nFASTPATH_PAIRED_COUNTS = False\n"
+                             f"FASTPATH_ATOMIC_KEY_USAGE = {self.args.key_mode == 'atomic'!r}\n"
                              "FASTPATH_CONSISTENT_FIRST_PAGE = os.environ.get('LAB_PAGE_OPTION') == 'coherent'\n")
             with (self.root / 'lab_app.py').open('a') as wrapper:
                 wrapper.write('''
@@ -43,6 +46,16 @@ def create_app():
     from flask import g, has_request_context
     from alerta.database.backends.postgres.base import Backend
     app = base_factory()
+    sql_logger = Backend._log
+    def key_sql(db, cursor, sql, bindings):
+        if has_request_context() and isinstance(sql, str):
+            normalized = ' '.join(sql.split())
+            for prefix, name in [('WITH matched AS MATERIALIZED', 'atomic'), ('SELECT * FROM keys WHERE', 'read'), ('UPDATE keys SET last_used_time=', 'account')]:
+                if normalized.startswith(prefix):
+                    g.key_steps = [*getattr(g, 'key_steps', []), name]
+                    break
+        return sql_logger(db, cursor, sql, bindings)
+    Backend._log = key_sql
     previous = Backend._fetchall
     def observed(db, sql, *args, **kwargs):
         result = previous(db, sql, *args, **kwargs)
@@ -56,6 +69,7 @@ def create_app():
     Backend._fetchall = observed
     @app.after_request
     def statement_count(response):
+        response.headers['X-Lab-Key-Statements'] = ','.join(getattr(g, 'key_steps', []))
         response.headers['X-Lab-Page-Statements'] = ','.join(getattr(g, 'page_statements', []))
         return response
     return app
@@ -98,6 +112,7 @@ def request(port, key, truth, customer, timeout):
         ms = (time.perf_counter() - started) * 1000
         app = response.getheader('X-Fastpath-App')
         statements = response.getheader('X-Lab-Page-Statements')
+        key_steps = response.getheader('X-Lab-Key-Statements')
     body = json.loads(raw)
     if response.status != 200 or body['status'] != 'ok' or not app:
         raise RuntimeError(f'Full page failed with {response.status} at {app}')
@@ -107,7 +122,7 @@ def request(port, key, truth, customer, timeout):
             or body['total'] != truth['total'] or body['severityCounts'] != truth['severity']
             or body['statusCounts'] != truth['status']):
         raise RuntimeError(f'Full page differs from the independently observed {customer} database rows')
-    return {'app': app, 'ms': round(ms, 3), 'statements': statements, 'digest': digest(body), 'bytes': len(raw)}
+    return {'app': app, 'ms': round(ms, 3), 'statements': statements, 'digest': digest(body), 'bytes': len(raw), 'key_steps': key_steps}
 
 
 def measure(lab, leader, phase, truths):
@@ -129,6 +144,9 @@ def measure(lab, leader, phase, truths):
                         enabled = app.endswith('app' + str(lab.args.coherent_slot))
                         if sample['statements'] != ('combined' if enabled else 'counts,list'):
                             raise RuntimeError(f'Unexpected SQL path for {app}: {sample["statements"]}')
+                        wanted = 'atomic' if lab.args.key_mode == 'atomic' else 'read,account'
+                        if sample['key_steps'] != wanted:
+                            raise RuntimeError(f'Unexpected credential path: {sample["key_steps"]}')
                         rows.append(dict(sample, phase=phase, writer=leader, site=site, path=path,
                                          customer=customer, option='coherent' if enabled else 'split', round=repeat))
         return rows
@@ -137,13 +155,50 @@ def measure(lab, leader, phase, truths):
         return [sample for site_rows in team.map(one_site, SITES) for sample in site_rows]
 
 
+def usage(lab, site):
+    return {tenant: lab.sql(site, 'SELECT count FROM keys WHERE key=%s', (key,))[0][0]
+            for tenant, key in lab.sender_keys.items()}
+
+
+def key_controls(lab, leader):
+    key = secrets.token_hex(20)
+    lab.sql(leader, 'INSERT INTO keys(id,key,"user",scopes,customer,expire_time,count) '
+                    'SELECT %s,%s,"user",scopes,customer,expire_time,0 FROM keys WHERE key=%s',
+            (str(uuid4()), key, lab.sender_keys['east']))
+    results = []
+    for state, wanted, expected_count in [('valid', 200, 2), ('expired', 401, 2),
+                                           ('scope_removed', 403, 4), ('deleted', 401, None)]:
+        if state == 'expired':
+            lab.sql(leader, "UPDATE keys SET expire_time=timestamp '2000-01-01' WHERE key=%s", (key,))
+        elif state == 'scope_removed':
+            lab.sql(leader, "UPDATE keys SET expire_time=now()+interval '1 hour', scopes=ARRAY['read:heartbeats'] WHERE key=%s", (key,))
+        elif state == 'deleted':
+            lab.sql(leader, 'DELETE FROM keys WHERE key=%s', (key,))
+        codes = []
+        for site in SITES:
+            code, body, _ = http(lab.ports[site,'desk'], 'GET', PAGE, auth='Key '+key, timeout=lab.args.desk_timeout)
+            if code != wanted or (wanted == 200 and (not body['alerts'] or any(a['customer'] != 'east' for a in body['alerts']))):
+                raise RuntimeError(f'Unexpected {state} credential outcome: HTTP {code}')
+            codes.append(code)
+        actual = lab.sql(leader, 'SELECT count FROM keys WHERE key=%s', (key,))
+        if actual != ([] if expected_count is None else [(expected_count,)]):
+            raise RuntimeError(f'Incorrect use count for {state} credential')
+        results.append({'state':state, 'status':codes, 'uses':expected_count})
+    return results
+
+
 def run(directory, args):
     lab = PageLab(directory, args, application_root=source(directory), inbound_profile=PROFILE)
-    report = dict(application=APP, harness=subprocess.check_output(['git','-C',ROOT,'rev-parse','HEAD'], text=True).strip(),
+    report = dict(pool=args.pool, key_mode=args.key_mode, application=APP, harness=subprocess.check_output(['git','-C',ROOT,'rev-parse','HEAD'], text=True).strip(),
                   rtt_ms=args.rtt_ms, coherent_slot=args.coherent_slot, rows=ROWS, phases=[], switches=[])
     with ExitStack() as stack:
         report['calibration'] = lab.start_cluster(stack)
-        key = lab.start_apps(stack, 'native', ROWS)
+        key = lab.start_apps(stack, args.pool, ROWS)
+        if args.pool == 'pgbouncer':
+            report['allocations'], valid = pool_allocation(lab)
+            if not valid:
+                raise RuntimeError('Transaction pool exceeded the agreed server budget')
+            report['pgbouncer'] = subprocess.check_output([args.pgbouncer, '--version'],text=True).splitlines()[0]
         lab.sql('a', "UPDATE alerts SET customer='east' WHERE substring(resource FROM 6)::int > 1900 AND substring(resource FROM 6)::int % 100 = 0")
         lab.sql('a', 'CREATE INDEX desk_count ON alerts(customer,status,severity) INCLUDE(last_receive_time)')
         lab.sql('a', 'CREATE INDEX desk_order ON alerts(last_receive_time DESC,id)')
@@ -166,11 +221,21 @@ def run(directory, args):
                 raise RuntimeError('Unexpected top-row fixture or tenant distribution')
             if any(expected(lab, site, tenant) != truth for site in SITES for tenant,truth in truths.items()):
                 raise RuntimeError('Physical members disagree at the controlled replay fence')
+            controls = key_controls(lab, leader)
+            before = usage(lab, leader)
             samples = measure(lab, leader, index, truths)
+            after = usage(lab, leader)
+            delta = {tenant: after[tenant] - before[tenant] for tenant in before}
+            if delta != dict(Counter(s['customer'] for s in samples)):
+                raise RuntimeError(f'Durable API key counts differ from completed pages: {delta}')
+            wait_replay(lab, leader)
+            follower = 'b' if leader == 'a' else 'a'
+            if after != usage(lab, follower):
+                raise RuntimeError('Replica key counts differ after replay')
             for tenant in truths:
                 if len({s['digest'] for s in samples if s['customer'] == tenant}) != 1:
                     raise RuntimeError('Full HTTP fields changed between query or placement options')
-            report['phases'].append(dict(writer=leader, timeline=timeline, fence=fence, truths=truths, samples=samples))
+            report['phases'].append(dict(writer=leader, timeline=timeline, fence=fence, truths=truths, samples=samples, key_counts=delta, key_controls=controls))
             if index < 2:
                 following = 'b' if leader == 'a' else 'a'
                 cut, attempts = switch(lab, leader, following, key, 1+index*800, time.monotonic())
@@ -182,7 +247,9 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     add_lab_options(parser)
     parser.add_argument('--coherent-slot', type=int, choices=(1,2), required=True)
+    parser.add_argument('--pool', required=True, choices=('native','pgbouncer'))
+    parser.add_argument('--key-mode', required=True, choices=('ordinary','atomic'))
     args = parser.parse_args()
-    prepare_lab(parser, args, need_pgbouncer=False)
+    prepare_lab(parser, args, need_pgbouncer=args.pool == 'pgbouncer')
     with TemporaryDirectory(prefix='fp-ha-pages-') as path:
         print(json.dumps(run(Path(path), args), separators=(',', ':')))

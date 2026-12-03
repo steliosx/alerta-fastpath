@@ -1,4 +1,4 @@
-name: Follow a full alert page through two physical writer changes
+name: Compare native and shared transaction pools with ordinary and atomic API-key accounting
 on:
   workflow_dispatch:
 permissions:
@@ -6,7 +6,7 @@ permissions:
 jobs:
   compare:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 52
     strategy:
       fail-fast: false
       matrix:
@@ -27,7 +27,7 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends postgresql-16 etcd-server patroni python3-etcd
+          sudo apt-get install -y --no-install-recommends postgresql-16 pgbouncer etcd-server patroni python3-etcd
           python -m venv .venv
           . .venv/bin/activate
           bash scripts/install-locked.sh
@@ -48,6 +48,13 @@ jobs:
           set -euo pipefail
           export PATH="/usr/lib/postgresql/16/bin:/usr/sbin:$PATH"
           umask 077
-          .venv/bin/python bench/ha_page_placement.py --disposable-local --pg-bin /usr/lib/postgresql/16/bin \
-            --haproxy "$RUNNER_TEMP/haproxy-3.4.7/haproxy" --rtt-ms 50 --coherent-slot "$COHERENT_SLOT" > "$RUNNER_TEMP/pages.json"
-          gzip -nc "$RUNNER_TEMP/pages.json" | base64 -w 512 | sed 's/^/FASTPATH_HA_PAGES_GZIP /'
+          profiles=(native:ordinary pgbouncer:atomic pgbouncer:ordinary native:atomic)
+          if [[ "$COHERENT_SLOT" == 2 ]]; then profiles=(native:atomic pgbouncer:ordinary pgbouncer:atomic native:ordinary); fi
+          for profile in "${profiles[@]}"; do
+            pool=${profile%:*}
+            key=${profile#*:}
+            .venv/bin/python bench/ha_page_placement.py --disposable-local --pg-bin /usr/lib/postgresql/16/bin \
+              --haproxy "$RUNNER_TEMP/haproxy-3.4.7/haproxy" --rtt-ms 50 --coherent-slot "$COHERENT_SLOT" \
+              --pool "$pool" --key-mode "$key" > "$RUNNER_TEMP/pages.json"
+            gzip -nc "$RUNNER_TEMP/pages.json" | base64 -w 512 | sed "s/^/FASTPATH_POOLKEY_${pool}_${key}_GZIP /"
+          done
