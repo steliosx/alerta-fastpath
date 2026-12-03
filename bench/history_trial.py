@@ -12,7 +12,6 @@ duplicates, appends, late entries, tenant transfers and deletions.
 """
 
 import argparse
-from collections import Counter
 import json
 import os
 from pathlib import Path
@@ -25,11 +24,11 @@ import tempfile
 
 if __package__:
     from .summary_trial import (EXPLAIN, HISTORY_LIMIT, PORT, ROOT, alert_id, duplicate_sql, mutations,
-                                plan_facts, wal_summary)
+                                plan_facts, source_identity, wal_summary)
 else:
     sys.path.insert(0, str(Path(__file__).resolve().parent))  # Isolated mode does not add the script's folder.
     from summary_trial import (EXPLAIN, HISTORY_LIMIT, PORT, ROOT, alert_id, duplicate_sql, mutations,
-                               plan_facts, wal_summary)
+                               plan_facts, source_identity, wal_summary)
 
 
 SIZES = (1000, 100000)
@@ -38,7 +37,9 @@ FORMS = {"shipped": "plain", "ordered": "plain", "candidates": "plain",
          "candidates_indexed": "indexed", "entries": "entries"}
 # (page size, page). 1,000 is DEFAULT_PAGE_SIZE, which the route uses when the request names none.
 PAGES = ((10, 1), (100, 1), (1000, 1), (100, 3))
-DEEP_DUPLICATES = 48  # One commit each, on alerts whose history is longer than the limit
+DEEP_TARGETS = 24  # Alerts whose history is longer than the limit; the first duplicate of each trims it
+DEEP_DUPLICATES = 48  # One commit each on those alerts after the trim, so the history does not change
+CONTROL_CASE = "admin_all"  # The case in which the check of the existing statement is itself checked
 SHORT_TARGETS = 16  # Alerts with 5 to 8 entries; each gets REPEATS duplicates, so later ones find room in the page
 REPEATS = 4
 DEEPEST = max(size * page for size, page in PAGES)
@@ -68,12 +69,18 @@ ORDERED = f"""
      CROSS JOIN LATERAL unnest(a.history[1:{HISTORY_LIMIT}]) WITH ORDINALITY h
      ORDER BY h.update_time DESC, a.id, h.ordinality"""
 
-# An entry of the first n rows belongs to one of the first n alerts in the order
-# (newest entry time DESC, id): each alert before its own has an entry that sorts before it.
+# The same rows with equal times in the opposite order: another legal page of the existing statement.
+REVERSED = ORDERED.replace("a.id, h.ordinality", "a.id DESC, h.ordinality DESC")
+
+# An entry of the first n rows belongs to one of the first n alerts when the alerts are
+# in the order of their own first entry: each alert before its own has an entry that sorts
+# before it. The first entry of an alert is one without a time if it has one (then the
+# alert id alone decides between such alerts), or else its newest time.
+ALERT_ORDER = "lab_history_untimed(history) DESC, lab_history_latest(history) DESC NULLS LAST, id"
 CANDIDATES = f"""
     SELECT {ALERT_FIELDS}, {entry_fields('h')}
       FROM (SELECT * FROM alerts WHERE {{where}}
-             ORDER BY lab_history_latest(history) DESC NULLS LAST, id LIMIT {{needed}}) a
+             ORDER BY {ALERT_ORDER} LIMIT {{needed}}) a
      CROSS JOIN LATERAL unnest(a.history[1:{HISTORY_LIMIT}]) WITH ORDINALITY h
      ORDER BY h.update_time DESC, a.id, h.ordinality"""
 
@@ -84,18 +91,23 @@ ENTRIES = f"""
      WHERE {{tenant}}
      ORDER BY e.occurred DESC, e.parent, e.seq DESC"""
 
-# PostgreSQL sorts NULL first in a descending order, so an alert with an entry
-# that has no time must come first. A stored time of 'infinity' is not covered.
+# PostgreSQL sorts NULL first in a descending order, before a stored 'infinity'. So the
+# alerts with an entry that has no time are a group of their own, ahead of all others, and
+# inside that group every alert has the same second key: the real times of such an alert
+# must not move it, because its first entry is the one without a time.
 LATEST = f"""
+CREATE FUNCTION lab_history_untimed(history[]) RETURNS boolean
+    LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$
+    SELECT COALESCE(bool_or(h.update_time IS NULL), false) FROM unnest($1[1:{HISTORY_LIMIT}]) h $$;
 CREATE FUNCTION lab_history_latest(history[]) RETURNS timestamp
     LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$
     SELECT CASE WHEN bool_or(h.update_time IS NULL) THEN 'infinity'::timestamp ELSE max(h.update_time) END
       FROM unnest($1[1:{HISTORY_LIMIT}]) h $$;
 """
 
-LATEST_INDEXES = """
-CREATE INDEX lab_alerts_latest ON alerts (lab_history_latest(history) DESC NULLS LAST, id);
-CREATE INDEX lab_alerts_tenant_latest ON alerts (customer, lab_history_latest(history) DESC NULLS LAST, id);
+LATEST_INDEXES = f"""
+CREATE INDEX lab_alerts_latest ON alerts ({ALERT_ORDER});
+CREATE INDEX lab_alerts_tenant_latest ON alerts (customer, {ALERT_ORDER});
 """
 
 # seq grows with each new entry of an alert, so "seq DESC" is the array position.
@@ -177,7 +189,8 @@ HOT = "SELECT n_tup_upd, n_tup_hot_upd FROM pg_stat_user_tables WHERE relname = 
 
 def fixture_sql(rows):
     """Alerts with no history, an empty one, 5 to 37 entries, or 121 (more than the limit); equal
-    entry times in one alert and between alerts; late entries; one entry without a time; three tenants."""
+    entry times in one alert and between alerts; late entries; 29 entries without a time in five
+    alerts, four of which also have real times; one stored time of 'infinity'; three tenants."""
     return f"""
     INSERT INTO alerts(id,resource,event,environment,severity,correlate,status,service,
         "group",value,text,tags,attributes,origin,type,create_time,timeout,customer,duplicate_count,
@@ -193,7 +206,8 @@ def fixture_sql(rows):
             SELECT ROW('occ-' || i || '-' || (j / 2), 'Event' || (i % 21),
                        CASE WHEN j % 3 = 0 THEN 'major' ELSE 'normal' END, 'open', j::text, 'synthetic change',
                        CASE WHEN j % 3 = 0 THEN 'status' ELSE 'severity' END,
-                       CASE WHEN i = 53 AND j = 2 THEN NULL
+                       CASE WHEN i % 211 = 53 AND i < 1000 AND j <= 6 THEN NULL
+                            WHEN i = 59 AND j = 1 THEN 'infinity'
                             ELSE timestamp '2025-01-01' + (i / 5 - j - CASE WHEN j % 7 = 0 THEN 140 ELSE 0 END)
                                  * interval '1 second' END,
                        'fixture', 3600)::history
@@ -211,13 +225,37 @@ def depth(i):
     return 121 if i % 41 == 0 else 0 if i % 17 == 0 else 5 + i % 33
 
 
-def changes(rows):
-    """The summary trial's groups, duplicates on the longest histories, and whole replacements."""
-    deep = [i for i in range(41, rows + 1, 41) if i % 37]
-    groups = dict(mutations(rows))
-    groups["duplicate_deep"] = [duplicate_sql(deep[k % len(deep)]) for k in range(DEEP_DUPLICATES)]
+def fixture_time(i, j):
+    """The time of entry j of fixture alert i in seconds after the fixture's start, as fixture_sql()
+    writes it: None is no time, float('inf') is the stored 'infinity'."""
+    if i % 211 == 53 and i < 1000 and j <= 6:
+        return None
+    if i == 59 and j == 1:
+        return float("inf")
+    return i // 5 - j - (140 if j % 7 == 0 else 0)
+
+
+def duplicate_targets(rows):
+    """The alerts of the three duplicate groups that are apart from the summary trial's groups.
+
+    duplicate_trim: the first duplicate of an alert with 121 entries removes 21 of them.
+    duplicate_deep: later duplicates of the same alerts leave a 100-entry history as it is.
+    duplicate_repeat: duplicates of alerts with 5 to 8 entries, REPEATS times each.
+    """
+    deep = [i for i in range(41, rows + 1, 41) if i % 37][:DEEP_TARGETS]
     short = [i for i in range(33, rows + 1) if depth(i) is not None and 5 <= depth(i) <= 8][:SHORT_TARGETS]
-    groups["duplicate_repeat"] = [duplicate_sql(i) for _ in range(REPEATS) for i in short]
+    return {
+        "duplicate_trim": deep,
+        "duplicate_deep": [deep[k % len(deep)] for k in range(DEEP_DUPLICATES)],
+        "duplicate_repeat": [i for _ in range(REPEATS) for i in short],
+    }
+
+
+def changes(rows):
+    """The summary trial's groups, three more groups of duplicates, and whole replacements."""
+    groups = dict(mutations(rows))
+    for group, targets in duplicate_targets(rows).items():
+        groups[group] = [duplicate_sql(i) for i in targets]
     groups["rewrite"] = [
         f"""UPDATE alerts SET history = ARRAY[ROW('rewritten-{i}', event, 'major', 'open', '3', 'rewritten',
                 'severity', timestamp '2025-07-01', NULL, NULL)::history] WHERE id = {alert_id(i)}"""
@@ -257,6 +295,7 @@ def statements_for(where, customers):
     tenant = "e.tenant IN ({})".format(", ".join(f"'{c}'" for c in customers)) if customers else "TRUE"
     return {
         "ordered": ORDERED.format(where=where),
+        "reversed": REVERSED.format(where=where),
         "candidates": CANDIDATES.format(where=where, needed="{needed}"),
         "candidates_indexed": CANDIDATES.format(where=where, needed="{needed}"),
         "entries": ENTRIES.format(where=where, tenant=tenant),
@@ -313,11 +352,6 @@ def _capture(source_root):
     return {"cases": cases}
 
 
-def without_array(row):
-    """The existing statement also selects the whole array; the view does not use it."""
-    return {key: value for key, value in row.items() if key != "history"}
-
-
 def compare_exact(name, reference, rows):
     """A proposal must return the reference page: the same rows in the same order."""
     if rows != reference:
@@ -327,32 +361,81 @@ def compare_exact(name, reference, rows):
     return len(rows)
 
 
-def compare_shipped(name, shipped, page, pool):
+def shipped_check(page_statement, ordered):
+    """One statement that runs a page of the existing statement one time and checks it on the server.
+
+    'rows' are the page's rows in their order without the whole array, which the view does
+    not use. 'foreign' is the number of those rows that the reference lacks, or has fewer
+    times: the page EXCEPT ALL the reference rows that have no time or a time not older than
+    the oldest time of the page. So the client gets no more than one page, at a cutoff
+    without a time also, and a tie of any size stays on the server.
+    """
+    return f"""
+        WITH page AS MATERIALIZED (
+            SELECT row_number() OVER () AS n, to_jsonb(s) - 'history' AS j FROM ({page_statement}) AS s)
+        SELECT jsonb_build_object(
+            'rows', (SELECT COALESCE(jsonb_agg(j ORDER BY n), '[]'::jsonb) FROM page),
+            'foreign', (SELECT count(*) FROM (
+                SELECT j FROM page
+                EXCEPT ALL
+                SELECT to_jsonb(o) FROM ({ordered}) AS o
+                 WHERE o.update_time IS NULL
+                    OR o.update_time >= (SELECT min((j->>'update_time')::timestamp) FROM page)) AS x))"""
+
+
+def compare_shipped(name, result, page):
     """The existing statement has no order for equal times. Its page must have the times of the
-    reference page in order, and each of its rows must be a row of the reference pool."""
-    shipped = [without_array(row) for row in shipped]
-    if [row["update_time"] for row in shipped] != [row["update_time"] for row in page]:
+    reference page in order, and the server must have found each of its rows in the reference,
+    not more times than there. Returns the number of places with another row than the reference page."""
+    rows = result["rows"]
+    if [row["update_time"] for row in rows] != [row["update_time"] for row in page]:
         raise RuntimeError(f"{name}: the existing statement's entry times differ from the reference page")
-    left = Counter(json.dumps(row, sort_keys=True) for row in pool)
-    for row in shipped:
-        text = json.dumps(row, sort_keys=True)
-        if not left[text]:
-            raise RuntimeError(f"{name}: the existing statement returned a row that the reference does not have")
-        left[text] -= 1
-    return sum(a != b for a, b in zip(shipped, page))
+    if result["foreign"]:
+        raise RuntimeError(f"{name}: the existing statement returned {result['foreign']} rows that the "
+                           "reference does not have, or has fewer times")
+    return sum(a != b for a, b in zip(rows, page))
 
 
-def pool_statement(ordered, top):
-    """The reference rows that can be in a page of the existing statement: the first DEEPEST rows
-    and every row with the time of the last of them."""
-    if len(top) < DEEPEST or top[-1]["update_time"] is None:
-        return None
-    return (f"SELECT * FROM ({ordered}) AS t WHERE update_time IS NULL"
-            f" OR update_time >= timestamp '{top[-1]['update_time']}'")
+def oracle_controls(check, forms, size=10):
+    """Give the check of the existing statement three pages with a known verdict.
+
+    Nothing but a PostgreSQL server can run shipped_check(), so the trial proves on each
+    run that the check accepts a legal page that differs from the reference and refuses
+    two illegal ones. It needs a tie across the end of the first page.
+    """
+    reference = check(shipped_check(paged(forms["ordered"], size, 1), forms["ordered"]))
+    if reference["foreign"] or len(reference["rows"]) != size:
+        raise RuntimeError("Control: the check refused the reference page itself")
+    page = reference["rows"]
+    legal = compare_shipped("control: equal times in the opposite order",
+                            check(shipped_check(paged(forms["reversed"], size, 1), forms["ordered"])), page)
+    if not legal:
+        raise RuntimeError("Control: the fixture has no tie across the end of the first page, "
+                           "so no legal page differs from the reference")
+    twice = check(shipped_check(
+        f"(SELECT * FROM ({paged(forms['ordered'], size, 1)}) AS t) UNION ALL "
+        f"(SELECT * FROM ({paged(forms['ordered'], 1, 1)}) AS t)", forms["ordered"]))
+    if twice["foreign"] != 1:
+        raise RuntimeError(f"Control: a page with one row two times gave {twice['foreign']} foreign rows, not 1")
+    older = check(shipped_check(
+        f"(SELECT * FROM ({paged(forms['ordered'], size - 1, 1)}) AS t) UNION ALL "
+        f"(SELECT * FROM ({forms['ordered']} LIMIT 1 OFFSET {DEEPEST}) AS t)", forms["ordered"]))
+    try:
+        compare_shipped("control", older, page)
+    except RuntimeError:
+        pass
+    else:
+        raise RuntimeError("Control: a page with a row from below the cutoff was accepted")
+    return {"page_size": size, "legal_page_rows_in_another_tie_order": legal,
+            "repeated_row_refused": True, "older_row_refused": True}
 
 
 def hot_verdicts(hot):
-    """What the duplicate groups show about HOT updates with the index and with the trigger."""
+    """What each duplicate group shows about HOT updates with the index and with the trigger.
+
+    A verdict is for its group only. 'duplicate_trim' changes the history; the other groups
+    write an equal history again. The sizes in 'duplicate_groups' of the report tell which
+    groups have histories that PostgreSQL can store out of line."""
     verdicts = {}
     for group, dbs in hot.items():
         if not group.startswith("duplicate"):
@@ -396,12 +479,15 @@ def check_cases(sql, statements):
         out = sql(db, f"SELECT to_jsonb(t) FROM ({statement}) AS t")
         return [json.loads(line) for line in out.splitlines()]
 
+    def check(statement):
+        return json.loads(sql("plain", statement))
+
     facts = {}
     for name, forms in statements.items():
         top = read("plain", paged(forms["ordered"], DEEPEST, 1))
-        wider = pool_statement(forms["ordered"], top)
-        pool = read("plain", wider) if wider else top
-        case = {"reference_rows_read": len(top), "reference_pool_rows": len(pool)}
+        case = {"reference_rows_read": len(top)}
+        if name == CONTROL_CASE:
+            case["oracle_controls"] = oracle_controls(check, forms)
         for size, page in PAGES:
             label = f"{name}/{size}x{page}"
             reference = read("plain", paged(forms["ordered"], size, page))
@@ -414,12 +500,13 @@ def check_cases(sql, statements):
             for form in ("candidates", "candidates_indexed", "entries"):
                 compare_exact(f"{label}: {form}", reference, read(FORMS[form], paged(forms[form], size, page)))
             checked["shipped_rows_in_another_tie_order"] = compare_shipped(
-                f"{label}: shipped", read("plain", forms["shipped"] + f" LIMIT {size} OFFSET {offset}"),
-                reference, pool)
+                f"{label}: shipped",
+                check(shipped_check(forms["shipped"] + f" LIMIT {size} OFFSET {offset}", forms["ordered"])),
+                reference)
             case[f"{size}x{page}"] = checked
         if name.startswith("tenant_"):
             tenant = CASES[name][1][0]
-            if any(row["customer"] != tenant for row in pool):
+            if any(row["customer"] != tenant for row in top):
                 raise RuntimeError(f"{name}: the reference has an entry of another tenant")
         facts[name] = case
     return facts
@@ -454,8 +541,12 @@ def apply_changes(sql, groups):
             raise RuntimeError(f"Group {group}: the trigger replaced {replaced[group]} histories, not {wanted}")
         entry_table_facts(sql("entries", ENTRY_CHECK))
         hot[group] = {}
+        expected = sum(statement.lstrip().upper().startswith("UPDATE") for statement in statements)
         for db in DATABASES:
             updates, hot_updates = (now - then for now, then in zip(counters(db), start[db]))
+            if updates != expected:
+                raise RuntimeError(f"Group {group}: PostgreSQL counted {updates} updates of alerts in {db}, "
+                                   f"not the {expected} UPDATE statements")
             hot[group][db] = {"updates": updates, "hot_updates": hot_updates}
     return wal, replaced, hot
 
@@ -463,9 +554,27 @@ def apply_changes(sql, groups):
 def run_history_trial(sql, *, rows, samples, statements):
     """Check every case, change the three databases, check again, then time the forms."""
     entry_table_facts(sql("entries", ENTRY_CHECK))
+    targets = duplicate_targets(rows)
+
+    def target_facts(group):
+        listed = ", ".join(alert_id(i) for i in sorted(set(targets[group])))
+        return json.loads(sql("plain", f"""
+            SELECT jsonb_build_object('alerts', count(*),
+                'longer_than_limit', count(*) FILTER (WHERE cardinality(history) > {HISTORY_LIMIT}),
+                'at_limit', count(*) FILTER (WHERE cardinality(history) = {HISTORY_LIMIT}),
+                'median_history_bytes', percentile_cont(0.5) WITHIN GROUP (ORDER BY pg_column_size(history)),
+                'max_history_bytes', max(pg_column_size(history)))
+              FROM alerts WHERE id IN ({listed})"""))
+
+    deep = target_facts("duplicate_trim")
+    if deep["longer_than_limit"] != deep["alerts"] or deep["alerts"] != len(targets["duplicate_trim"]):
+        raise RuntimeError("An alert of the trim group does not start with more entries than the limit")
     before = check_cases(sql, statements)
     wal, replaced, hot = apply_changes(sql, changes(rows))
     entries = entry_table_facts(sql("entries", ENTRY_CHECK))
+    duplicate_groups = {group: target_facts(group) for group in targets}
+    if duplicate_groups["duplicate_deep"]["at_limit"] != deep["alerts"]:
+        raise RuntimeError("An alert of the trim group does not end with exactly the limit of entries")
     if int(sql("plain", f"SELECT cardinality(history) FROM alerts WHERE id = {alert_id(4)}")) != HISTORY_LIMIT:
         raise RuntimeError("The busy alert did not reach the history limit")
     after = check_cases(sql, statements)
@@ -506,18 +615,33 @@ def run_history_trial(sql, *, rows, samples, statements):
         "wal_method": "WAL insert positions around each commit in one session. On this cluster only, "
                       "autovacuum and full_page_writes are off and nothing else writes, so the bytes are "
                       "the records of the commit without page images. HOT updates are differences of "
-                      "pg_stat_user_tables between two later sessions, for each group.",
+                      "pg_stat_user_tables between two later sessions, for each group; the trial fails "
+                      "when the difference of all updates is not the number of UPDATE statements of the "
+                      "group. A HOT verdict is for its group and for the history sizes in "
+                      "'duplicate_groups' only: 'duplicate_trim' changes the history, 'duplicate_deep' "
+                      "and 'duplicate_repeat' write an equal history again.",
         "limits": "One host, one fixture shape, no concurrent writers, a trigger in place of application "
                   "code. Write latency is not measured, only WAL bytes, and the trigger compares two arrays as "
                   "text on each write. The existing statement has no order "
-                  "for equal entry times; only its times and the membership of its rows are compared. A "
-                  "stored entry time of 'infinity' is not covered. Medians of a few samples are not a p95.",
+                  "for equal entry times; only its times and the membership of its rows (with their "
+                  "number) are compared, on the server, in one execution of each page. The order of "
+                  "that page is taken from row_number() over the subquery. Medians of a few samples "
+                  "are not a p95.",
+        "adoption_gates": "Before any use outside this lab: (1) The entry table refuses an array element "
+                          "that is NULL (item is NOT NULL), so a write of such a history fails; a rule for "
+                          "these elements is needed. (2) The lab builds the table and then the trigger on a "
+                          "database with no writers. On a live database a write between the copy and the "
+                          "trigger is lost from the table; the copy and the trigger need one transaction "
+                          "that locks out writers, or a repair pass. (3) Both proposals put the history "
+                          "limit of the trial (HISTORY_LIMIT) into functions, indexes or a trigger; a "
+                          "changed limit needs them built again.",
         "statements": statements,
         "checked_before_changes": before,
         "checked_after_changes": after,
         "wal_bytes_per_commit": wal_summary(wal),
         "histories_replaced_by_trigger": replaced,
         "alerts_updates": hot,
+        "duplicate_groups": duplicate_groups,
         "hot_update_verdicts": hot_verdicts(hot),
         "relation_bytes": sizes,
         "alerts_at_history_limit": deep,
@@ -549,11 +673,12 @@ def lab(directory, args):
         return cmd("psql", "-XAtq", "-v", "ON_ERROR_STOP=1", "-d", db, input=statement)
 
     source_root = args.source
+    identity = source_identity(ROOT, args.source, args.source_commit)
     if args.source_commit:
         source_root = directory / "source"
         source_root.mkdir()
         with open(directory / "source.tar", "wb") as archive:
-            subprocess.run(["git", "-C", str(ROOT), "archive", args.source_commit, "alerta"], stdout=archive, check=True)
+            subprocess.run(["git", "-C", str(ROOT), "archive", identity["commit"], "alerta"], stdout=archive, check=True)
         with tarfile.open(directory / "source.tar") as archive:
             archive.extractall(source_root, filter="data")
     statements = compiled_statements(source_root)["cases"]
@@ -578,9 +703,9 @@ def lab(directory, args):
         sql("plain", "CHECKPOINT")
         report = run_history_trial(sql, rows=args.rows, samples=args.samples, statements=statements)
         report.update(
-            schema=1,
-            sql_source=args.source_commit or "checkout",
-            source=subprocess.check_output(["git", "-C", str(ROOT), "rev-parse", "HEAD"], text=True).strip(),
+            schema=2,
+            sql_source=identity,
+            harness=source_identity(ROOT, ROOT, None),
             postgres=cmd("postgres", "--version"),
         )
         return report
