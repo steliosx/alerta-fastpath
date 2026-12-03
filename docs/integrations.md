@@ -20,7 +20,7 @@ For a problem, severity 0 through 5 maps to indeterminate, informational, warnin
 
 ### Compact responses for individual deliveries
 
-A sender that needs only the stored alert ID can send `Prefer: return=minimal` with a Zabbix or generic POST. A successful single-event response has status 201, a JSON body containing `status` and `id`, and `Preference-Applied: return=minimal`. Omitting the preference returns the usual complete alert including its history. Conflicting return preferences also select the full response. Multi-event successes continue to return the ordered IDs. Errors, blackout responses and partial-batch progress keep their usual response bodies.
+A sender that needs only the stored alert ID can send `Prefer: return=minimal` with a Zabbix or generic POST. A successful single-event response has status 201, a JSON body containing `status` and `id`, and `Preference-Applied: return=minimal`. Omitting the preference returns the usual complete alert including its history. The preference name is case-insensitive and the value is case-sensitive. Conflicting return preferences select the full response. [RFC 7240](https://www.rfc-editor.org/rfc/rfc7240.html#section-4.2) Multi-event successes continue to return the ordered IDs. Errors, blackout responses and partial-batch progress keep their usual response bodies.
 
 Use the ID to read the current alert when needed. Multiple receipts for the same alert can share that ID. The server performs the same authorization, storage, audit and notification work before choosing the response size. [HTTP return preferences](https://www.rfc-editor.org/rfc/rfc7240.html#section-4.2)
 
