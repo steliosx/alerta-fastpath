@@ -185,9 +185,11 @@ def qualify(rig, env):
             page(a,jwt_for(secret,'changed',35),first['snapshot'],35,1)
             page(a,jwt_for(secret,'initial',1),first['snapshot'],1)
             page(a,principal,first['snapshot'],35,1,path=CHANGES+'?severity=major')
-            for cred, code in [('',401),(jwt_for(secret,'initial',35,'write:alerts'),403)]:
+            # write:alerts includes read:alerts but changes the signed scope, so it must reset.
+            page(a,jwt_for(secret,'initial',35,'write:alerts'),first['snapshot'],35,1)
+            for cred, code in [('',401),(jwt_for(secret,'initial',35,'read:heartbeats'),403)]:
                 status,_,trace = poll(a,cred,first['snapshot'])
-                check(status==code and trace==(0,0,0),'Unauthorized read')
+                check(status==code and trace==(0,0,0),f'Expected denial {code}, received {status} with {trace}')
             first10 = page(a,jwt_for(secret,0,10),None,10)
             execute(env['DATABASE_URL'], """INSERT INTO alerts(id,resource,event,environment,severity,status,customer,last_receive_time)
                  VALUES ('eleventh-hidden','probe','More','Production','major','open','site-10','2019-01-01')""")
