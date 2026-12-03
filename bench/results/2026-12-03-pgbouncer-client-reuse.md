@@ -10,7 +10,7 @@ With transaction PgBouncer already in place, retaining one client connection per
 
 The timing cells are medians for the 11,899-alert tenant's coherent full page. Both runners executed all three arms, reversed which app slot held the candidate, and ran the arms in opposite orders. The 101-alert tenant, the ordinary count/list route and individual phases are in the archives. This is a comparison of complete connection configurations. It does not isolate the milliseconds of SCRAM, TLS, a single SQL query or CPU scheduling.
 
-Each paired connection snapshot brackets 208 full page reads. Counters inside all four serving processes counted each successful psycopg2 connection open, including openings by concurrent database-backed readiness checks. Consequently 1,932 opens are **not** 1,932 unique reader requests. The PgBouncer-only configuration served 1,248 verified pages across its six phases. Zero opens in a warmed interval means the workers reused established connections. Setup, recovery and warm-up were outside those counter intervals.
+Each paired connection snapshot brackets 208 full page reads. Counters inside all four serving processes counted each successful psycopg2 connection open, including openings by concurrent database-backed readiness checks. Consequently 1,932 opens are **not** 1,932 unique reader requests. The PgBouncer-only configuration served 1,248 verified pages across its six phases. Zero opens in a warmed interval means the workers reused established connections. The connection counters include the 16 first-round pages per phase that the latency table omits. Worker startup, switchover and the preceding readiness and credential checks were outside the brackets.
 
 ## Conditions to keep in your own run
 
