@@ -1,0 +1,32 @@
+{
+  "verdict": "PASS",
+  "compared_sources": [
+    "42625dcc389fb3f2317c581fb617b6d44b6123ce",
+    "b8bd741adaecc9a5a2874ee0d7c83933a8f73173"
+  ],
+  "shared_http_steps": 13,
+  "ordered_hook_calls": 28,
+  "ordered_audit_events": 7,
+  "verified_duplicate_receipts": 3,
+  "plugin_wheel": {
+    "name": "synthetic_fastpath_site_hooks-1.0.0-py3-none-any.whl",
+    "sha256": "73a601dce70ad5e3a0d697524da21c6e45725a1b9eba2eb3856308afadc68874"
+  },
+  "candidate_guard_controls": [
+    {
+      "mode": "custom-only",
+      "first_and_replay_http": 409,
+      "records_changed": false
+    },
+    {
+      "mode": "audit-only",
+      "first_and_replay_http": 409,
+      "records_changed": false
+    },
+    {
+      "mode": "built-in",
+      "first_and_replay_http": 200,
+      "records_changed": true
+    }
+  ]
+}

@@ -1,0 +1,458 @@
+{
+  "arm": "control",
+  "source": "42625dcc389fb3f2317c581fb617b6d44b6123ce",
+  "wheels": [
+    {
+      "name": "alerta_fastpath-9.1.0+fastpath.1-py3-none-any.whl",
+      "sha256": "e9defaea526d6b1721aed907314485ce8106a49c24eb0edaf9a855e86e79600a"
+    },
+    {
+      "name": "synthetic_fastpath_site_hooks-1.0.0-py3-none-any.whl",
+      "sha256": "73a601dce70ad5e3a0d697524da21c6e45725a1b9eba2eb3856308afadc68874"
+    }
+  ],
+  "python": "3.12.16",
+  "postgres": "16.16 (Ubuntu 16.16-1.pgdg24.04+1)",
+  "gunicorn": "27.0.1",
+  "result": {
+    "http": {
+      "anonymous": 401,
+      "create_west": 201,
+      "create_east": 201,
+      "duplicate_1": 201,
+      "duplicate_2": 201,
+      "duplicate_3": 201,
+      "foreign_read": 404,
+      "foreign_action": 404,
+      "foreign_status": 404,
+      "action": 200,
+      "read_ack": 200,
+      "set_status": 200,
+      "read_closed": 200
+    },
+    "account_trace": [
+      {
+        "kind": "hook",
+        "step": "create_west",
+        "plugin": "enrich",
+        "stage": "pre_receive",
+        "customer": "west",
+        "value": null
+      },
+      {
+        "kind": "hook",
+        "step": "create_west",
+        "plugin": "check",
+        "stage": "pre_receive",
+        "customer": "west",
+        "value": null
+      },
+      {
+        "kind": "hook",
+        "step": "create_west",
+        "plugin": "enrich",
+        "stage": "post_receive",
+        "customer": "west",
+        "value": null
+      },
+      {
+        "kind": "hook",
+        "step": "create_west",
+        "plugin": "check",
+        "stage": "post_receive",
+        "customer": "west",
+        "value": null
+      },
+      {
+        "kind": "write_audit",
+        "step": "create_west",
+        "event": "alert-received",
+        "message": "sender",
+        "user": "west@example.invalid",
+        "customers": [
+          "west"
+        ],
+        "id": "3c164681-8b65-5f12-94af-14b1ba202740",
+        "committed": [
+          "west",
+          "open"
+        ]
+      },
+      {
+        "kind": "hook",
+        "step": "create_east",
+        "plugin": "enrich",
+        "stage": "pre_receive",
+        "customer": "east",
+        "value": null
+      },
+      {
+        "kind": "hook",
+        "step": "create_east",
+        "plugin": "check",
+        "stage": "pre_receive",
+        "customer": "east",
+        "value": null
+      },
+      {
+        "kind": "hook",
+        "step": "create_east",
+        "plugin": "enrich",
+        "stage": "post_receive",
+        "customer": "east",
+        "value": null
+      },
+      {
+        "kind": "hook",
+        "step": "create_east",
+        "plugin": "check",
+        "stage": "post_receive",
+        "customer": "east",
+        "value": null
+      },
+      {
+        "kind": "write_audit",
+        "step": "create_east",
+        "event": "alert-received",
+        "message": "sender",
+        "user": "east@example.invalid",
+        "customers": [
+          "east"
+        ],
+        "id": "09663a45-4ed1-5e0d-b2c2-81b086a0baf1",
+        "committed": [
+          "east",
+          "open"
+        ]
+      },
+      {
+        "kind": "hook",
+        "step": "duplicate_1",
+        "plugin": "enrich",
+        "stage": "pre_receive",
+        "customer": "west",
+        "value": null
+      },
+      {
+        "kind": "hook",
+        "step": "duplicate_1",
+        "plugin": "check",
+        "stage": "pre_receive",
+        "customer": "west",
+        "value": null
+      },
+      {
+        "kind": "hook",
+        "step": "duplicate_1",
+        "plugin": "enrich",
+        "stage": "post_receive",
+        "customer": "west",
+        "value": null
+      },
+      {
+        "kind": "hook",
+        "step": "duplicate_1",
+        "plugin": "check",
+        "stage": "post_receive",
+        "customer": "west",
+        "value": null
+      },
+      {
+        "kind": "write_audit",
+        "step": "duplicate_1",
+        "event": "alert-received",
+        "message": "sender",
+        "user": "west@example.invalid",
+        "customers": [
+          "west"
+        ],
+        "id": "3c164681-8b65-5f12-94af-14b1ba202740",
+        "committed": [
+          "west",
+          "open"
+        ]
+      },
+      {
+        "kind": "hook",
+        "step": "duplicate_2",
+        "plugin": "enrich",
+        "stage": "pre_receive",
+        "customer": "west",
+        "value": null
+      },
+      {
+        "kind": "hook",
+        "step": "duplicate_2",
+        "plugin": "check",
+        "stage": "pre_receive",
+        "customer": "west",
+        "value": null
+      },
+      {
+        "kind": "hook",
+        "step": "duplicate_2",
+        "plugin": "enrich",
+        "stage": "post_receive",
+        "customer": "west",
+        "value": null
+      },
+      {
+        "kind": "hook",
+        "step": "duplicate_2",
+        "plugin": "check",
+        "stage": "post_receive",
+        "customer": "west",
+        "value": null
+      },
+      {
+        "kind": "write_audit",
+        "step": "duplicate_2",
+        "event": "alert-received",
+        "message": "sender",
+        "user": "west@example.invalid",
+        "customers": [
+          "west"
+        ],
+        "id": "3c164681-8b65-5f12-94af-14b1ba202740",
+        "committed": [
+          "west",
+          "open"
+        ]
+      },
+      {
+        "kind": "hook",
+        "step": "duplicate_3",
+        "plugin": "enrich",
+        "stage": "pre_receive",
+        "customer": "west",
+        "value": null
+      },
+      {
+        "kind": "hook",
+        "step": "duplicate_3",
+        "plugin": "check",
+        "stage": "pre_receive",
+        "customer": "west",
+        "value": null
+      },
+      {
+        "kind": "hook",
+        "step": "duplicate_3",
+        "plugin": "enrich",
+        "stage": "post_receive",
+        "customer": "west",
+        "value": null
+      },
+      {
+        "kind": "hook",
+        "step": "duplicate_3",
+        "plugin": "check",
+        "stage": "post_receive",
+        "customer": "west",
+        "value": null
+      },
+      {
+        "kind": "write_audit",
+        "step": "duplicate_3",
+        "event": "alert-received",
+        "message": "sender",
+        "user": "west@example.invalid",
+        "customers": [
+          "west"
+        ],
+        "id": "3c164681-8b65-5f12-94af-14b1ba202740",
+        "committed": [
+          "west",
+          "open"
+        ]
+      },
+      {
+        "kind": "hook",
+        "step": "action",
+        "plugin": "enrich",
+        "stage": "take_action",
+        "customer": "west",
+        "value": "ack"
+      },
+      {
+        "kind": "hook",
+        "step": "action",
+        "plugin": "check",
+        "stage": "take_action",
+        "customer": "west",
+        "value": "ack"
+      },
+      {
+        "kind": "hook",
+        "step": "action",
+        "plugin": "enrich",
+        "stage": "status_change",
+        "customer": "west",
+        "value": "ack"
+      },
+      {
+        "kind": "hook",
+        "step": "action",
+        "plugin": "check",
+        "stage": "status_change",
+        "customer": "west",
+        "value": "ack"
+      },
+      {
+        "kind": "hook",
+        "step": "action",
+        "plugin": "enrich",
+        "stage": "post_action",
+        "customer": "west",
+        "value": "ack"
+      },
+      {
+        "kind": "post_action_observer",
+        "step": "action",
+        "stored_status": "ack"
+      },
+      {
+        "kind": "hook",
+        "step": "action",
+        "plugin": "check",
+        "stage": "post_action",
+        "customer": "west",
+        "value": "ack"
+      },
+      {
+        "kind": "write_audit",
+        "step": "action",
+        "event": "alert-actioned",
+        "message": "desk/enrich/check/enrich/check",
+        "user": "west@example.invalid",
+        "customers": [
+          "west"
+        ],
+        "id": "3c164681-8b65-5f12-94af-14b1ba202740",
+        "committed": [
+          "west",
+          "ack"
+        ]
+      },
+      {
+        "kind": "hook",
+        "step": "set_status",
+        "plugin": "enrich",
+        "stage": "status_change",
+        "customer": "west",
+        "value": "closed"
+      },
+      {
+        "kind": "hook",
+        "step": "set_status",
+        "plugin": "check",
+        "stage": "status_change",
+        "customer": "west",
+        "value": "closed"
+      },
+      {
+        "kind": "write_audit",
+        "step": "set_status",
+        "event": "alert-status-changed",
+        "message": "shift-end/enrich/check",
+        "user": "west@example.invalid",
+        "customers": [
+          "west"
+        ],
+        "id": "3c164681-8b65-5f12-94af-14b1ba202740",
+        "committed": [
+          "west",
+          "closed"
+        ]
+      }
+    ],
+    "west_after_ack": {
+      "customer": "west",
+      "status": "ack",
+      "duplicates": 3,
+      "receipt": "c585460c-37aa-5868-ae5a-f6d56f9cbd00",
+      "tags": [
+        "desk"
+      ],
+      "attributes": {
+        "initial": "yes",
+        "siteGroup": "night-desk",
+        "siteStage": "check/post_action",
+        "siteReceipt": "c585460c-37aa-5868-ae5a-f6d56f9cbd00"
+      },
+      "history": [
+        [
+          "ack",
+          "ack",
+          "desk/enrich/check/enrich/check",
+          "west@example.invalid"
+        ],
+        [
+          "new",
+          "open",
+          "sender",
+          "west@example.invalid"
+        ]
+      ]
+    },
+    "west_after_status": {
+      "customer": "west",
+      "status": "closed",
+      "duplicates": 3,
+      "receipt": "c585460c-37aa-5868-ae5a-f6d56f9cbd00",
+      "tags": [
+        "desk"
+      ],
+      "attributes": {
+        "initial": "yes",
+        "siteGroup": "night-desk",
+        "siteStage": "check/status_change",
+        "siteReceipt": "c585460c-37aa-5868-ae5a-f6d56f9cbd00"
+      },
+      "history": [
+        [
+          "status",
+          "closed",
+          "shift-end/enrich/check",
+          "west@example.invalid"
+        ],
+        [
+          "ack",
+          "ack",
+          "desk/enrich/check/enrich/check",
+          "west@example.invalid"
+        ],
+        [
+          "new",
+          "open",
+          "sender",
+          "west@example.invalid"
+        ]
+      ]
+    },
+    "untouched_east": {
+      "customer": "east",
+      "status": "open",
+      "duplicates": 0,
+      "receipt": "09663a45-4ed1-5e0d-b2c2-81b086a0baf1",
+      "tags": [
+        "desk"
+      ],
+      "attributes": {
+        "initial": "yes",
+        "siteGroup": "night-desk",
+        "siteStage": "check/post_receive",
+        "siteReceipt": "09663a45-4ed1-5e0d-b2c2-81b086a0baf1"
+      },
+      "history": [
+        [
+          "new",
+          "open",
+          "sender",
+          "east@example.invalid"
+        ]
+      ]
+    },
+    "guard_controls": []
+  }
+}

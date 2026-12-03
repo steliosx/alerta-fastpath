@@ -12,6 +12,20 @@ The fixture models a desk that enriches alert metadata and changes operator text
 | Tenant boundary | Two tenants use the same alert identity fields. Foreign reads and mutations fail before any site hook or write audit runs, and the other customer's row and complete history match their saved state. |
 | Optimization with external code | With the metadata optimization enabled and a single tag, the candidate declines the built-in-only snapshot and performs the site-defined writes. The experimental replay-safe ACK refuses the custom-only and audit-only configurations. The ordinary ACK API runs both hooks when explicitly called by the test. A separate built-in control confirms a repeated intent commits once. |
 
+## Hosted result
+
+**The two installed application wheels preserved the same 28 ordered Python hook calls, seven write-audit events and final database state across 13 shared HTTP operations.** The fixture ran on standard Ubuntu 24.04 with CPython 3.12.16, PostgreSQL 16.16 and Gunicorn 27.0.1. It used the same site wheel in both arms (SHA-256 `73a601dce70ad5e3a0d697524da21c6e45725a1b9eba2eb3856308afadc68874`). The application wheel hashes differ and are recorded in the raw reports. The initial hosted attempt stopped while preparing the PostgreSQL driver. The successful run installed the pinned build tools first. [Successful hosted run](https://github.com/steliosx/alerta-fastpath/actions/runs/47043298028) · [Exact hosted fixture](https://github.com/steliosx/alerta-fastpath/tree/e78552dd97e7ef786304011d303fa0ffd3816f27/bench/site_hooks)
+
+The ordinary action API preserved custom metadata and stored one ACK history entry with the actor and text produced by both take-action and status-change hooks. Both post-action hooks then ran, and the independent SQL observer saw the committed ACK. Three duplicate messages advanced the same alert's duplicate count to three. The other customer's same-resource alert stayed open with its original history. The subsequent explicit status update committed the custom closing text, and the desk's readback matched PostgreSQL.
+
+| Candidate replay-safe ACK configuration | First request | Same intent again | SQL result |
+| --- | ---: | ---: | --- |
+| Two custom plugins only | 409 | 409 | Alert and history identical before and after |
+| Custom write-audit receiver only | 409 | 409 | Alert and history identical before and after |
+| Empty plugin registry and no write-audit receiver | 200 | 200 | One ACK history entry and one receipt |
+
+For a site that depends on these hooks or audit receivers, use the normal `/alert/<id>/action` route. The protected route returns an explicit refusal. A client choosing the ordinary action API retains its existing retry semantics. The fixture evaluates functional compatibility and recorded state. It does not measure the latency of any production plugin. [Machine comparison](../results/2026-12-03-installed-site-hooks-comparison.json) · [Control traces and SQL results](../results/2026-12-03-installed-site-hooks-control.json) · [Candidate traces and SQL results](../results/2026-12-03-installed-site-hooks-candidate.json)
+
 ## Repeat or adapt
 
 Use a disposable Linux x86-64 machine, CPython 3.12, Git with both commit objects, the PostgreSQL server tools on PATH, PostgreSQL build headers for the pinned Python driver if needed, and a non-root account. The script builds from the exact Git archives, installs each wheel in a separate temporary environment and starts a private Unix-socket PostgreSQL cluster for each arm. It prints no API keys. Provide a new directory for the public-safe synthetic evidence.
