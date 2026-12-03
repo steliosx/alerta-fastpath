@@ -19,6 +19,12 @@ python -m unittest tests.test_queryparser.PostgresQueryTestCase
 
 Before serving your data, replay your installed Python hooks, scopes and alarm model on the copy. Use the documented factory and site configuration, including the database, strong secret and authentication settings. [Startup guide](run.md) · [Example of replaying site hooks](https://github.com/steliosx/alerta-fastpath/tree/4b181bba99ce2a8e2899daf378b0b68b65d9659d/bench/site_hooks)
 
+## Compare the current service first
+
+If site plugins require upstream Alerta, measure the proportion of alerts that are open before changing the application. With 235 open alerts among 100,135, one 16 KiB PostgreSQL index reduced the administrator's full open-page median from 122.30 to 7.22 ms on the official Python wheel. When 25% were open, the administrator's timing stayed around 121 ms. Status changes generated 34–35% more WAL in these fixtures. [Upstream-only recipe and tradeoffs](https://github.com/steliosx/alerta-fastpath/blob/d859c0fc6bd914abfbcb6c4c9cb6d6382892ac13/bench/results/2026-12-03-upstream-open-customer.md)
+
+For an exact API comparison, replay the same full pages, ACKs, reads and duplicate sends. At 160 scheduled tasks/s, indexed upstream with direct PostgreSQL admitted 53.4%, compared with 99.96% on the native Fastpath pilot at the same 2×4 Gunicorn worker budget. Transaction PgBouncer reduced upstream's new backend sessions from roughly 2,650 to 10 per trial while admitting 43.7%. These are short, single-primary measurements. For async HA, also measure the interval when neither desk can confirm an ACK and reconcile the rows on both physical members. [Same-route workload, raw samples and audit](https://github.com/steliosx/alerta-fastpath/blob/84255f640a1cc805c3116376dc02ef69ad93924d/bench/results/2026-12-03-stock-desk-pilot.md) · [Three-hour HA evidence and teardown result](https://github.com/steliosx/alerta-fastpath/blob/02c0c9bbd192a3bbdaa4bd4f33d26624c08a4343/docs/three-hour-ha-shift.md)
+
 ## Pick a first measurement
 
 | What the desk needs | First comparison | Verify before keeping the change |
