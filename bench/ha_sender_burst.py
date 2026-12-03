@@ -21,7 +21,7 @@ import psycopg2
 
 from ha_capacity import (ack, add_lab_options, check_tenant, elapsed, latency, observer, observer_summary,
                          prepare_lab, reconcile, routed, wait_pair, wait_replay)
-from ha_topology import ROOT, SITES, Topology, http
+from ha_topology import ROOT, SITES, Topology, http, until
 from pool_matrix import row_id
 
 EVENT = "FastpathSenderBurst"
@@ -260,9 +260,20 @@ def arm(directory, args, pool, layout):
             {s: {"app1": 1, "app2": 1} for s in SITES}, True)
         timeline = wait_pair(lab, "a")
         check_tenant(lab, key, row_id(east_decoy), "a")
-        # Warm both desks and establish that the desk credential cannot submit a webhook.
-        if http(lab.ports["a", "desk"], "POST", PATH, {}, "Key " + key)[0] != 403:
-            raise RuntimeError("Desk and receiver permission separation failed")
+        # The dedicated sender backend must complete its own two readiness checks.
+        # An intentionally invalid body exercises ingress and scope without adding a receipt.
+        def warm_receiver(site):
+            port = lab.ports[site, "desk"]
+            for token, expected in ((key, 403), (lab.sender_keys["west"], 400)):
+                code, _, instance = http(port, "POST", PATH, {}, "Key " + token)
+                if code == 503 and instance is None:
+                    return False
+                if code != expected or not worker_matches(instance, reserve, "sender"):
+                    raise RuntimeError(f"Receiver scope/routing preflight from {site}: got {code} on {instance}, "
+                                       f"expected {expected} on writer-site receiver")
+            return True
+        for site in SITES:
+            until(lambda: warm_receiver(site), f"{site} receiver ingress readiness", 30, lab.procs)
         with ThreadPoolExecutor(1) as thread:
             stop = Event()
             watcher = thread.submit(observer, lab, stop)
@@ -341,6 +352,10 @@ def main():
                 directory = Path(work)
                 try:
                     result["arms"].append(arm(directory, args, pool, layout))
+                except Exception as exc:
+                    result["incomplete_arm"] = {"pool": pool, "layout": layout, "error_type": type(exc).__name__}
+                    print(json.dumps(result, indent=2))
+                    raise
                 finally:
                     if logs:
                         for f in directory.glob("*.log"):
