@@ -95,3 +95,7 @@ On this laptop, the warm SQL medians in milliseconds were as follows. Each cell 
 | Service element | 121.19 → 135.45 | 114.18 → 106.97 | 103.65 → 105.87 | 107.35 → 145.93 | 117.59 → 0.53 |
 
 PostgreSQL chose the resource/event trigram indexes for the selective 3- and 9-character terms and for misses. It scanned for shorter scalar terms in this fixture. The indexed service projection helped the miss but gave little benefit on typical matching searches. The combined candidate occupied 38.02 MB and generated 10.17 MB WAL versus 5.71 MB after a checkpoint for 256 updates. Roughly 30.79 MB of the added storage belongs to the service table and its indexes. Try resource and event trigram indexes individually on your own workload first. Keep direct per-element matching for service on this evidence. [Scoped results, selected indexes, byte costs and samples](../bench/results/2026-12-02-operator-substring-laptop.json)
+
+## Continuing a bulk ACK after a row lock timeout
+
+A real PostgreSQL lock on the first of two west-site alerts reproduced the worker’s failure. The previous worker left both alerts open. With per-item rollback the worker acknowledged the second alert and reported one failure in the two-item task. The locked alert and both east-site controls stayed untouched in all four combinations of direct or pooled worker connections and full-row or ID selection. This exercises a recoverable SQL error on a live connection. [Five-arm PostgreSQL and Celery results](../bench/results/2026-12-03-bulk-lock-timeout-laptop.json)
