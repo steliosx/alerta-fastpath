@@ -145,7 +145,7 @@ def seeded_history(depth):
            'bench', timeout)::history FROM generate_series(1,{depth}) j ORDER BY j)"""
 
 
-def prepare(lab, env, key, cmd, sql):
+def prepare(lab, env, key, cmd, sql, *, clone_names=ARMS):
     tenant = command([str(Path(sys.executable).parent / 'alertad'), 'key', '--force', '--username',
                       'bench@example.invalid', '--scope', 'write:webhooks', '--scope', 'read:alerts',
                       '--customer', 'east', '--duration', '3600'],
@@ -162,8 +162,8 @@ def prepare(lab, env, key, cmd, sql):
     for route, depth in CASES:
         sql('seed', f"UPDATE alerts SET history={seeded_history(depth)} WHERE resource='dedup-{route}-{depth}'")
     sql('seed', 'VACUUM ANALYZE alerts')
-    for arm in ARMS:
-        cmd('createdb', '-T', 'seed', arm)
+    for name in clone_names:
+        cmd('createdb', '-T', 'seed', name)
     return tenant
 
 
