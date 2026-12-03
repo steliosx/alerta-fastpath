@@ -279,7 +279,7 @@ def app_trial(arm, lab, env, key, rows, reads, writes, fixtures, sql):
         )
 
 
-def matrix(lab, args, experiment=None, baseline=BASE):
+def matrix(lab, args, experiment=None, baseline=BASE, *, initdb_locale=('--no-locale',), before_seed=None):
     pgdir = Path(
         os.environ.get("FASTPATH_PG_BINDIR")
         or subprocess.check_output(["pg_config", "--bindir"], text=True).strip()
@@ -341,7 +341,7 @@ FASTPATH_POOL_SIZE = int(os.environ.get('LAB_POOL_SIZE', '0'))
 FASTPATH_POOL_TIMEOUT = 4
 """)
     init = [
-        "--no-locale",
+        *initdb_locale,
         "--encoding=UTF8",
         "--auth=scram-sha-256",
         "--username=bench",
@@ -405,6 +405,8 @@ max_db_connections = {CLIENTS}
         )
         if len(key) != 40:
             raise RuntimeError("Expected one disposable key")
+        if before_seed is not None:
+            before_seed(sql)
         sql("seed", seed_sql(args.rows))
         sql("seed", "VACUUM ANALYZE alerts")
         if experiment is not None:

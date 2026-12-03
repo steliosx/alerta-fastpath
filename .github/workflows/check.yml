@@ -1,4 +1,4 @@
-name: Qualify the installed desk pilot v2
+name: Qualify installed desk pilot v2 on PostgreSQL 19 collations
 on: workflow_dispatch
 permissions:
   contents: read
@@ -7,7 +7,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
-      FASTPATH_PG_BINDIR: /usr/lib/postgresql/18/bin
+      FASTPATH_PG_BINDIR: /usr/lib/postgresql/19/bin
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -17,12 +17,12 @@ jobs:
         with:
           python-version: '3.12'
           cache: ''
-      - name: Prepare private PostgreSQL 18 fixture
+      - name: Prepare private PostgreSQL 19 fixture
         run: |
           set -euo pipefail
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends ca-certificates postgresql-common
-          if ! apt-cache show postgresql-18 >/dev/null 2>&1; then
+          if ! apt-cache show postgresql-19 >/dev/null 2>&1; then
             curl --fail --silent --show-error --location https://www.postgresql.org/media/keys/ACCC4CF8.asc -o "$RUNNER_TEMP/pgdg.asc"
             test "$(gpg --batch --show-keys --with-colons "$RUNNER_TEMP/pgdg.asc" | awk -F: '$1 == "fpr" {print $10; exit}')" = B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8
             sudo install -m 0644 "$RUNNER_TEMP/pgdg.asc" /usr/share/keyrings/fastpath-pgdg.asc
@@ -30,17 +30,20 @@ jobs:
             sudo apt-get update -qq
           fi
           echo 'create_main_cluster = false' | sudo tee -a /etc/postgresql-common/createcluster.conf >/dev/null
-          sudo apt-get install -y --no-install-recommends postgresql-18 pgbouncer
+          pgver=$(apt-cache madison postgresql-19 | awk '$3 ~ /^19[.]0-/ && !seen {print $3; seen=1} END{if(!seen) exit 1}')
+          sudo apt-get install -y --no-install-recommends "postgresql-19=$pgver" pgbouncer
+          "$FASTPATH_PG_BINDIR/postgres" --version
       - name: Install a single wheel and check all flag combinations
         run: |
           set -euo pipefail
           mkdir -m 700 "$RUNNER_TEMP/pilot"
           bash bench/pilot_v2/build.sh "$RUNNER_TEMP/pilot"
-          gzip -nc "$RUNNER_TEMP/pilot/download/qualification.json" | base64 -w 512 | sed 's/^/PILOT_V2_QUALIFICATION_GZIP /'
+          ls -lh "$RUNNER_TEMP/pilot/download/"
       - name: Retain the exact wheel, checksum and qualification
+        if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: qualified-desk-pilot-v2
+          name: desk-pilot-pg19-locales
           path: ${{ runner.temp }}/pilot/download/
           if-no-files-found: error
           retention-days: 30

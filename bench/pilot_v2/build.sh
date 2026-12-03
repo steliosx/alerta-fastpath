@@ -19,4 +19,10 @@ wheels=("$destination"/download/*.whl)
 "$py" -m pip install --no-deps --no-index "${wheels[0]}"
 "$py" -m pip check
 (cd "$destination/download" && sha256sum ./*.whl > SHA256SUMS)
-"$py" -I "$repo/bench/pilot_v2/qualify.py" --disposable-local --rig "$destination" > "$destination/download/qualification.json"
+expected=3f25e70e97e88f47aa4113f71740570a67441f78adc3bec09492fe81e848a0ef
+printf '%s  %s\n' "$expected" "${wheels[0]}" | sha256sum --check --status
+test "$(stat -c %s "${wheels[0]}")" -eq 214087
+for profile in libc-C-default libc-UTF8-default libc-UTF8-C-columns icu-en-US-default icu-en-US-C-columns; do
+    echo "Qualifying $profile" >&2
+    "$py" -I "$repo/bench/pilot_v2/qualify.py" --disposable-local --rig "$destination" --locale-profile "$profile" > "$destination/download/$profile.json"
+done
