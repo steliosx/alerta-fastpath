@@ -201,7 +201,7 @@ def timings(ms):
             "p99_ms": quantile(.99) if len(ms) >= 100 else None}
 
 
-def measure(ports, keys, sql, queries, pairs):
+def measure(ports, keys, sql, queries, pairs, *, drops_array=True):
     checks, samples, digests = {}, {}, {}
     for arm in ARMS:
         if wire_request(ports[arm], "/alerts/history?page-size=1")[0] not in (401, 403):
@@ -225,7 +225,8 @@ def measure(ports, keys, sql, queries, pairs):
         digests[label] = sha256(bodies[0]).digest()
         # psycopg2 receives text-format results. A DataRow has a four-byte
         # length for each field, even when the value is null.
-        omitted = int(sql(f"SELECT sum(4 + coalesce(octet_length(history::text), 0)) FROM {page}"))
+        omitted = (int(sql(f"SELECT sum(4 + coalesce(octet_length(history::text), 0)) FROM {page}"))
+                   if drops_array else 0)
         checks[label] = {"verified_rows": size, "http_body_bytes": len(bodies[0]),
                          "body_sha256": digests[label].hex(), "pg_datarow_bytes_removed": omitted}
         samples[label] = {arm: [] for arm in ARMS}
@@ -246,7 +247,21 @@ def measure(ports, keys, sql, queries, pairs):
 def run(lab, args):
     candidate = resolve_commit(args.candidate_commit) if args.candidate_commit else None
     source, queries = prepare_sources(lab, args.source_commit, candidate)
+    projection = candidate
+    if args.format_commit:
+        if not candidate:
+            raise ValueError("A formatting comparison requires a verified projection commit")
+        candidate = resolve_commit(args.format_commit)
+        changed = subprocess.check_output(
+            ["git", "-C", ROOT, "diff", "--name-only", projection, candidate, "--", "alerta"],
+            text=True).splitlines()
+        formatter = "alerta/utils/format.py"
+        if changed != [formatter]:
+            raise ValueError("The formatting candidate must change only the serializer")
+        (lab / "projected" / formatter).write_bytes(subprocess.check_output(
+            ["git", "-C", ROOT, "show", f"{candidate}:{formatter}"]))
     baseline = source
+    drops_array = True
     if args.reference_commit:
         if not candidate:
             raise ValueError("A stock comparison requires an exact Fastpath candidate commit")
@@ -254,8 +269,10 @@ def run(lab, args):
         (lab / "shipped").rename(lab / "candidate-base")
         export_application(lab, lab / "shipped", baseline)
         actual = compiled_statements(lab / "shipped")["cases"]
-        if any(actual[case]["shipped"] != queries[role] for role, case in ROLES.items()):
-            raise ValueError("The stock control uses different history selection or tenant predicates")
+        if all(actual[case]["shipped"] == remove_projection(queries[role]) for role, case in ROLES.items()):
+            drops_array = False
+        elif any(actual[case]["shipped"] != queries[role] for role, case in ROLES.items()):
+            raise ValueError("The reference uses different history selection or tenant predicates")
     (lab / "conf.py").write_text(
         f"BASE_URL = {URL_BASE!r}\nAUTH_REQUIRED = True\nALLOW_READONLY = False\n"
         "SIGNUP_ENABLED = False\nDEBUG = False\nADMIN_USERS = ['bench@example.invalid']\n"
@@ -276,8 +293,9 @@ def run(lab, args):
         sql("VACUUM ANALYZE alerts")
         with ExitStack() as stack:
             ports = {arm: stack.enter_context(api(arm, lab, env, keys["admin"])) for arm in ARMS}
-            results = measure(ports, keys, sql, queries, args.pairs)
-    return {"schema": 1, "source": source, "shipped_http_source": baseline, "candidate_commit": candidate,
+            results = measure(ports, keys, sql, queries, args.pairs, drops_array=drops_array)
+    return {"schema": 1, "source": source, "shipped_http_source": baseline, "projection_commit": projection,
+            "candidate_commit": candidate,
             "postgres": version, "python": sys.version.split()[0],
             "rows": args.rows, "pairs": args.pairs, "history_limit": 100, "application_factories": factories,
             "method": "Two exported Flask/Gunicorn backends, one synchronous worker per arm, direct PostgreSQL. "
@@ -296,7 +314,8 @@ def main():
     parser.add_argument("--disposable-local", action="store_true", required=True)
     parser.add_argument("--source-commit", default="HEAD")
     parser.add_argument("--candidate-commit", help="Verify the tested application against this exact candidate")
-    parser.add_argument("--reference-commit", help="Use this exact stock Alerta source for the shipped HTTP arm")
+    parser.add_argument("--reference-commit", help="Use this exact reference source for the shipped HTTP arm")
+    parser.add_argument("--format-commit", help="Apply the exact single-serializer change on top of the projection")
     parser.add_argument("--rows", type=int, choices=(1000, 100000), default=1000)
     parser.add_argument("--pairs", type=int, choices=(3, 6, 20, 100), default=20)
     args = parser.parse_args()
