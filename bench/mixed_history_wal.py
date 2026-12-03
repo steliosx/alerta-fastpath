@@ -39,9 +39,10 @@ def inspect_wal(cur, start, end):
             bucket[i] += val
     # Flush beyond the recorded interval. The marker is outside [start,end).
     cur.execute("SELECT pg_logical_emit_message(true,'fp_wal_fixture','end')")
-    cur.execute("""SELECT resource_manager,record_type,count,record_size,fpi_size,combined_size
-                    FROM pg_get_wal_stats(%s,%s,true) WHERE count>0
-                    ORDER BY combined_size DESC""", (start,end))
+    cur.execute("""SELECT resource_manager,record_type,count(*),sum(record_length-fpi_length)::bigint,
+                         sum(fpi_length)::bigint,sum(record_length)::bigint
+                    FROM pg_get_wal_records_info(%s,%s)
+                    GROUP BY 1,2 ORDER BY 6 DESC""", (start,end))
     classes = cur.fetchall()
     cur.execute("""
        WITH blocks AS (
