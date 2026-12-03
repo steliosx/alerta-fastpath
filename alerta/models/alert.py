@@ -717,3 +717,13 @@ class Alert:
 
     def from_timeout(self, text: str = '', timeout: int = None):
         return self.from_action(action='timeout', text=text, timeout=timeout)
+
+
+_STANDARD_PAGE_MODEL = {
+    name: vars(Alert)[name] for name in ('find_all', 'get_severity_status_counts', 'from_db', 'from_record')
+}
+
+
+def uses_standard_alert_page_model():
+    """Honor a Python site that replaces a legacy loader or physical row converter."""
+    return all(vars(Alert).get(name) is method for name, method in _STANDARD_PAGE_MODEL.items())
