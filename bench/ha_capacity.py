@@ -112,12 +112,15 @@ def accounting(attempts, rows):
     return result
 
 
-def reconcile(lab, site, attempts):
-    rows = lab.sql(site, """SELECT id,customer,status,
+def stored_desk_effects(lab, site, attempts):
+    return lab.sql(site, """SELECT id,customer,status,
         (SELECT count(*) FROM unnest(history) h WHERE h.type='ack' AND h.status='ack' AND h.id=a.id
            AND h.text='desk-'||a.id AND h."user"=%s),cardinality(history)
-        FROM alerts a WHERE id=ANY(%s)""", (USER, [entry.id for entry in attempts]))
-    return accounting(attempts, rows)
+        FROM alerts a WHERE id=ANY(%s) ORDER BY id""", (USER, [entry.id for entry in attempts]))
+
+
+def reconcile(lab, site, attempts):
+    return accounting(attempts, stored_desk_effects(lab, site, attempts))
 
 
 def observer(lab, stop):

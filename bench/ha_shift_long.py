@@ -24,12 +24,13 @@ import psycopg2
 from ha_capacity import (
     CUTOVER_LIMIT,
     ack,
+    accounting,
     add_lab_options,
     check_tenant,
     elapsed,
     http_path_samples,
     prepare_lab,
-    reconcile,
+    stored_desk_effects,
     routed,
     switch,
     wait_pair,
@@ -183,11 +184,16 @@ def export_app(lab):
     return dst
 
 
-def snapshot_ledger(lab, leader, desks, deliveries, decoy):
+def snapshot_ledger(lab, leader, desks, deliveries, decoy, journal):
     fence = wait_replay(lab, leader)
     all_rows = {s: lab.sql(s, STORE, (EVENT,)) for s in SITES}
     copies = {s: receipt_ledger(deliveries, rows) for s, rows in all_rows.items()}
-    acks = {s: reconcile(lab, s, desks) for s in SITES}
+    desk_rows = {s: stored_desk_effects(lab, s, desks) for s in SITES}
+    acks = {s: accounting(desks, rows) for s, rows in desk_rows.items()}
+    for table, by_site in (("desk_acks", desk_rows), ("sender_receipts", all_rows)):
+        for site, rows in by_site.items():
+            for i in range(0, len(rows), 100):
+                journal.record("replayed_rows", lane=table, site=site, offset=i, rows=rows[i : i + 100])
     decoys = {
         s: lab.sql(s, "SELECT customer,status,cardinality(history) FROM alerts WHERE id=%s", (decoy,))
         for s in SITES
@@ -202,6 +208,7 @@ def snapshot_ledger(lab, leader, desks, deliveries, decoy):
         },
         observed_stored_receipts=len(all_rows[leader]),
         same_sender_rows=all_rows["a"] == all_rows["b"],
+        same_desk_rows=desk_rows["a"] == desk_rows["b"],
         decoy=decoys,
     )
 
@@ -433,7 +440,7 @@ def run(directory, args, journal):
                 stop.set()
             pace = {name: job.result() for name, job in jobs.items()}
         active_seconds = elapsed(zero) / 1000
-        ledger = snapshot_ledger(lab, "a", desks, deliveries, decoy)
+        ledger = snapshot_ledger(lab, "a", desks, deliveries, decoy, journal)
         final_timeline = wait_pair(lab, "a")
         final_voters = lab.voters()
         check_tenant(lab, key, decoy, "a")
@@ -442,11 +449,7 @@ def run(directory, args, journal):
         checked = [e for phase in steady for bysite in phase["channels"].values() for e in bysite.values()]
         results = ledger["desk_acks"]
         sends = ledger["senders"]
-        healthy_budget = all(
-            0 < p["sampled_total_connections_max"] <= 4
-            for p in steady
-            if p["sampled_total_connections_max"] is not None
-        )
+        healthy_budget = all(0 < (p["sampled_total_connections_max"] or 0) <= 4 for p in steady)
         unexpected = [
             e
             for e in events
@@ -495,7 +498,8 @@ def run(directory, args, journal):
             both_new_writer_routes=all(
                 all(ms is not None for ms in c["first_confirmed_from_new_primary_ms"].values()) for c in cuts
             ),
-            equal_desk_effects=results["a"] == results["b"]
+            equal_desk_effects=ledger["same_desk_rows"]
+            and results["a"] == results["b"]
             and not results["a"]["accepted_lost_ids"]
             and not results["a"]["invalid_ids"],
             equal_sender_effects=ledger["same_sender_rows"]

@@ -4,6 +4,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
+from audit_ha_shift_long import audit
 from ha_sender_burst import worker_matches
 from ha_shift_long import export_app, paced, phase_of, summarize
 from ha_topology import Topology
@@ -53,6 +54,44 @@ class LongShiftTests(unittest.TestCase):
         stats = summarize(rows)
         self.assertEqual((stats["ok"], stats["p95_ok_ms"], stats["errors"]), (20, 19, 1))
         self.assertIsNone(summarize(rows[:15])["p95_ok_ms"])
+
+    def test_offline_audit_rechecks_both_actual_member_rows(self):
+        head = dict(verdict="PASS", switches=[], configured_seconds=150, active_seconds=150.1)
+        events = [
+            dict(kind="workload_start", utc="2026-12-03T00:00:00+00:00"),
+            dict(kind="finished", utc="2026-12-03T00:02:31+00:00"),
+            dict(kind="progress", elapsed_ms=150000),
+            dict(kind="desk_receipt", id="a", accepted=True),
+            dict(
+                kind="sender_receipt",
+                state="accepted",
+                alert_id="provider-alert",
+                server_receipt="r1",
+                receipt=dict(provider_id="p", tenant="east", resource="synthetic", source_sent_utc="sent"),
+            ),
+        ]
+        for site in ("a", "b"):
+            events.extend(
+                [
+                    dict(
+                        kind="replayed_rows",
+                        site=site,
+                        lane="sender_receipts",
+                        offset=0,
+                        rows=[["provider-alert", "east", "synthetic", "p", "sent", 0, "r1", 1]],
+                    ),
+                    dict(
+                        kind="replayed_rows",
+                        site=site,
+                        lane="desk_acks",
+                        offset=0,
+                        rows=[["a", "west", "ack", 1, 2]],
+                    ),
+                ]
+            )
+        self.assertEqual(audit(head, events)["verdict"], "PASS")
+        events[-1]["rows"][0][3] = 2
+        self.assertIn("members differ in desk_acks", audit(head, events)["mismatches"])
 
     def test_long_run_keeps_writer_identity_and_credentials_through_both_promotions(self):
         self.assertTrue(worker_matches("b-app2", True, "sender", ("a", "b")))

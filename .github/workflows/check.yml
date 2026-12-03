@@ -129,10 +129,16 @@ jobs:
             --disposable-local --seconds "$seconds" --pg-bin /usr/lib/postgresql/16/bin \
             --haproxy "$RUNNER_TEMP/haproxy-3.4.7/haproxy" --rtt-ms 50 --app-probe keep-alive \
             --journal "$RUNNER_TEMP/ha-shift.jsonl" --summary "$RUNNER_TEMP/ha-shift.json"
+      - name: Independently reconcile the captured database rows and operator ledger
+        run: |
+          .venv/bin/python bench/audit_ha_shift_long.py "$RUNNER_TEMP/ha-shift.json" "$RUNNER_TEMP/ha-shift.jsonl" > "$RUNNER_TEMP/ha-audit.json"
       - name: Preserve sanitized final or partial evidence
         if: always()
         run: |
           set -euo pipefail
+          if [[ -s "$RUNNER_TEMP/ha-audit.json" ]]; then
+            gzip -nc "$RUNNER_TEMP/ha-audit.json" | base64 -w 512 | sed 's/^/FASTPATH_HA_SHIFT_AUDIT_GZIP /'
+          fi
           for format in json jsonl; do
             path="$RUNNER_TEMP/ha-shift.$format"
             if [[ -s "$path" ]]; then
