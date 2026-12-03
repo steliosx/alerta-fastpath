@@ -100,6 +100,22 @@ class QueueTest(TestCase):
         queue.queue_page(MultiDict({'service-contains': 'not-found', 'page-size': '10'}))
         self.assertNotIn('_queue_single_customer', self.db.get_operator_queue.call_args.args[0].vars)
 
+    def test_exact_status_or_severity_hints_only_one_shipped_customer_scope(self):
+        self.app.config['FASTPATH_FILTERED_CUSTOMER_QUEUE'] = True
+        for field, value in [('status', 'open'), ('severity', 'critical')]:
+            with self.subTest(field=field):
+                g.customers = ['west']
+                query = queue._filtered_query(MultiDict(), {field: [value]}, '2026-01-01', ordered_page=True)
+                self.assertEqual(query.vars['_queue_single_customer'], 'west')
+                self.assertEqual(query.vars['customers'], ['west'])
+                self.assertEqual(query.vars['_queue_'+field], value)
+                for scope, filters in ((['west','east'], {field: [value]}), ([], {field: [value]}),
+                                       (['west'],{field: [value, 'another']}), (['west'],{'resource':['node']}),
+                                       (['west'],{'status':['open'], 'severity':['major']})):
+                    g.customers = scope
+                    fallback = queue._filtered_query(MultiDict(), filters, '2026-01-01', ordered_page=True)
+                    self.assertNotIn('_queue_single_customer', fallback.vars)
+
     def test_custom_customer_query_builder_keeps_its_visibility_semantics(self):
         class Custom(Alerts):
             @staticmethod
