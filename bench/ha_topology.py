@@ -119,6 +119,9 @@ defaults
 
 
 class Topology:
+    application_source = ROOT
+    extra_app_config = ""
+
     def __init__(self, directory, args):
         self.root = directory
         self.args = args
@@ -255,7 +258,7 @@ DEBUG = False
 ADMIN_USERS = [{USER!r}]
 FASTPATH_POOL_SIZE = int(os.getenv('LAB_POOL_SIZE', 0))
 FASTPATH_POOL_TIMEOUT = 3
-""")
+""" + self.extra_app_config)
         (self.root / "lab_app.py").write_text("""import os
 from pathlib import Path
 import alerta
@@ -275,7 +278,7 @@ def create_app():
         return response
     return app
 """)
-        env = dict(self.env, PYTHONPATH=str(ROOT), PYTHONNOUSERSITE="1", PGUSER="fp_app", PGPASSWORD=self.secret["app"],
+        env = dict(self.env, PYTHONPATH=str(self.application_source), PYTHONNOUSERSITE="1", PGUSER="fp_app", PGPASSWORD=self.secret["app"],
                    SECRET_KEY=self.secret["api"], ALERTA_SVR_CONF_FILE=str(conf), PGCONNECT_TIMEOUT="2",
                    DATABASE_URL=f"postgresql://{address(self.ports['a', 'pg'])}/fastpath?sslmode=disable")
         key = command([str(Path(sys.executable).parent / "alertad"), "key", "--username", USER, "--scope", "read:alerts",

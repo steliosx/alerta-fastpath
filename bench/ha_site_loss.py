@@ -285,7 +285,7 @@ def exercise(lab, stack, report):
     report.update(other_tenant_unchanged_and_hidden_at_both_desks=True, demonstrated_returned_200_loss=True)
 
 
-def main():
+def main(*, experiment=exercise, topology=LossTopology, success="DEMONSTRATED_ASYNC_ACK_LOSS"):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--disposable-local", action="store_true", required=True)
     parser.add_argument("--pg-bin", type=Path, required=True)
@@ -339,14 +339,14 @@ def main():
                 with ExitStack() as stack:
                     signal.alarm(240)
                     try:
-                        exercise(LossTopology(path, args), stack, report)
+                        experiment(topology(path, args), stack, report)
                     finally:
                         signal.alarm(0)
             finally:
                 if logs:
                     for file in path.glob("*.log"):
                         shutil.copyfile(file, logs / file.name)
-        report["verdict"] = "DEMONSTRATED_ASYNC_ACK_LOSS"
+        report["verdict"] = success
     except (Exception, KeyboardInterrupt) as exc:
         report["error_type"] = type(exc).__name__
         if isinstance(exc, (RuntimeError, InterruptedError)):
@@ -356,7 +356,7 @@ def main():
             signal.signal(sig, previous)
         report["finished_utc"] = datetime.now(timezone.utc).isoformat()
         print(json.dumps(report, indent=2))
-    return 0 if report["verdict"] == "DEMONSTRATED_ASYNC_ACK_LOSS" else 1
+    return 0 if report["verdict"] == success else 1
 
 
 if __name__ == "__main__":
