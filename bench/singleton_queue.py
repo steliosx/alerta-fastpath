@@ -5,6 +5,7 @@ from collections import Counter
 from contextlib import closing
 from hashlib import sha256
 from http.client import HTTPConnection
+from inspect import signature
 import json
 from pathlib import Path
 from statistics import median
@@ -62,14 +63,19 @@ def capture(source):
             statements[principal] = {}
             for case, filters in CASES.items():
                 search, pickers = _filters(MultiDict(filters), set())
-                query = _filtered_query(search, pickers, CUTOFF)
-                item = dict(where=query.where, vars=query.vars)
+                plain = _filtered_query(search, pickers, CUTOFF)
+                page_query = (
+                    _filtered_query(search, pickers, CUTOFF, ordered_page=True)
+                    if "ordered_page" in signature(_filtered_query).parameters
+                    else plain
+                )
+                item = dict(where=page_query.where, vars=page_query.vars)
                 with patch.object(db, "_fetchall", return_value=[]) as fetched:
-                    db.get_operator_queue(query, 11)
+                    db.get_operator_queue(page_query, 11)
                     fetched.assert_called_once()
                     item["page"] = fetched.call_args.args
                     fetched.reset_mock()
-                    db.get_severity_status_counts(query)
+                    db.get_severity_status_counts(plain)
                     fetched.assert_called_once()
                     item["count"] = fetched.call_args.args
                 statements[principal][case] = item
@@ -285,7 +291,7 @@ def run(args):
                 for name, cases in shapes[version].items():
                     observed[name] = {}
                     for case, stmt in cases.items():
-                        check_shape(stmt, name, version == "candidate")
+                        check_shape(stmt, name, version == "candidate" and case == "plain")
                         observed[name][case] = truth(cur, stmt)
                 scope_check(observed)
                 if version == "shipped":
@@ -293,8 +299,19 @@ def run(args):
                 elif observed != oracle:
                     raise ValueError("Full ID digest, page ordering or counts changed")
         for name, scope in SCOPES.items():
-            if len(scope) != 1 and shapes["shipped"][name] != shapes["candidate"][name]:
-                raise ValueError("Multiple-customer or global SQL/bindings changed")
+            for case in CASES:
+                reference, candidate = (shapes[version][name][case] for version in ("shipped", "candidate"))
+                if reference["count"] != candidate["count"]:
+                    raise ValueError("Count SQL/bindings changed")
+                if (len(scope) != 1 or case != "plain") and reference["page"] != candidate["page"]:
+                    raise ValueError("Fallback page SQL/bindings changed")
+        result["queries_verified"] = {
+            "identical_count_sql_and_bindings": len(SCOPES) * len(CASES),
+            "identical_page_sql_and_bindings": sum(
+                len(scope) != 1 or case != "plain" for scope in SCOPES.values() for case in CASES
+            ),
+            "scalar_plain_page_scopes": [name for name, scope in SCOPES.items() if len(scope) == 1],
+        }
         result["truth"] = {
             p: {
                 c: {k: v for k, v in t.items() if k in ("count", "ids_sha256", "customers")}
