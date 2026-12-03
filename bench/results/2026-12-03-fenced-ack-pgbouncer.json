@@ -1,0 +1,192 @@
+{
+  "verdict": "VERIFIED_ON_PROMOTED_TIMELINE",
+  "started_utc": "2026-12-03T05:33:47.035701+00:00",
+  "source": "2b18412a6f35a86a80fa108a3619078ba3b9749c",
+  "arm": "pgbouncer",
+  "injected_rtt_ms": 50,
+  "rows": 1000,
+  "app_probe": "keep-alive",
+  "procedure": "disconnect_WAL_then_original_writer_and_local_DCS_loss",
+  "max_trial_seconds": 240,
+  "versions": {
+    "postgres": "postgres (PostgreSQL) 16.16 (Ubuntu 16.16-1.pgdg24.04+1)",
+    "etcd": "etcd Version: 3.4.30",
+    "patroni": "patroni 3.2.2",
+    "haproxy": "HAProxy version 3.4.7-8872a26 2026/10/14 - https://haproxy.org/",
+    "gunicorn": "gunicorn (version 27.0.1)",
+    "pgbouncer": "PgBouncer 1.22.0"
+  },
+  "app": "b8bd741adaecc9a5a2874ee0d7c83933a8f73173",
+  "calibration_ms": {
+    "local": 1.4736509999977443,
+    "remote": 51.934786000003896
+  },
+  "healthy_replay_fence": "0/35FFB28",
+  "before_gap_on_both": {
+    "retained": {
+      "status": "ack",
+      "history_entries": 2,
+      "matching_acks": 1,
+      "receipt": "completed"
+    },
+    "pending": {
+      "status": "open",
+      "history_entries": 1,
+      "matching_acks": 0,
+      "receipt": "pending"
+    },
+    "lost": {
+      "status": "open",
+      "history_entries": 1,
+      "matching_acks": 0,
+      "receipt": null
+    }
+  },
+  "old_writer_before_loss": {
+    "retained": {
+      "status": "ack",
+      "history_entries": 2,
+      "matching_acks": 1,
+      "receipt": "completed"
+    },
+    "pending": {
+      "status": "open",
+      "history_entries": 1,
+      "matching_acks": 0,
+      "receipt": "pending"
+    },
+    "lost": {
+      "status": "ack",
+      "history_entries": 2,
+      "matching_acks": 1,
+      "receipt": "completed"
+    }
+  },
+  "original_http": {
+    "retained": {
+      "http": 200,
+      "state": "completed",
+      "app": "a-app2",
+      "errors": null,
+      "latency_ms": 70.11
+    },
+    "pending": {
+      "http": 503,
+      "state": "busy",
+      "app": "a-app2",
+      "errors": null,
+      "latency_ms": 5011.353
+    },
+    "lost": {
+      "http": 200,
+      "state": "completed",
+      "app": "a-app1",
+      "errors": null,
+      "latency_ms": 69.914
+    }
+  },
+  "gap_bytes": 2280,
+  "fencing": {
+    "old_supervisor_exited": true,
+    "old_dcs_member_exited": true,
+    "old_postmaster_exited": true,
+    "old_listeners_closed": true,
+    "survivor_still_in_recovery_ms": 14.392
+  },
+  "timelines": [
+    "00000001",
+    "00000002"
+  ],
+  "quorum": {
+    "b": {
+      "leader": "b",
+      "revision": 25
+    },
+    "c": {
+      "leader": "b",
+      "revision": 25
+    }
+  },
+  "verified_routing_after_loss_ms": 36301.638,
+  "retained_conflict": {
+    "http": 409,
+    "state": null,
+    "app": "b-app2",
+    "errors": [
+      "ack_intent_conflict"
+    ],
+    "latency_ms": 62.308
+  },
+  "same_intent_retries": {
+    "retained": [
+      {
+        "http": 200,
+        "state": "completed",
+        "app": "b-app2",
+        "errors": null,
+        "latency_ms": 61.377
+      },
+      {
+        "http": 200,
+        "state": "completed",
+        "app": "b-app2",
+        "errors": null,
+        "latency_ms": 10.728
+      }
+    ],
+    "pending": [
+      {
+        "http": 200,
+        "state": "completed",
+        "app": "b-app2",
+        "errors": null,
+        "latency_ms": 64.608
+      },
+      {
+        "http": 200,
+        "state": "completed",
+        "app": "b-app2",
+        "errors": null,
+        "latency_ms": 10.685
+      }
+    ],
+    "lost": [
+      {
+        "http": 200,
+        "state": "completed",
+        "app": "b-app2",
+        "errors": null,
+        "latency_ms": 63.849
+      },
+      {
+        "http": 200,
+        "state": "completed",
+        "app": "b-app2",
+        "errors": null,
+        "latency_ms": 9.986
+      }
+    ]
+  },
+  "survivor_after_retries": {
+    "retained": {
+      "status": "ack",
+      "history_entries": 2,
+      "matching_acks": 1,
+      "receipt": "completed"
+    },
+    "pending": {
+      "status": "ack",
+      "history_entries": 2,
+      "matching_acks": 1,
+      "receipt": "completed"
+    },
+    "lost": {
+      "status": "ack",
+      "history_entries": 2,
+      "matching_acks": 1,
+      "receipt": "completed"
+    }
+  },
+  "foreign_row_unchanged": true,
+  "finished_utc": "2026-12-03T05:35:04.317701+00:00"
+}
