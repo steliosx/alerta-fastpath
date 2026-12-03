@@ -1,0 +1,543 @@
+{
+  "verdict": "PASS",
+  "sources": [
+    "e5bf89d23ec418a22bf03a62b74a9610dc056abe",
+    "b64cd94f6d99857ef6d46bde042545d77d408867"
+  ],
+  "configured_downstream_kib_s": 256,
+  "measured_responses_per_arm": 1152,
+  "table": {
+    "control": {
+      "generic/1/local_identity/default": {
+        "n": 48,
+        "encoding": "identity",
+        "median_body_bytes": 1267.0,
+        "median_ms": 5.386,
+        "p95_ms": 7.449,
+        "sequential_per_second": [
+          163.034,
+          167.279
+        ]
+      },
+      "generic/1/local_identity/minimal": {
+        "n": 48,
+        "encoding": "identity",
+        "median_body_bytes": 1267.0,
+        "median_ms": 4.947,
+        "p95_ms": 13.912,
+        "sequential_per_second": [
+          167.828,
+          175.733
+        ]
+      },
+      "generic/1/wan_gzip/default": {
+        "n": 48,
+        "encoding": "gzip",
+        "median_body_bytes": 594.0,
+        "median_ms": 61.68,
+        "p95_ms": 76.326,
+        "sequential_per_second": [
+          15.201,
+          15.923
+        ]
+      },
+      "generic/1/wan_gzip/minimal": {
+        "n": 48,
+        "encoding": "gzip",
+        "median_body_bytes": 595.0,
+        "median_ms": 61.422,
+        "p95_ms": 80.17,
+        "sequential_per_second": [
+          14.108,
+          16.288
+        ]
+      },
+      "generic/1/wan_identity/default": {
+        "n": 48,
+        "encoding": "identity",
+        "median_body_bytes": 1265.0,
+        "median_ms": 63.401,
+        "p95_ms": 74.928,
+        "sequential_per_second": [
+          15.274,
+          15.698
+        ]
+      },
+      "generic/1/wan_identity/minimal": {
+        "n": 48,
+        "encoding": "identity",
+        "median_body_bytes": 1265.0,
+        "median_ms": 64.059,
+        "p95_ms": 76.25,
+        "sequential_per_second": [
+          14.973,
+          15.331
+        ]
+      },
+      "generic/100/local_identity/default": {
+        "n": 48,
+        "encoding": "identity",
+        "median_body_bytes": 37008.0,
+        "median_ms": 8.762,
+        "p95_ms": 19.782,
+        "sequential_per_second": [
+          100.434,
+          104.186
+        ]
+      },
+      "generic/100/local_identity/minimal": {
+        "n": 48,
+        "encoding": "identity",
+        "median_body_bytes": 37008.0,
+        "median_ms": 9.112,
+        "p95_ms": 21.285,
+        "sequential_per_second": [
+          96.281,
+          101.252
+        ]
+      },
+      "generic/100/wan_gzip/default": {
+        "n": 48,
+        "encoding": "gzip",
+        "median_body_bytes": 7705.0,
+        "median_ms": 93.853,
+        "p95_ms": 120.357,
+        "sequential_per_second": [
+          10.076,
+          10.425
+        ]
+      },
+      "generic/100/wan_gzip/minimal": {
+        "n": 48,
+        "encoding": "gzip",
+        "median_body_bytes": 7704.0,
+        "median_ms": 93.881,
+        "p95_ms": 254.301,
+        "sequential_per_second": [
+          8.051,
+          8.742
+        ]
+      },
+      "generic/100/wan_identity/default": {
+        "n": 48,
+        "encoding": "identity",
+        "median_body_bytes": 37006.0,
+        "median_ms": 205.21,
+        "p95_ms": 294.422,
+        "sequential_per_second": [
+          4.451,
+          4.843
+        ]
+      },
+      "generic/100/wan_identity/minimal": {
+        "n": 48,
+        "encoding": "identity",
+        "median_body_bytes": 37006.0,
+        "median_ms": 204.935,
+        "p95_ms": 227.943,
+        "sequential_per_second": [
+          4.694,
+          4.846
+        ]
+      },
+      "zabbix/1/local_identity/default": {
+        "n": 48,
+        "encoding": "identity",
+        "median_body_bytes": 1331.0,
+        "median_ms": 5.195,
+        "p95_ms": 6.637,
+        "sequential_per_second": [
+          179.667,
+          191.416
+        ]
+      },
+      "zabbix/1/local_identity/minimal": {
+        "n": 48,
+        "encoding": "identity",
+        "median_body_bytes": 1331.0,
+        "median_ms": 5.662,
+        "p95_ms": 9.35,
+        "sequential_per_second": [
+          148.053,
+          172.943
+        ]
+      },
+      "zabbix/1/wan_gzip/default": {
+        "n": 48,
+        "encoding": "gzip",
+        "median_body_bytes": 615.0,
+        "median_ms": 61.817,
+        "p95_ms": 103.671,
+        "sequential_per_second": [
+          14.587,
+          15.179
+        ]
+      },
+      "zabbix/1/wan_gzip/minimal": {
+        "n": 48,
+        "encoding": "gzip",
+        "median_body_bytes": 615.0,
+        "median_ms": 62.213,
+        "p95_ms": 73.418,
+        "sequential_per_second": [
+          15.461,
+          15.775
+        ]
+      },
+      "zabbix/1/wan_identity/default": {
+        "n": 48,
+        "encoding": "identity",
+        "median_body_bytes": 1329.0,
+        "median_ms": 63.82,
+        "p95_ms": 97.844,
+        "sequential_per_second": [
+          13.889,
+          14.604
+        ]
+      },
+      "zabbix/1/wan_identity/minimal": {
+        "n": 48,
+        "encoding": "identity",
+        "median_body_bytes": 1329.0,
+        "median_ms": 63.789,
+        "p95_ms": 92.536,
+        "sequential_per_second": [
+          14.056,
+          15.004
+        ]
+      },
+      "zabbix/100/local_identity/default": {
+        "n": 48,
+        "encoding": "identity",
+        "median_body_bytes": 38359.0,
+        "median_ms": 9.107,
+        "p95_ms": 68.159,
+        "sequential_per_second": [
+          42.259,
+          101.791
+        ]
+      },
+      "zabbix/100/local_identity/minimal": {
+        "n": 48,
+        "encoding": "identity",
+        "median_body_bytes": 38359.0,
+        "median_ms": 8.873,
+        "p95_ms": 23.273,
+        "sequential_per_second": [
+          68.621,
+          99.134
+        ]
+      },
+      "zabbix/100/wan_gzip/default": {
+        "n": 48,
+        "encoding": "gzip",
+        "median_body_bytes": 7741.0,
+        "median_ms": 93.515,
+        "p95_ms": 216.826,
+        "sequential_per_second": [
+          9.185,
+          9.303
+        ]
+      },
+      "zabbix/100/wan_gzip/minimal": {
+        "n": 48,
+        "encoding": "gzip",
+        "median_body_bytes": 7741.0,
+        "median_ms": 93.522,
+        "p95_ms": 174.348,
+        "sequential_per_second": [
+          9.661,
+          9.828
+        ]
+      },
+      "zabbix/100/wan_identity/default": {
+        "n": 48,
+        "encoding": "identity",
+        "median_body_bytes": 38357.0,
+        "median_ms": 210.207,
+        "p95_ms": 223.428,
+        "sequential_per_second": [
+          4.653,
+          4.679
+        ]
+      },
+      "zabbix/100/wan_identity/minimal": {
+        "n": 48,
+        "encoding": "identity",
+        "median_body_bytes": 38357.0,
+        "median_ms": 211.495,
+        "p95_ms": 317.904,
+        "sequential_per_second": [
+          4.322,
+          4.579
+        ]
+      }
+    },
+    "candidate": {
+      "generic/1/local_identity/default": {
+        "n": 48,
+        "encoding": "identity",
+        "median_body_bytes": 1267.0,
+        "median_ms": 5.357,
+        "p95_ms": 66.431,
+        "sequential_per_second": [
+          66.46,
+          180.535
+        ]
+      },
+      "generic/1/local_identity/minimal": {
+        "n": 48,
+        "encoding": "identity",
+        "median_body_bytes": 62.0,
+        "median_ms": 5.353,
+        "p95_ms": 8.484,
+        "sequential_per_second": [
+          146.913,
+          191.402
+        ]
+      },
+      "generic/1/wan_gzip/default": {
+        "n": 48,
+        "encoding": "gzip",
+        "median_body_bytes": 593.0,
+        "median_ms": 61.236,
+        "p95_ms": 66.596,
+        "sequential_per_second": [
+          15.863,
+          16.311
+        ]
+      },
+      "generic/1/wan_gzip/minimal": {
+        "n": 48,
+        "encoding": "identity",
+        "median_body_bytes": 62.0,
+        "median_ms": 59.433,
+        "p95_ms": 61.428,
+        "sequential_per_second": [
+          15.936,
+          16.845
+        ]
+      },
+      "generic/1/wan_identity/default": {
+        "n": 48,
+        "encoding": "identity",
+        "median_body_bytes": 1265.0,
+        "median_ms": 63.139,
+        "p95_ms": 65.247,
+        "sequential_per_second": [
+          15.71,
+          15.798
+        ]
+      },
+      "generic/1/wan_identity/minimal": {
+        "n": 48,
+        "encoding": "identity",
+        "median_body_bytes": 62.0,
+        "median_ms": 59.174,
+        "p95_ms": 61.715,
+        "sequential_per_second": [
+          16.768,
+          16.845
+        ]
+      },
+      "generic/100/local_identity/default": {
+        "n": 48,
+        "encoding": "identity",
+        "median_body_bytes": 37008.0,
+        "median_ms": 8.733,
+        "p95_ms": 13.061,
+        "sequential_per_second": [
+          77.785,
+          108.645
+        ]
+      },
+      "generic/100/local_identity/minimal": {
+        "n": 48,
+        "encoding": "identity",
+        "median_body_bytes": 62.0,
+        "median_ms": 7.463,
+        "p95_ms": 10.707,
+        "sequential_per_second": [
+          96.503,
+          128.468
+        ]
+      },
+      "generic/100/wan_gzip/default": {
+        "n": 48,
+        "encoding": "gzip",
+        "median_body_bytes": 7705.0,
+        "median_ms": 93.65,
+        "p95_ms": 197.909,
+        "sequential_per_second": [
+          8.947,
+          10.158
+        ]
+      },
+      "generic/100/wan_gzip/minimal": {
+        "n": 48,
+        "encoding": "identity",
+        "median_body_bytes": 62.0,
+        "median_ms": 61.596,
+        "p95_ms": 71.259,
+        "sequential_per_second": [
+          13.788,
+          16.241
+        ]
+      },
+      "generic/100/wan_identity/default": {
+        "n": 48,
+        "encoding": "identity",
+        "median_body_bytes": 37006.0,
+        "median_ms": 204.609,
+        "p95_ms": 226.691,
+        "sequential_per_second": [
+          4.792,
+          4.889
+        ]
+      },
+      "generic/100/wan_identity/minimal": {
+        "n": 48,
+        "encoding": "identity",
+        "median_body_bytes": 62.0,
+        "median_ms": 61.139,
+        "p95_ms": 63.906,
+        "sequential_per_second": [
+          14.704,
+          16.254
+        ]
+      },
+      "zabbix/1/local_identity/default": {
+        "n": 48,
+        "encoding": "identity",
+        "median_body_bytes": 1331.0,
+        "median_ms": 5.287,
+        "p95_ms": 8.619,
+        "sequential_per_second": [
+          158.519,
+          183.91
+        ]
+      },
+      "zabbix/1/local_identity/minimal": {
+        "n": 48,
+        "encoding": "identity",
+        "median_body_bytes": 62.0,
+        "median_ms": 5.223,
+        "p95_ms": 8.467,
+        "sequential_per_second": [
+          167.086,
+          183.147
+        ]
+      },
+      "zabbix/1/wan_gzip/default": {
+        "n": 48,
+        "encoding": "gzip",
+        "median_body_bytes": 616.0,
+        "median_ms": 62.087,
+        "p95_ms": 98.969,
+        "sequential_per_second": [
+          14.22,
+          15.485
+        ]
+      },
+      "zabbix/1/wan_gzip/minimal": {
+        "n": 48,
+        "encoding": "identity",
+        "median_body_bytes": 62.0,
+        "median_ms": 59.169,
+        "p95_ms": 74.077,
+        "sequential_per_second": [
+          13.861,
+          16.757
+        ]
+      },
+      "zabbix/1/wan_identity/default": {
+        "n": 48,
+        "encoding": "identity",
+        "median_body_bytes": 1329.0,
+        "median_ms": 63.844,
+        "p95_ms": 90.669,
+        "sequential_per_second": [
+          14.987,
+          15.407
+        ]
+      },
+      "zabbix/1/wan_identity/minimal": {
+        "n": 48,
+        "encoding": "identity",
+        "median_body_bytes": 62.0,
+        "median_ms": 59.121,
+        "p95_ms": 103.27,
+        "sequential_per_second": [
+          13.03,
+          16.912
+        ]
+      },
+      "zabbix/100/local_identity/default": {
+        "n": 48,
+        "encoding": "identity",
+        "median_body_bytes": 38359.0,
+        "median_ms": 9.653,
+        "p95_ms": 18.008,
+        "sequential_per_second": [
+          67.446,
+          88.437
+        ]
+      },
+      "zabbix/100/local_identity/minimal": {
+        "n": 48,
+        "encoding": "identity",
+        "median_body_bytes": 62.0,
+        "median_ms": 8.309,
+        "p95_ms": 33.124,
+        "sequential_per_second": [
+          36.612,
+          112.577
+        ]
+      },
+      "zabbix/100/wan_gzip/default": {
+        "n": 48,
+        "encoding": "gzip",
+        "median_body_bytes": 7743.0,
+        "median_ms": 93.54,
+        "p95_ms": 96.214,
+        "sequential_per_second": [
+          10.457,
+          10.658
+        ]
+      },
+      "zabbix/100/wan_gzip/minimal": {
+        "n": 48,
+        "encoding": "identity",
+        "median_body_bytes": 62.0,
+        "median_ms": 60.973,
+        "p95_ms": 63.916,
+        "sequential_per_second": [
+          14.657,
+          16.398
+        ]
+      },
+      "zabbix/100/wan_identity/default": {
+        "n": 48,
+        "encoding": "identity",
+        "median_body_bytes": 38357.0,
+        "median_ms": 209.867,
+        "p95_ms": 230.749,
+        "sequential_per_second": [
+          4.674,
+          4.716
+        ]
+      },
+      "zabbix/100/wan_identity/minimal": {
+        "n": 48,
+        "encoding": "identity",
+        "median_body_bytes": 62.0,
+        "median_ms": 61.77,
+        "p95_ms": 112.222,
+        "sequential_per_second": [
+          14.473,
+          14.675
+        ]
+      }
+    }
+  }
+}
