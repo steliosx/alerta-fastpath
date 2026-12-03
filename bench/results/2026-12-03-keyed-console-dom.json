@@ -1,0 +1,64 @@
+{
+  "base": "f8a02ca1cc5b97fa9f1346b44987a5ef83c7bd0e",
+  "browser": "Chromium 158.0.8127.107 Omarchy",
+  "source_sha256": {
+    "control": "51aa939e91e2862495445e011c651c6551ecab18599888314dba267af72e51f1",
+    "candidate": "c7e7390cb29b077b85431790c8735d0242458e4b16370178a54f4d7528690d1f"
+  },
+  "control": {
+    "25": {
+      "added": 2500,
+      "removed": 2500,
+      "changedCells": 0,
+      "retained": 0,
+      "focusAfterUpdate": false,
+      "focusAfterMove": false,
+      "unchangedMutations": 1
+    },
+    "100": {
+      "added": 10000,
+      "removed": 10000,
+      "changedCells": 0,
+      "retained": 0,
+      "focusAfterUpdate": false,
+      "focusAfterMove": false,
+      "unchangedMutations": 1
+    },
+    "guards": {
+      "malformedOrderRejected": true,
+      "pendingBlocksSecondWrite": true,
+      "ambiguousBlocksSecondWrite": true,
+      "current204Unlocks": true,
+      "previousSessionResultDiscarded": true,
+      "signoutRetainedRows": 0
+    }
+  },
+  "candidate": {
+    "25": {
+      "added": 0,
+      "removed": 0,
+      "changedCells": 100,
+      "retained": 25,
+      "focusAfterUpdate": true,
+      "focusAfterMove": true,
+      "unchangedMutations": 0
+    },
+    "100": {
+      "added": 0,
+      "removed": 0,
+      "changedCells": 100,
+      "retained": 100,
+      "focusAfterUpdate": true,
+      "focusAfterMove": true,
+      "unchangedMutations": 0
+    },
+    "guards": {
+      "malformedOrderRejected": true,
+      "pendingBlocksSecondWrite": true,
+      "ambiguousBlocksSecondWrite": true,
+      "current204Unlocks": true,
+      "previousSessionResultDiscarded": true,
+      "signoutRetainedRows": 0
+    }
+  }
+}
