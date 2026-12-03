@@ -225,6 +225,9 @@ class Database(Base):
     def get_counts_by_status(self, query=None):
         raise NotImplementedError
 
+    def get_counted_first_alert_page(self, query, raw_data, history, size):
+        return NotImplemented
+
     def get_severity_status_counts(self, query=None):
         return self.get_counts_by_severity(query), self.get_counts_by_status(query)
 

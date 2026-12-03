@@ -604,22 +604,64 @@ class Backend(Database):
         """.format(limit=current_app.config['HISTORY_LIMIT'])
         return self._updateone(update, {'id': id, 'like_id': id + '%', 'history': history}, returning=True)
 
-    def get_alerts(self, query=None, raw_data=False, history=False, page=None, page_size=None):
-        query = query or Query()
+    @staticmethod
+    def _alert_projection(raw_data, history):
         if raw_data and history:
-            select = '*'
-        else:
-            select = (
-                'id, resource, event, environment, severity, correlate, status, service, "group", value, "text",'
-                + 'tags, attributes, origin, type, create_time, timeout, {raw_data}, customer, duplicate_count, repeat,'
-                + 'previous_severity, trend_indication, receive_time, last_receive_id, last_receive_time, update_time,'
-                + '{history}'
-            ).format(
-                raw_data='raw_data' if raw_data else 'NULL as raw_data',
-                history='history' if history else 'array[]::history[] as history'
-            )
+            return '*'
+        return (
+            'id, resource, event, environment, severity, correlate, status, service, "group", value, "text",'
+            + 'tags, attributes, origin, type, create_time, timeout, {raw_data}, customer, duplicate_count, repeat,'
+            + 'previous_severity, trend_indication, receive_time, last_receive_id, last_receive_time, update_time,'
+            + '{history}'
+        ).format(
+            raw_data='raw_data' if raw_data else 'NULL as raw_data',
+            history='history' if history else 'array[]::history[] as history'
+        )
 
-        return self._select_alert_page(query, select, page, page_size)
+    def get_alerts(self, query=None, raw_data=False, history=False, page=None, page_size=None):
+        return self._select_alert_page(query or Query(), self._alert_projection(raw_data, history), page, page_size)
+
+    def get_counted_first_alert_page(self, query, raw_data, history, size):
+        # Custom database loaders and distributions retain their own call sequence.
+        if type(self) is not Backend and type(self).__bases__ != (Backend, Database):
+            return NotImplemented
+        if (raw_data and history) or type(query.vars) is not dict or '_counted_limit' in query.vars:
+            return NotImplemented
+        if any(name in vars(self) or getattr(type(self), name) is not shipped
+               for name, shipped in _STANDARD_PAGE_METHODS.items()):
+            return NotImplemented
+        if not 1 <= size <= 100 or query.sort not in ('last_receive_time DESC', 'last_receive_time DESC,resource ASC'):
+            return NotImplemented
+        # Send the two distributions once. Separate typed arrays preserve SQL
+        # NULL labels and the configured JSON decoder for actual alert fields.
+        projection = self._alert_projection(raw_data, history)
+        statement = f"""
+            WITH first_page_counts AS (
+                SELECT array_agg(severity::text ORDER BY severity) FILTER (WHERE by_severity=1) AS severity_names,
+                       array_agg(count ORDER BY severity) FILTER (WHERE by_severity=1) AS severity_totals,
+                       array_agg(status::text ORDER BY status) FILTER (WHERE by_severity=0) AS status_names,
+                       array_agg(count ORDER BY status) FILTER (WHERE by_severity=0) AS status_totals
+                  FROM ({self._severity_status_sql(query)}) AS buckets
+            )
+            SELECT page.*,
+                   CASE WHEN page.ordinal IS NULL OR page.ordinal=1 THEN c.severity_names END AS severity_names,
+                   CASE WHEN page.ordinal IS NULL OR page.ordinal=1 THEN c.severity_totals END AS severity_totals,
+                   CASE WHEN page.ordinal IS NULL OR page.ordinal=1 THEN c.status_names END AS status_names,
+                   CASE WHEN page.ordinal IS NULL OR page.ordinal=1 THEN c.status_totals END AS status_totals
+              FROM first_page_counts AS c
+              LEFT JOIN (
+                  SELECT picked.*, row_number() OVER (ORDER BY {query.sort}) AS ordinal
+                    FROM (SELECT {projection} FROM alerts
+                           WHERE (SELECT severity_names IS NOT NULL FROM first_page_counts) AND ({query.where})
+                           ORDER BY {query.sort} LIMIT %(_counted_limit)s) AS picked
+              ) AS page ON TRUE
+             ORDER BY page.ordinal
+        """
+        rows = self._fetchall(statement, dict(query.vars, _counted_limit=size))
+        first = rows[0]
+        severities = dict(zip(first.severity_names or (), first.severity_totals or ()))
+        statuses = dict(zip(first.status_names or (), first.status_totals or ()))
+        return severities, statuses, rows if first.ordinal is not None else []
 
     def get_bulk_alert_ids(self, query):
         if type(self).get_alerts is not Backend.get_alerts:
@@ -819,13 +861,8 @@ class Backend(Database):
         """
         return {s.status: s.count for s in self._fetchall(select, query.vars)}
 
-    def get_severity_status_counts(self, query=None):
-        # A site backend can override either distribution independently.
-        if (type(self).get_counts_by_severity is not Backend.get_counts_by_severity or
-                type(self).get_counts_by_status is not Backend.get_counts_by_status):
-            return super().get_severity_status_counts(query)
-
-        query = query or Query()
+    @staticmethod
+    def _severity_status_sql(query):
         source = f'alerts WHERE {query.where}'
         aggregate = 'COUNT(*)'
         if has_app_context() and current_app.config.get('FASTPATH_PAIRED_COUNTS') is True:
@@ -834,11 +871,20 @@ class Backend(Database):
             # expand the number of rows sent to the application.
             source = f'(SELECT severity, status, COUNT(*) AS n FROM {source} GROUP BY severity, status) AS pairs'
             aggregate = 'SUM(n)::bigint'
-        select = f"""
+        return f"""
             SELECT severity, status, GROUPING(status) AS by_severity, {aggregate} AS count
               FROM {source}
           GROUP BY GROUPING SETS ((severity), (status))
         """
+
+    def get_severity_status_counts(self, query=None):
+        # A site backend can override either distribution independently.
+        if (type(self).get_counts_by_severity is not Backend.get_counts_by_severity or
+                type(self).get_counts_by_status is not Backend.get_counts_by_status):
+            return super().get_severity_status_counts(query)
+
+        query = query or Query()
+        select = self._severity_status_sql(query)
         severity_counts, status_counts = {}, {}
         for row in self._fetchall(select, query.vars):
             if row.by_severity:
@@ -1971,3 +2017,13 @@ class Backend(Database):
         # Fastpath: never render bound values (which can include tokens and alert data)
         # into the application log. Avoid adapting every query a second time.
         current_app.logger.debug("Executing PostgreSQL statement")
+
+
+# Save the shipped implementations at definition time so a site replacing a
+# method on the concrete loader keeps its original two-call pathway.
+_STANDARD_PAGE_METHODS = {
+    name: getattr(Backend, name) for name in (
+        'get_alerts', '_select_alert_page', 'get_severity_status_counts',
+        'get_counts_by_severity', 'get_counts_by_status',
+    )
+}
