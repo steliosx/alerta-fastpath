@@ -46,6 +46,10 @@ class Ledger:
                 return 0
             return 204
 
+    def effect_count(self):
+        with self.lock:
+            return self.conn.execute('SELECT count(*) FROM effects').fetchone()[0]
+
     def snapshot(self):
         with self.lock:
             return [(json.loads(p), at, n) for p, at, n in

@@ -88,7 +88,7 @@ def trial(options, lab, env, key, cmd, sql, mode, fault, repetition):
     cmd('createdb', '-T', 'seed', 'shift')
     try:
         keys = {t: command([str(Path(sys.executable).parent / 'alertad'), 'key', '--force', '--username',
-                            f'{t}@example.invalid', '--scope', 'write:webhooks', '--scope', 'read:alerts',
+                            'bench@example.invalid', '--scope', 'write:webhooks', '--scope', 'read:alerts',
                             '--customer', t, '--duration', '3600'],
                            dict(env, DATABASE_URL=db_url('shift', lab), PYTHONPATH=str(lab/'candidate')), lab)
                 for t in ('east', 'west')}
@@ -157,7 +157,7 @@ def trial(options, lab, env, key, cmd, sql, mode, fault, repetition):
 
 
 def sample(conn, durable, ledger, start):
-    result = {'t': round(time.monotonic()-start, 3), 'effects':len(ledger.snapshot())}
+    result = {'t': round(time.monotonic()-start, 3), 'effects':ledger.effect_count()}
     if durable:
         with conn.cursor() as cur:
             cur.execute('SELECT count(*) FROM outbox_lab.outbox WHERE NOT delivered')
@@ -178,6 +178,8 @@ def reconcile(lab, sql, port, keys, mode, fault, measured, probes, ledger, start
     require(sorted(db_rows)==sorted([[v[k] for k in ('resource','id','lastReceiveId','customer','severity','status',
             'duplicateCount')] for v in planned.values()]), 'Committed alert rows did not match the admissions')
     require(all(p['lastReceiveId'] in observed for p in probes), 'The healthy post-load lifecycle probe was not delivered')
+    require(sql('shift', """SELECT count(*) FROM alerts WHERE customer='west' AND resource='foreign-sentinel'
+              AND status='open' AND duplicate_count=0""") == '1', 'Foreign control changed')
     ident=next(iter(planned.values()))['id']
     require(request(port, keys['west'], 'GET', '/alert/'+ident)[0] == 404, 'Foreign customer could read the alert')
     missing = sum(k not in observed for k in planned)
