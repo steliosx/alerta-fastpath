@@ -26,11 +26,13 @@ DEFAULT={'security':0,'critical':1,'major':2,'minor':3,'warning':4,'indeterminat
          'normal':7,'ok':7,'cleared':7,'debug':8,'trace':9,'unknown':10}
 CUSTOM=dict(DEFAULT,**{'page-now':-1,'page-peer':-1})
 SCOPES={'admin':[],'east':['east'],'quiet':['quiet'],'both':['west','east','east'],'none':['absent'],
-        'aliases':['aliases'],'ties':['ties'],'imports':['unranked']}
+        'aliases':['aliases'],'ties':['ties'],'edge':['edge'],'before':['before'],'imports':['unranked']}
 FORMS=('stock','narrow','lateral')
 INDEX={
     'tenant':'CREATE INDEX lab_per_tenant ON alerts(customer,severity,last_receive_time DESC,id)',
-    'global':'CREATE INDEX lab_global ON alerts(severity,last_receive_time DESC,id)'}
+    'global':'CREATE INDEX lab_global ON alerts(severity,last_receive_time DESC,id)',
+    'open_tenant':"CREATE INDEX lab_open_tenant ON alerts(customer,severity,last_receive_time DESC,id) WHERE status='open'",
+    'open_global':"CREATE INDEX lab_open_global ON alerts(severity,last_receive_time DESC,id) WHERE status='open'"}
 SORT=[('sort-by','severity'),('sort-by','lastReceiveTime')]
 AUD='desk-sort.invalid'
 CASES=[('admin',1,10,False,False),('east',1,10,False,False),('quiet',1,10,False,False),('both',1,10,False,False),
@@ -133,7 +135,7 @@ def seed(rig,env):
             CASE WHEN i%109=0 THEN 'quiet' WHEN i%17=0 THEN NULL WHEN i%4=0 THEN 'west' ELSE 'east' END AS owner,
             CASE WHEN i%499=0 THEN NULL WHEN i%509=0 THEN timestamp '2099-01-01'
                  ELSE timestamp '2020-01-01'+i*interval '1 second' END AS t FROM generate_series(1,100000)i) f""")
-    for owner in ('ties','aliases','unranked'):
+    for owner in ('ties','aliases','unranked','edge','before'):
         query(uri,"""INSERT INTO alerts(id,resource,event,environment,severity,correlate,status,service,"group",value,text,tags,attributes,
            origin,type,create_time,timeout,raw_data,customer,duplicate_count,repeat,previous_severity,trend_indication,receive_time,
            last_receive_id,last_receive_time,update_time,history)
@@ -141,7 +143,8 @@ def seed(rig,env):
                      ELSE (ARRAY['normal','ok','cleared'])[1+i%%3] END,'{}','open',ARRAY['Lab'],'Ops','1','data','{}','{}',
                      'fixture','exceptionAlert',t,3600,'{}',%(owner)s,0,false,'normal','noChange',t,%(owner)s||i,t,t,'{}'
            FROM (SELECT i,CASE WHEN %(owner)s='ties' THEN timestamp '2021-01-01'
-                         ELSE timestamp '2021-01-01'+i*interval '1 second' END t FROM generate_series(1,27)i) x""",{'owner':owner})
+                         ELSE timestamp '2021-01-01'+(CASE WHEN %(owner)s='edge' AND i=18 THEN 17
+                          WHEN %(owner)s='before' AND i=27 THEN 26 ELSE i END)*interval '1 second' END t FROM generate_series(1,27)i) x""",{'owner':owner})
     query(uri,'VACUUM ANALYZE alerts')
 
 
@@ -174,7 +177,7 @@ def validate(answer,case,truth,form,*,tied=False):
           d['total']==(sum(truth['counts'][0].values()) if rows else 0),'Stock totals or scope changed')
     check(path==(form+'-tie-fallback' if tied and form!='stock' else form),f'Unexpected {path} on {role}/{form}')
     if tied:
-        check(len(actual)==len(truth['ids']) and len(set(actual))==len(actual) and all(a['customer']=='ties' for a in rows),'Tied membership')
+        check(len(actual)==len(truth['ids']) and len(set(actual))==len(actual) and all(a['customer']==role for a in rows),'Tied membership')
     else:
         check(actual==truth['ids'],'Eligibility or rank order changed on '+role)
     check(all((not SCOPES[role] or row['customer'] in SCOPES[role]) and (not only_open or row['status']=='open') for row in rows),'Scope/filter')
@@ -200,7 +203,7 @@ def layout(rig,uri,ddl):
         start=monotonic()
         query(uri,INDEX[k])
         elapsed=monotonic()-start
-        name='lab_per_tenant' if k=='tenant' else 'lab_global'
+        name={'tenant':'lab_per_tenant','global':'lab_global','open_tenant':'lab_open_tenant','open_global':'lab_open_global'}[k]
         entries[k]={'build_ms':round(elapsed*1000,2),'bytes':one(uri,'SELECT pg_relation_size(%s)',(name,))}
     query(uri,'ANALYZE alerts')
     return entries
@@ -227,21 +230,30 @@ def main(rig,source):
     observed={}
     with cluster(rig,env) as pg:
         seed(rig,env)
-        truths={c:oracle(db_url('seed',rig),CUSTOM,c) for c in CASES}
-        for ddl in ((),('tenant',),('global',),('tenant','global')):
+        cases=[('admin',1,10,True,False),('east',1,10,True,False),('both',1,10,True,False),
+               ('quiet',1,10,True,False),('east',2,50,True,True),('east',1,10,False,False)]
+        seed_uri=db_url('seed',rig)
+        query(seed_uri,"""UPDATE alerts SET status=CASE WHEN substring(resource FROM 'host-(.*)')::int%997=0 THEN 'open'
+                  ELSE 'closed' END WHERE resource LIKE 'host-%'""")
+        query(seed_uri,'VACUUM ANALYZE alerts')
+        truths={c:oracle(seed_uri,CUSTOM,c) for c in cases}
+        for ddl in ((),('tenant','global'),('open_tenant','open_global')):
             query(catalog,'CREATE DATABASE sort_lab TEMPLATE seed STRATEGY FILE_COPY')
             uri=db_url('sort_lab',rig)
             indexes=layout(rig,uri,ddl)
-            item={'indexes':indexes,'cases':{},'qualification':{}}
+            dirty=one(uri,"""WITH changed AS (UPDATE alerts SET duplicate_count=duplicate_count+1
+                    WHERE substring(resource FROM 'host-(.*)')::int%13=0 RETURNING 1) SELECT count(*) FROM changed""")
+            query(uri,'ANALYZE alerts')
+            item={'indexes':indexes,'cases':{},'qualification':{},'recently_changed':dirty}
             with serve(rig,env,uri,CUSTOM) as port:
-                for role in ('aliases','ties','imports','none'):
-                    for page in ((1,2) if role in ('ties','aliases') else (1,)):
+                for role in ('aliases','ties','edge','before','imports','none'):
+                    for page in ((1,2) if role in ('ties','aliases','edge','before') else (1,)):
                         case=(role,page,10,False,False)
                         truth=oracle(uri,CUSTOM,case)
-                        hashes=[validate(http(port,tokens[role],f,case),case,truth,f,tied=role=='ties')[0] for f in FORMS]
+                        hashes=[validate(http(port,tokens[role],f,case),case,truth,f,tied=role in ('ties','edge') or (role=='before' and page==1))[0] for f in FORMS]
                         check(len(set(hashes))==1,'Original full response disagrees after fallback')
                         item['qualification'][case_name(case)]=hashes[0]
-                for i,case in enumerate(CASES):
+                for i,case in enumerate(cases):
                     name=case_name(case)
                     truth=truths[case]
                     case_result={f:dict(http_ms=[],page_us=[]) for f in FORMS}
@@ -259,12 +271,12 @@ def main(rig,source):
                 check(http(port,'','stock',CASES[0])[0]==401,'Anonymous access')
                 check(http(port,tokens['east'],'lateral',CASES[1],alternate=True)[4]=='stock','Alternate sort did not fall back')
             # In the stock site model, custom high-priority labels become unranked.
-            if len(ddl)==2:
+            if 'open_tenant' in ddl:
                 with serve(rig,env,uri,{}) as port:
-                    case=CASES[0]
+                    case=cases[-1]
                     ref=oracle(uri,DEFAULT,case)
                     check(ref['ids']!=truths[case]['ids'],'Model change did not change oracle')
-                    hashes=[validate(http(port,tokens['admin'],f,case),case,ref,f)[0] for f in FORMS]
+                    hashes=[validate(http(port,tokens[case[0]],f,case),case,ref,f)[0] for f in FORMS]
                     check(len(set(hashes))==1,'Changed site rank map disagreement')
                     item['qualification']['default-model']=hashes[0]
             item['write_control']=write_cost(uri)
@@ -273,7 +285,7 @@ def main(rig,source):
             print('Qualified layout',ddl,file=sys.stderr,flush=True)
     return {'source':source,'harness':command(['git','rev-parse','HEAD'],env,HERE),'postgres':pg,
             'wheel_sha256':sha256(next((rig/'wheels').glob('*.whl')).read_bytes()).hexdigest(),
-            'cpus':len(os.sched_getaffinity(0)),'seed_alerts':100081,'configured_ranks':CUSTOM,
+            'cpus':len(os.sched_getaffinity(0)),'seed_alerts':100135,'configured_ranks':CUSTOM,
             'full_response_digests':observed,'layouts':data}
 
 
