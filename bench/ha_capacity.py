@@ -315,6 +315,8 @@ def main():
         p.add_argument("--" + name, default=shutil.which(name))
     p.add_argument("--samples", type=int, default=24, help="Healthy ACKs per desk in each of A, B, A")
     p.add_argument("--rtt-ms", type=int, default=50)
+    p.add_argument("--app-probe", choices=("keep-alive", "close"), default="keep-alive",
+                   help="Wire format for the real /management/gtg readiness request")
     p.add_argument("--app-check-ms", type=int, default=2000, help="Application readiness interval per HAProxy")
     p.add_argument("--desk-timeout", type=int, default=10, help="Client timeout per HTTP operation in seconds")
     p.add_argument("--order", choices=("native-first", "pgbouncer-first"), default="native-first")
@@ -346,7 +348,8 @@ def main():
                                   ("ha_capacity.py", "ha_topology.py", "site_placement.py", "pool_matrix.py",
                                    "operator_shift.py", "operator_browser.py", "duplicate_ingest.py")},
                   injected_rtt_ms=args.rtt_ms, samples_per_desk=args.samples, app_check_ms=args.app_check_ms,
-                  role_check_ms=500, desk_http_timeout_seconds=args.desk_timeout,
+                  role_check_ms=500, app_probe=args.app_probe, app_readiness_path="/management/gtg",
+                  desk_http_timeout_seconds=args.desk_timeout,
                   versions={"etcd": version(args.etcd, "--version"), "patroni": version(args.patroni, "--version"),
                             "haproxy": version(args.haproxy, "-v"), "pgbouncer": version(args.pgbouncer, "-V")},
                   arms=[])

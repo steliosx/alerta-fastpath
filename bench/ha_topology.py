@@ -75,7 +75,10 @@ def until(check, label, seconds=60, processes=()):
     raise RuntimeError(f"Timed out waiting for {label}")
 
 
-def haproxy_config(site, ports, remote, app_check_ms=2000):
+def haproxy_config(site, ports, remote, app_check_ms=2000, app_probe="keep-alive", app_ready="/_lab_ready"):
+    app_check = (f"option httpchk GET {app_ready}" if app_probe == "close" else
+                 f"option httpchk\n    http-check send meth GET uri {app_ready} ver HTTP/1.1 "
+                 "hdr Host fastpath hdr Connection keep-alive")
     def endpoint(other, kind):
         return address((ports if site == other else remote)[other, kind])
 
@@ -107,7 +110,7 @@ defaults
     for other in SITES:
         lines.extend([f"backend apps_{other}", f"""    mode http
     balance roundrobin
-    option httpchk GET /_lab_ready
+    {app_check}
     http-check expect status 200
     default-server inter {app_check_ms}ms fall 2 rise 2 init-state fully-down"""])
         for slot in ("app1", "app2"):
@@ -218,7 +221,8 @@ class Topology:
             until(lambda: self.role(site, initial_role), f"{site} to become {initial_role}", 90, self.procs)
         for site in SITES:
             path = self.root / f"haproxy-{site}.cfg"
-            path.write_text(haproxy_config(site, self.ports, remote, self.args.app_check_ms))
+            path.write_text(haproxy_config(site, self.ports, remote, self.args.app_check_ms,
+                                           self.args.app_probe, "/management/gtg"))
             self.run(stack, "haproxy-" + site, [self.args.haproxy, "-db", "-f", path])
         # Measure the actual observer-to-remote REST relay independently of its direct endpoint.
         probe = lambda port: http(port, "GET", "/primary")[0]
