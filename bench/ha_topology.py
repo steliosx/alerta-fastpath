@@ -215,7 +215,7 @@ class Topology:
                               "maximum_lag_on_failover": 1048576, "check_timeline": True,
                               "postgresql": {"use_pg_rewind": True, "use_slots": True,
                                              "parameters": {"shared_buffers": "32MB", "max_connections": 40}}},
-                              "initdb": ["data-checksums"],
+                              "initdb": ["data-checksums", {"locale": "C"}, {"encoding": "UTF8"}],
                               "pg_hba": ["local all all trust", "host replication replicator 127.0.0.1/32 scram-sha-256",
                                          "host all all 127.0.0.1/32 scram-sha-256"]},
                 "postgresql": {"listen": address(self.ports[site, "pg"]), "connect_address": address(wal[site]),
