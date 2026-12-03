@@ -75,6 +75,9 @@ class DateTime:
         return dt.replace(microsecond=0).strftime('%Y-%m-%dT%H:%M:%S') + f'.{int(dt.microsecond // 1000):03}Z'
 
 
+DEFAULT_DATETIME_PARSE = DateTime.parse
+
+
 def custom_json_dumps(obj: object) -> str:
     return json.dumps(obj, cls=CustomJSONEncoder)
 

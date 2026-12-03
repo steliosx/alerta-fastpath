@@ -126,6 +126,18 @@ class QueryBuilder:
         return query, qvars
 
 
+def _explicit_date_bound(params, name, default):
+    values = params.getlist(name)
+    if not values:
+        return default
+    if len(values) != 1:
+        raise ApiError(f'{name} must appear exactly once.', 400)
+    try:
+        return DateTime.parse(values[0])
+    except ValueError:
+        raise ApiError(f'Invalid {name}. Use a UTC date such as 2025-01-01T00:00:00.000Z.', 400) from None
+
+
 class Alerts(QueryBuilder):
 
     VALID_PARAMS = {
@@ -174,7 +186,7 @@ class Alerts(QueryBuilder):
         return f'"{column}"'
 
     @staticmethod
-    def from_params(params: MultiDict, customers=None, query_time=None):
+    def from_params(params: MultiDict, customers=None, query_time=None, *, strict_date_filters=False):
 
         # ?q=
         if params.get('q', None):
@@ -198,8 +210,12 @@ class Alerts(QueryBuilder):
             qvars['customers'] = customers
 
         # from-date, to-date
-        from_date = params.get('from-date', default=None, type=DateTime.parse)
-        to_date = params.get('to-date', default=query_time, type=DateTime.parse)
+        if strict_date_filters:
+            from_date = _explicit_date_bound(params, 'from-date', None)
+            to_date = _explicit_date_bound(params, 'to-date', query_time)
+        else:
+            from_date = params.get('from-date', default=None, type=DateTime.parse)
+            to_date = params.get('to-date', default=query_time, type=DateTime.parse)
 
         if from_date:
             query.append('AND last_receive_time > %(from_date)s')
@@ -231,6 +247,9 @@ class Alerts(QueryBuilder):
         group = params.getlist('group-by')
 
         return Query(where='\n'.join(query), vars=qvars, sort=','.join(sort), group=group)
+
+
+DEFAULT_ALERTS_FROM_PARAMS = Alerts.from_params
 
 
 class Blackouts(QueryBuilder):

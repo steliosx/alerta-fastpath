@@ -1,4 +1,5 @@
 from datetime import datetime
+from functools import partial
 
 from flask import current_app, g, jsonify, request
 from flask_cors import cross_origin
@@ -320,7 +321,14 @@ def delete_alert(alert_id):
 @jsonp
 def search_alerts():
     query_time = datetime.utcnow()
-    query = qb.alerts.from_params(request.args, customers=g.customers, query_time=query_time)
+    build_query = qb.alerts.from_params
+    if current_app.config.get('FASTPATH_STRICT_ALERT_DATE_FILTERS') is True:
+        from alerta.database.backends.postgres.utils import DEFAULT_ALERTS_FROM_PARAMS
+        from alerta.utils.format import DEFAULT_DATETIME_PARSE, DateTime
+
+        if build_query is DEFAULT_ALERTS_FROM_PARAMS and DateTime.parse is DEFAULT_DATETIME_PARSE:
+            build_query = partial(build_query, strict_date_filters=True)
+    query = build_query(request.args, customers=g.customers, query_time=query_time)
     show_raw_data = request.args.get('show-raw-data', default=False, type=lambda x: x.lower() in ['true', 't', '1', 'yes', 'y', 'on'])
     show_history = request.args.get('show-history', default=False, type=lambda x: x.lower() in ['true', 't', '1', 'yes', 'y', 'on'])
     counted = NotImplemented
