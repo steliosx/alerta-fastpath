@@ -1,3 +1,5 @@
+import json
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -6,7 +8,7 @@ from unittest.mock import patch
 
 from audit_ha_shift_long import audit
 from ha_sender_burst import worker_matches
-from ha_shift_long import export_app, paced, phase_of, summarize
+from ha_shift_long import export_app, main, paced, phase_of, summarize
 from ha_topology import Topology
 
 
@@ -23,6 +25,32 @@ class FakeStop:
 
 
 class LongShiftTests(unittest.TestCase):
+    def test_cleanup_failure_preserves_previously_flushed_workload(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            journal = Path(tmp) / "journal"
+            summary = Path(tmp) / "summary"
+
+            def completed_then_failed(_, args, _journal):
+                args.summary.write_text(json.dumps({"verdict": "PASS", "gates": {"rows": True}}))
+                raise RuntimeError("owned fixture teardown")
+
+            argv = [
+                "ha_shift_long.py", "--seconds", "150", "--rtt-ms", "50", "--disposable-local",
+                "--journal", str(journal), "--summary", str(summary)
+            ]
+            with patch.object(sys, "argv", argv), patch("ha_shift_long.prepare_lab"), patch(
+                "ha_shift_long.run", side_effect=completed_then_failed
+            ):
+                with self.assertRaisesRegex(RuntimeError, "owned fixture teardown"):
+                    main()
+            saved = json.loads(summary.read_text())
+            self.assertEqual(saved["cleanup_status"], "FAILED")
+            self.assertEqual(saved["verdict"], "INCOMPLETE")
+            self.assertEqual(saved["workload_verdict"], "PASS")
+            self.assertEqual(saved["gates"], {"rows": True})
+            events = [json.loads(line)["kind"] for line in journal.read_text().splitlines()]
+            self.assertEqual(events, ["initializing", "incomplete"])
+
     def test_crossing_either_cut_is_not_counted_as_a_steady_request(self):
         cuts = [dict(requested_ms=100, settled_ms=120), dict(requested_ms=200, settled_ms=230)]
         for start, end, expected in [

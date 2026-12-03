@@ -1,0 +1,605 @@
+{
+  "original_wrapper_verdict": "INCOMPLETE",
+  "outer_cleanup": "FAILED",
+  "error_type": "RuntimeError",
+  "workload_verdict": "PASS",
+  "workload_finished_record": "PASS",
+  "start_utc": "2026-12-03T06:02:07.514+00:00",
+  "finished_utc": "2026-12-03T09:02:07.944+00:00",
+  "active_seconds": 10800.000575999999,
+  "configured_seconds": 10800,
+  "elapsed_until_wrapper_error_seconds": 17.498,
+  "postgres": "16.16 (Ubuntu 16.16-1.pgdg24.04+1)",
+  "application": "b8bd741adaecc9a5a2874ee0d7c83933a8f73173",
+  "calibration_ms": {
+    "local": 1.368312999943555,
+    "remote": 52.39848400003666
+  },
+  "source_gates": {
+    "wall_time": true,
+    "three_voters": true,
+    "timelines": true,
+    "steady_roles": true,
+    "all_steady_work_correct": true,
+    "every_steady_ack_at_writer": true,
+    "no_unexpected_status": true,
+    "correct_app_budget": true,
+    "ready_workers": true,
+    "both_new_writer_routes": true,
+    "equal_desk_effects": true,
+    "equal_sender_effects": true,
+    "other_tenant": true,
+    "all_long_tails_sampled": true
+  },
+  "epochs": {
+    "A1": {
+      "channels": {
+        "a": {
+          "ack": {
+            "attempts": 120,
+            "ok": 120,
+            "errors": 0,
+            "status": {
+              "200": 120
+            },
+            "p50_ok_ms": 14.994,
+            "p95_ok_ms": 18.072
+          },
+          "queue": {
+            "attempts": 120,
+            "ok": 120,
+            "errors": 0,
+            "status": {
+              "200": 120
+            },
+            "p50_ok_ms": 6.366,
+            "p95_ok_ms": 6.991
+          },
+          "history": {
+            "attempts": 120,
+            "ok": 120,
+            "errors": 0,
+            "status": {
+              "200": 120
+            },
+            "p50_ok_ms": 8.746,
+            "p95_ok_ms": 9.98
+          },
+          "sender": {
+            "attempts": 120,
+            "ok": 120,
+            "errors": 0,
+            "status": {
+              "201": 120
+            },
+            "p50_ok_ms": 6.36,
+            "p95_ok_ms": 8.473
+          }
+        },
+        "b": {
+          "ack": {
+            "attempts": 120,
+            "ok": 120,
+            "errors": 0,
+            "status": {
+              "200": 120
+            },
+            "p50_ok_ms": 118.013,
+            "p95_ok_ms": 123.464
+          },
+          "queue": {
+            "attempts": 120,
+            "ok": 120,
+            "errors": 0,
+            "status": {
+              "200": 120
+            },
+            "p50_ok_ms": 56.381,
+            "p95_ok_ms": 57.224
+          },
+          "history": {
+            "attempts": 120,
+            "ok": 120,
+            "errors": 0,
+            "status": {
+              "200": 120
+            },
+            "p50_ok_ms": 56.954,
+            "p95_ok_ms": 59.322
+          },
+          "sender": {
+            "attempts": 80,
+            "ok": 80,
+            "errors": 0,
+            "status": {
+              "201": 80
+            },
+            "p50_ok_ms": 57.066,
+            "p95_ok_ms": 58.978
+          }
+        }
+      },
+      "successful_wrong_routes": 0,
+      "observations": 120,
+      "sampled_total_connections_max": 4,
+      "worker_probes": {
+        "ok": 480
+      },
+      "async_streaming_samples": 120,
+      "max_replay_gap_bytes": 128
+    },
+    "A-to-B": {
+      "channels": {
+        "a": {
+          "ack": {
+            "attempts": 1,
+            "ok": 1,
+            "errors": 0,
+            "status": {
+              "200": 1
+            },
+            "p50_ok_ms": 26.382,
+            "p95_ok_ms": null
+          },
+          "queue": {
+            "attempts": 1,
+            "ok": 1,
+            "errors": 0,
+            "status": {
+              "200": 1
+            },
+            "p50_ok_ms": 6.503,
+            "p95_ok_ms": null
+          },
+          "history": {
+            "attempts": 1,
+            "ok": 1,
+            "errors": 0,
+            "status": {
+              "200": 1
+            },
+            "p50_ok_ms": 9.029,
+            "p95_ok_ms": null
+          },
+          "sender": {
+            "attempts": 2,
+            "ok": 0,
+            "errors": 2,
+            "status": {
+              "503": 2
+            },
+            "p50_ok_ms": null,
+            "p95_ok_ms": null
+          }
+        },
+        "b": {
+          "ack": {
+            "attempts": 1,
+            "ok": 1,
+            "errors": 0,
+            "status": {
+              "200": 1
+            },
+            "p50_ok_ms": 18.302,
+            "p95_ok_ms": null
+          },
+          "queue": {
+            "attempts": 1,
+            "ok": 0,
+            "errors": 1,
+            "status": {
+              "503": 1
+            },
+            "p50_ok_ms": null,
+            "p95_ok_ms": null
+          },
+          "history": {
+            "attempts": 1,
+            "ok": 1,
+            "errors": 0,
+            "status": {
+              "200": 1
+            },
+            "p50_ok_ms": 14.741,
+            "p95_ok_ms": null
+          },
+          "sender": {
+            "attempts": 1,
+            "ok": 0,
+            "errors": 1,
+            "status": {
+              "503": 1
+            },
+            "p50_ok_ms": null,
+            "p95_ok_ms": null
+          }
+        }
+      },
+      "successful_wrong_routes": 0,
+      "observations": 1,
+      "sampled_total_connections_max": 4,
+      "worker_probes": {
+        "ok": 4
+      },
+      "async_streaming_samples": 0,
+      "max_replay_gap_bytes": null
+    },
+    "B": {
+      "channels": {
+        "a": {
+          "ack": {
+            "attempts": 119,
+            "ok": 119,
+            "errors": 0,
+            "status": {
+              "200": 119
+            },
+            "p50_ok_ms": 118.558,
+            "p95_ok_ms": 121.963
+          },
+          "queue": {
+            "attempts": 119,
+            "ok": 119,
+            "errors": 0,
+            "status": {
+              "200": 119
+            },
+            "p50_ok_ms": 57.161,
+            "p95_ok_ms": 58.658
+          },
+          "history": {
+            "attempts": 119,
+            "ok": 119,
+            "errors": 0,
+            "status": {
+              "200": 119
+            },
+            "p50_ok_ms": 60.808,
+            "p95_ok_ms": 62.723
+          },
+          "sender": {
+            "attempts": 118,
+            "ok": 118,
+            "errors": 0,
+            "status": {
+              "201": 118
+            },
+            "p50_ok_ms": 57.303,
+            "p95_ok_ms": 60.269
+          }
+        },
+        "b": {
+          "ack": {
+            "attempts": 119,
+            "ok": 119,
+            "errors": 0,
+            "status": {
+              "200": 119
+            },
+            "p50_ok_ms": 14.684,
+            "p95_ok_ms": 17.981
+          },
+          "queue": {
+            "attempts": 119,
+            "ok": 119,
+            "errors": 0,
+            "status": {
+              "200": 119
+            },
+            "p50_ok_ms": 6.332,
+            "p95_ok_ms": 7.196
+          },
+          "history": {
+            "attempts": 119,
+            "ok": 119,
+            "errors": 0,
+            "status": {
+              "200": 119
+            },
+            "p50_ok_ms": 5.745,
+            "p95_ok_ms": 6.52
+          },
+          "sender": {
+            "attempts": 79,
+            "ok": 79,
+            "errors": 0,
+            "status": {
+              "201": 79
+            },
+            "p50_ok_ms": 6.662,
+            "p95_ok_ms": 8.281
+          }
+        }
+      },
+      "successful_wrong_routes": 0,
+      "observations": 119,
+      "sampled_total_connections_max": 4,
+      "worker_probes": {
+        "ok": 476
+      },
+      "async_streaming_samples": 119,
+      "max_replay_gap_bytes": 21448
+    },
+    "B-to-A": {
+      "channels": {
+        "a": {
+          "ack": {
+            "attempts": 1,
+            "ok": 0,
+            "errors": 1,
+            "status": {
+              "503": 1
+            },
+            "p50_ok_ms": null,
+            "p95_ok_ms": null
+          },
+          "queue": {
+            "attempts": 1,
+            "ok": 1,
+            "errors": 0,
+            "status": {
+              "200": 1
+            },
+            "p50_ok_ms": 64.31,
+            "p95_ok_ms": null
+          },
+          "history": {
+            "attempts": 1,
+            "ok": 1,
+            "errors": 0,
+            "status": {
+              "200": 1
+            },
+            "p50_ok_ms": 68.398,
+            "p95_ok_ms": null
+          },
+          "sender": {
+            "attempts": 2,
+            "ok": 0,
+            "errors": 2,
+            "status": {
+              "503": 2
+            },
+            "p50_ok_ms": null,
+            "p95_ok_ms": null
+          }
+        },
+        "b": {
+          "ack": {
+            "attempts": 1,
+            "ok": 0,
+            "errors": 1,
+            "status": {
+              "503": 1
+            },
+            "p50_ok_ms": null,
+            "p95_ok_ms": null
+          },
+          "queue": {
+            "attempts": 1,
+            "ok": 0,
+            "errors": 1,
+            "status": {
+              "503": 1
+            },
+            "p50_ok_ms": null,
+            "p95_ok_ms": null
+          },
+          "history": {
+            "attempts": 1,
+            "ok": 0,
+            "errors": 1,
+            "status": {
+              "503": 1
+            },
+            "p50_ok_ms": null,
+            "p95_ok_ms": null
+          },
+          "sender": {
+            "attempts": 1,
+            "ok": 0,
+            "errors": 1,
+            "status": {
+              "503": 1
+            },
+            "p50_ok_ms": null,
+            "p95_ok_ms": null
+          }
+        }
+      },
+      "successful_wrong_routes": 0,
+      "observations": 1,
+      "sampled_total_connections_max": null,
+      "worker_probes": {
+        "ok": 1,
+        "unready": 3
+      },
+      "async_streaming_samples": 0,
+      "max_replay_gap_bytes": null
+    },
+    "A2": {
+      "channels": {
+        "a": {
+          "ack": {
+            "attempts": 119,
+            "ok": 119,
+            "errors": 0,
+            "status": {
+              "200": 119
+            },
+            "p50_ok_ms": 15.771,
+            "p95_ok_ms": 18.979
+          },
+          "queue": {
+            "attempts": 119,
+            "ok": 119,
+            "errors": 0,
+            "status": {
+              "200": 119
+            },
+            "p50_ok_ms": 6.607,
+            "p95_ok_ms": 7.939
+          },
+          "history": {
+            "attempts": 119,
+            "ok": 119,
+            "errors": 0,
+            "status": {
+              "200": 119
+            },
+            "p50_ok_ms": 9.544,
+            "p95_ok_ms": 11.423
+          },
+          "sender": {
+            "attempts": 118,
+            "ok": 118,
+            "errors": 0,
+            "status": {
+              "201": 118
+            },
+            "p50_ok_ms": 6.489,
+            "p95_ok_ms": 8.308
+          }
+        },
+        "b": {
+          "ack": {
+            "attempts": 119,
+            "ok": 119,
+            "errors": 0,
+            "status": {
+              "200": 119
+            },
+            "p50_ok_ms": 118.254,
+            "p95_ok_ms": 121.82
+          },
+          "queue": {
+            "attempts": 119,
+            "ok": 119,
+            "errors": 0,
+            "status": {
+              "200": 119
+            },
+            "p50_ok_ms": 56.378,
+            "p95_ok_ms": 57.591
+          },
+          "history": {
+            "attempts": 119,
+            "ok": 119,
+            "errors": 0,
+            "status": {
+              "200": 119
+            },
+            "p50_ok_ms": 57.1,
+            "p95_ok_ms": 58.24
+          },
+          "sender": {
+            "attempts": 79,
+            "ok": 79,
+            "errors": 0,
+            "status": {
+              "201": 79
+            },
+            "p50_ok_ms": 57.229,
+            "p95_ok_ms": 59.889
+          }
+        }
+      },
+      "successful_wrong_routes": 0,
+      "observations": 119,
+      "sampled_total_connections_max": 4,
+      "worker_probes": {
+        "ok": 476
+      },
+      "async_streaming_samples": 119,
+      "max_replay_gap_bytes": 0
+    }
+  },
+  "timeline_chain": [
+    "00000001",
+    "00000002",
+    "00000003"
+  ],
+  "final_checkpoint_counts_confirmed": true,
+  "steady_physical_roles_and_readiness": true,
+  "max_across_complete_connection_samples": 4,
+  "complete_connection_samples": 359,
+  "total_by_kind": {
+    "initializing": 1,
+    "workload_start": 1,
+    "request": 2760,
+    "desk_receipt": 720,
+    "health": 360,
+    "sender_receipt": 600,
+    "progress": 18,
+    "switch_requested": 2,
+    "cutover_desk_receipt": 53,
+    "switch_complete": 2,
+    "replayed_rows": 26,
+    "finished": 1,
+    "incomplete": 1
+  },
+  "audited_rows": {
+    "verdict": "PASS",
+    "mismatches": {},
+    "configured_seconds": 10800,
+    "wall_seconds": 10800.43,
+    "checkpoints_seconds": [
+      600.001,
+      1200.002,
+      1800.002,
+      2400.002,
+      3000.002,
+      3600.0,
+      4205.536,
+      4805.536,
+      5405.536,
+      6005.536,
+      6605.537,
+      7200.0,
+      7806.91,
+      8406.91,
+      9006.91,
+      9606.91,
+      10206.91,
+      10800.0
+    ],
+    "accepted_desk_acks": 730,
+    "ambiguous_desk_acks_applied": 0,
+    "confirmed_sender_copies": 594,
+    "ambiguous_sender_copies_applied": 0,
+    "distinct_stored_receipts": 476,
+    "extra_duplicate_copies": 118,
+    "sampled_transitions": [
+      {
+        "direction": "a->b",
+        "ingress": {
+          "a": {
+            "request_to_first_confirmed_new_ms": 3018.264,
+            "last_confirmed_old_to_first_confirmed_new_ms": 2655.821,
+            "failed_or_ambiguous_ack_observations": 4
+          },
+          "b": {
+            "request_to_first_confirmed_new_ms": 2362.254,
+            "last_confirmed_old_to_first_confirmed_new_ms": 1970.805,
+            "failed_or_ambiguous_ack_observations": 1
+          }
+        }
+      },
+      {
+        "direction": "b->a",
+        "ingress": {
+          "a": {
+            "request_to_first_confirmed_new_ms": 6391.259,
+            "last_confirmed_old_to_first_confirmed_new_ms": 6268.183,
+            "failed_or_ambiguous_ack_observations": 31
+          },
+          "b": {
+            "request_to_first_confirmed_new_ms": 2859.043,
+            "last_confirmed_old_to_first_confirmed_new_ms": 2666.717,
+            "failed_or_ambiguous_ack_observations": 7
+          }
+        }
+      }
+    ]
+  }
+}
