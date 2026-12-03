@@ -123,7 +123,12 @@ defaults
 
 
 class Topology:
-    def __init__(self, directory, args, *, reserve_workers=False, inbound_profile=None):
+    def __init__(self, directory, args, *, reserve_workers=False, inbound_profile=None,
+                 application_root=ROOT, key_duration=3600):
+        if not 300 <= key_duration <= 14400:
+            raise ValueError("Disposable API key lifetime must be bounded to four hours")
+        self.application_root = application_root
+        self.key_duration = str(key_duration)
         self.reserve_workers = reserve_workers
         self.inbound_profile = inbound_profile
         self.root = directory
@@ -281,17 +286,17 @@ def create_app():
         return response
     return app
 """)
-        env = dict(self.env, PYTHONPATH=str(ROOT), PYTHONNOUSERSITE="1", PGUSER="fp_app", PGPASSWORD=self.secret["app"],
+        env = dict(self.env, PYTHONPATH=str(self.application_root), PYTHONNOUSERSITE="1", PGUSER="fp_app", PGPASSWORD=self.secret["app"],
                    SECRET_KEY=self.secret["api"], ALERTA_SVR_CONF_FILE=str(conf), PGCONNECT_TIMEOUT="2",
                    DATABASE_URL=f"postgresql://{address(self.ports['a', 'pg'])}/fastpath?sslmode=disable")
         key = command([str(Path(sys.executable).parent / "alertad"), "key", "--username", USER, "--scope", "read:alerts",
-                       "--scope", "write:alerts", "--customer", "west", "--duration", "3600"], env, self.root)
+                       "--scope", "write:alerts", "--customer", "west", "--duration", self.key_duration], env, self.root)
         self.sender_keys = {}
         if self.inbound_profile:
             for customer in ("west", "east"):
                 token = command([str(Path(sys.executable).parent / "alertad"), "key", "--force", "--username", USER,
                                  "--scope", "write:webhooks", "--scope", "read:alerts", "--customer", customer,
-                                 "--duration", "3600"], env, self.root)
+                                 "--duration", self.key_duration], env, self.root)
                 if len(token) != 40:
                     raise RuntimeError("Sender key bootstrap failed")
                 self.sender_keys[customer] = token

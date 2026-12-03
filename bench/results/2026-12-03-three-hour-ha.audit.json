@@ -1,0 +1,18 @@
+{
+  "verdict": "INCOMPLETE",
+  "records": {
+    "initializing": 1,
+    "workload_start": 1,
+    "request": 2760,
+    "desk_receipt": 720,
+    "health": 360,
+    "sender_receipt": 600,
+    "progress": 18,
+    "switch_requested": 2,
+    "cutover_desk_receipt": 53,
+    "switch_complete": 2,
+    "replayed_rows": 26,
+    "finished": 1,
+    "incomplete": 1
+  }
+}

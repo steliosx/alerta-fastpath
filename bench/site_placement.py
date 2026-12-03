@@ -30,6 +30,8 @@ def delayed_connection(connect, rtt_ms):
     ready = threading.Event()
     port = []
     tasks = set()
+    streams = set()
+    errors = []
     stop = None
 
     async def pipe(reader, writer):
@@ -37,7 +39,11 @@ def delayed_connection(connect, rtt_ms):
 
         async def receive():
             while True:
-                data = await reader.read(65536)
+                try:
+                    data = await reader.read(65536)
+                except (OSError, asyncio.IncompleteReadError) as exc:
+                    await pending.put((loop.time(), exc))
+                    return
                 await pending.put((loop.time() + rtt_ms / 2000, data))
                 if not data:
                     return
@@ -47,6 +53,8 @@ def delayed_connection(connect, rtt_ms):
             while True:
                 when, data = await pending.get()
                 await asyncio.sleep(max(0, when - loop.time()))
+                if isinstance(data, Exception):
+                    raise data
                 if not data:
                     if writer.can_write_eof():
                         writer.write_eof()
@@ -58,12 +66,11 @@ def delayed_connection(connect, rtt_ms):
             await asyncio.gather(task, return_exceptions=True)
 
     async def forward(reader, writer):
-        current = asyncio.current_task()
-        tasks.add(current)
         upstream = None
         directions = []
         try:
             db_reader, upstream = await connect()
+            streams.add(upstream)
             directions = [asyncio.create_task(pipe(reader, upstream)), asyncio.create_task(pipe(db_reader, writer))]
             await asyncio.gather(*directions)
         except (OSError, asyncio.IncompleteReadError):
@@ -75,27 +82,49 @@ def delayed_connection(connect, rtt_ms):
             writer.close()
             if upstream is not None:
                 upstream.close()
-            tasks.discard(current)
+            # A normal completed forwarding task may still have bytes queued in its
+            # transport. Keep ownership until closure so teardown can abort it.
+            for stream in (writer, upstream):
+                if stream is not None:
+                    try:
+                        await stream.wait_closed()
+                    except (OSError, ConnectionError):
+                        pass
+                    finally:
+                        streams.discard(stream)
+
+    def accept(reader, writer):
+        if stop.is_set():
+            writer.transport.abort()
+            return
+        streams.add(writer)
+        task = loop.create_task(forward(reader, writer))
+        tasks.add(task)
+        task.add_done_callback(tasks.discard)
 
     async def serve():
         nonlocal stop
         stop = asyncio.Event()
-        server = await asyncio.start_server(forward, '127.0.0.1', 0)
+        server = await asyncio.start_server(accept, '127.0.0.1', 0)
         port.append(server.sockets[0].getsockname()[1])
-        async with server:
-            ready.set()
-            await stop.wait()
-            # Python 3.12 waits for accepted transports when the server closes.
-            # Close the active streams before awaiting the context's exit.
-            server.close()
-            active = list(tasks)
-            for task in active:
-                task.cancel()
-            await asyncio.gather(*active, return_exceptions=True)
+        ready.set()
+        await stop.wait()
+        server.close()
+        # An unreading or half-closed peer can leave graceful transport close
+        # waiting for a drained buffer. Discard only this private relay's sockets.
+        for stream in tuple(streams):
+            stream.transport.abort()
+        active = tuple(tasks)
+        for task in active:
+            task.cancel()
+        await asyncio.wait_for(asyncio.gather(*active, return_exceptions=True), 3)
+        await asyncio.wait_for(server.wait_closed(), 3)
 
     def run():
         try:
             loop.run_until_complete(serve())
+        except BaseException as exc:
+            errors.append(exc)
         finally:
             ready.set()
             loop.close()
@@ -108,7 +137,9 @@ def delayed_connection(connect, rtt_ms):
         yield port[0]
     finally:
         loop.call_soon_threadsafe(stop.set)
-        thread.join(5)
+        thread.join(8)
+        if errors:
+            raise RuntimeError("Disposable WAN relay failed during shutdown") from errors[0]
         if thread.is_alive():
             raise RuntimeError('Disposable WAN relay did not stop')
 

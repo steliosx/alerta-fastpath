@@ -88,11 +88,12 @@ def make_receipt(i, when):
                    f"burst-node-{i // 2}", when.isoformat(timespec="microseconds"), SITES[(i // 2 + i) % 2])
 
 
-def worker_matches(app, reserve, role):
-    return app == ("a-app1" if role == "desk" else "a-app2") if reserve else app in ("a-app1", "a-app2")
+def worker_matches(app, reserve, role, sites=("a",)):
+    slots = (("app1",) if role == "desk" else ("app2",)) if reserve else ("app1", "app2")
+    return app in {site + "-" + slot for site in sites for slot in slots}
 
 
-def run_send(lab, entry, zero):
+def run_send(lab, entry, zero, allowed_sites=("a",)):
     receipt = entry.receipt
     entry.dispatch_ms = elapsed(zero)
     try:
@@ -104,7 +105,7 @@ def run_send(lab, entry, zero):
         if (code == 201 and response.get("status") == "ok" and alert.get("id") and alert.get("id") == response.get("id")
                 and alert.get("lastReceiveId") and alert.get("customer") == receipt.tenant
                 and alert.get("resource") == receipt.resource and alert.get("value") == receipt.provider_id
-                and alert.get("text") == receipt.source_sent_utc and worker_matches(entry.app, lab.reserve_workers, "sender")):
+                and alert.get("text") == receipt.source_sent_utc and worker_matches(entry.app, lab.reserve_workers, "sender", allowed_sites)):
             entry.state, entry.alert_id, entry.server_receipt = "accepted", alert["id"], alert["lastReceiveId"]
         else:
             entry.state = "unexpected_response"
