@@ -78,3 +78,21 @@ To repeat the isolated comparison with a different worker or proxy release, run 
 python bench/ha_probe_trial.py --disposable-local --haproxy "$(command -v haproxy)" \
   --samples 24 --repeat 2 > ha-probes.json
 ```
+
+### Unplanned writer loss with a known asynchronous replication gap
+
+The one-shot Linux trial in [ha_site_loss.py](../bench/ha_site_loss.py) disconnects the disposable WAL relay, records an acknowledged write during the gap and then abruptly removes the old writer. It uses two data sites, two Fastpath instances per site, HAProxy and a three-voter etcd cluster. Site C hosts the witness. The two desk ingress paths stay up so both operators' recovery can be measured. The failure targets site A's database, Patroni and etcd voter. A complete site power or network outage would also interrupt its desk ingress.
+
+From a clean checkout, use the same Fastpath environment, disposable binaries and normal host resource guards as the switchover trial. Run a single arm. The native arm does not require PgBouncer. Capture the JSON and exit code. The budget for the exercise is four minutes plus cleanup. On a prepared laptop, allow roughly one to three minutes. Startup and election time depend on the host.
+
+```sh
+python -m unittest discover -s fastpath_tests -p 'test_ha_*.py'
+python bench/ha_site_loss.py --disposable-local --pg-bin "$(pg_config --bindir)" \
+  --arm native --rtt-ms 40 > unplanned-native.json
+```
+
+The client first checks a successful ACK from each desk and waits for both to replicate to B. It closes the single A-side WAL relay, including its active stream, while regular SQL and HTTP continue. Both WAL endpoints must report the disconnection. One more ACK receives an HTTP 200 and a correct readback. A second client deliberately discards its reply after an independent observer finds its exact ACK history on A. These two labelled writes use distinct IDs. The script records both sites' positions immediately before the crash, including B's last received-and-flushed WAL position and its separate replay position. The WAL byte gap includes every WAL record between those positions.
+
+The lab kills its original A Patroni and etcd process handles and immediately stops the pinned private postmaster. It requires all three listeners to close and must then observe B still in recovery. B must subsequently win the election on a newer PostgreSQL timeline. Both B and C must independently serve linearizable etcd reads of the new leader with A offline. The trial stops on an inconclusive fencing observation. The only injected fault surfaces are handles owned by this disposable process. Its timing excludes private network provisioning, lost end-user connectivity and production fencing infrastructure.
+
+Each desk issues distinct ACKs with its own clock during failover. `first_correct_put_and_read_ms` measures the first finished ACK and correct same-alert read served through B after the loss trigger, including request and scheduling delay. `on_old_writer`, `on_standby_before_fence`, `on_new_writer` and `cutover_receipts` separate returned 200s from missing replies and other HTTP outcomes, and reconcile tenant, status, actor, exact history text and count for each ID. A different tenant's row must retain its full fingerprint and remain hidden at both desks. `DEMONSTRATED_ASYNC_ACK_LOSS` means the new timeline preserved the healthy pair but lost the exact confirmed gap write and the independently observed write with a discarded reply. `total_returned_200_lost_ids` also includes any confirmed old-site requests lost during the cutover. Repeating this controlled gap can characterize recovery bounds under stated conditions. It cannot estimate the probability of losing a normal production write.
