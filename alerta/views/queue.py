@@ -11,6 +11,7 @@ from werkzeug.datastructures import MultiDict
 
 from alerta.app import db, qb
 from alerta.auth.decorators import permission
+from alerta.database.backends.postgres.utils import Alerts as PostgresAlerts
 from alerta.exceptions import ApiError
 from alerta.models.enums import Scope
 from alerta.utils.format import DateTime
@@ -69,10 +70,18 @@ def _literal_like(value):
     return value.replace('!', '!!').replace('%', '!%').replace('_', '!_')
 
 
-def _filtered_query(search, pickers, cutoff):
+def _filtered_query(search, pickers, cutoff, *, ordered_page=False):
     query = qb.alerts.from_params(search, customers=g.customers)
     parts = [f'({query.where})', 'last_receive_time <= %(_queue_cutoff)s::timestamp']
     bindings = dict(query.vars, _queue_cutoff=cutoff)
+    customers = g.customers
+    if (ordered_page and not search and not pickers and qb.alerts.from_params is PostgresAlerts.from_params
+            and isinstance(customers, list)
+            and len(customers) == 1 and isinstance(customers[0], str)):
+        # A scalar equality lets PostgreSQL read a single tenant's composite index in receipt order.
+        # Keep the original visibility predicate in query.where.
+        parts.append('customer=%(_queue_single_customer)s')
+        bindings['_queue_single_customer'] = customers[0]
     for field, values in pickers.items():
         if field == 'receipt-id':
             parts.append('last_receive_id = %(_queue_receipt)s')
@@ -130,7 +139,7 @@ def queue_page(params):
     else:
         cutoff = _cutoff(cutoff_param)
 
-    query = _filtered_query(search, pickers, cutoff)
+    query = _filtered_query(search, pickers, cutoff, ordered_page=True)
     rows = db.get_operator_queue(query, limit=limit + 1, after=after)
     more = len(rows) > limit
     visible = rows[:limit]
