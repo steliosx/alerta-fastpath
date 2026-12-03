@@ -1,0 +1,203 @@
+{
+  "source": "e6a761b25ce0810083d16942e3ad46697158d445",
+  "working_tree": false,
+  "rows": 1000,
+  "postgres": "postgres (PostgreSQL) 18.6",
+  "chromium": "158.0.8127.107",
+  "scenarios": [
+    {
+      "http_connections": [
+        {
+          "connection_id": 181,
+          "reused": true,
+          "connect_ms": 0,
+          "response_headers_ms": 14.285,
+          "protocol": "http/1.1"
+        },
+        {
+          "connection_id": 194,
+          "reused": false,
+          "connect_ms": 0.288,
+          "response_headers_ms": 12.92,
+          "protocol": "http/1.1"
+        },
+        {
+          "connection_id": 194,
+          "reused": true,
+          "connect_ms": 0,
+          "response_headers_ms": 12.406,
+          "protocol": "http/1.1"
+        },
+        {
+          "connection_id": 194,
+          "reused": true,
+          "connect_ms": 0,
+          "response_headers_ms": 11.998,
+          "protocol": "http/1.1"
+        }
+      ],
+      "browser_rtt_ms": 0,
+      "capped_down_mbps": 10,
+      "capped_up_mbps": 5,
+      "first_ten_visible_ms": [
+        128,
+        116
+      ],
+      "click_to_confirmed_readback_ms": 151,
+      "click_to_colleague_visible_ms": 265,
+      "resource_timing": [
+        {
+          "status": 200,
+          "transferred": 1634,
+          "encodedBody": 1334,
+          "decodedBody": 4563,
+          "responseMs": 28
+        },
+        {
+          "status": 204,
+          "transferred": 300,
+          "encodedBody": 0,
+          "decodedBody": 0,
+          "responseMs": 21
+        }
+      ],
+      "initial_and_poll_request_body_bytes": [
+        17,
+        617
+      ],
+      "table_transport": [
+        {
+          "rows": 10,
+          "encoding": "identity",
+          "body_bytes": 3533,
+          "transfer_bytes": 3833,
+          "response_ms": 19,
+          "next_frame_ms": 43
+        },
+        {
+          "rows": 100,
+          "encoding": "identity",
+          "body_bytes": 32601,
+          "transfer_bytes": 32901,
+          "response_ms": 56,
+          "next_frame_ms": 76
+        },
+        {
+          "rows": 10,
+          "encoding": "gzip",
+          "body_bytes": 814,
+          "transfer_bytes": 1114,
+          "response_ms": 22,
+          "next_frame_ms": 30
+        },
+        {
+          "rows": 100,
+          "encoding": "gzip",
+          "body_bytes": 3889,
+          "transfer_bytes": 4189,
+          "response_ms": 20,
+          "next_frame_ms": 32
+        }
+      ],
+      "action_writes": 1,
+      "hidden_refreshes": 0
+    },
+    {
+      "http_connections": [
+        {
+          "connection_id": 370,
+          "reused": true,
+          "connect_ms": 0,
+          "response_headers_ms": 51.816,
+          "protocol": "http/1.1"
+        },
+        {
+          "connection_id": 379,
+          "reused": false,
+          "connect_ms": 0.11700000000000002,
+          "response_headers_ms": 52.165,
+          "protocol": "http/1.1"
+        },
+        {
+          "connection_id": 379,
+          "reused": true,
+          "connect_ms": 0,
+          "response_headers_ms": 52.009,
+          "protocol": "http/1.1"
+        },
+        {
+          "connection_id": 379,
+          "reused": true,
+          "connect_ms": 0,
+          "response_headers_ms": 52.385,
+          "protocol": "http/1.1"
+        }
+      ],
+      "browser_rtt_ms": 50,
+      "capped_down_mbps": 10,
+      "capped_up_mbps": 5,
+      "first_ten_visible_ms": [
+        129,
+        126
+      ],
+      "click_to_confirmed_readback_ms": 177,
+      "click_to_colleague_visible_ms": 228,
+      "resource_timing": [
+        {
+          "status": 200,
+          "transferred": 1661,
+          "encodedBody": 1361,
+          "decodedBody": 4564,
+          "responseMs": 58
+        },
+        {
+          "status": 204,
+          "transferred": 300,
+          "encodedBody": 0,
+          "decodedBody": 0,
+          "responseMs": 57
+        }
+      ],
+      "initial_and_poll_request_body_bytes": [
+        17,
+        619
+      ],
+      "table_transport": [
+        {
+          "rows": 10,
+          "encoding": "identity",
+          "body_bytes": 3532,
+          "transfer_bytes": 3832,
+          "response_ms": 56,
+          "next_frame_ms": 80
+        },
+        {
+          "rows": 100,
+          "encoding": "identity",
+          "body_bytes": 32600,
+          "transfer_bytes": 32900,
+          "response_ms": 78,
+          "next_frame_ms": 87
+        },
+        {
+          "rows": 10,
+          "encoding": "gzip",
+          "body_bytes": 821,
+          "transfer_bytes": 1121,
+          "response_ms": 54,
+          "next_frame_ms": 86
+        },
+        {
+          "rows": 100,
+          "encoding": "gzip",
+          "body_bytes": 3898,
+          "transfer_bytes": 4198,
+          "response_ms": 59,
+          "next_frame_ms": 71
+        }
+      ],
+      "action_writes": 1,
+      "hidden_refreshes": 0
+    }
+  ]
+}
