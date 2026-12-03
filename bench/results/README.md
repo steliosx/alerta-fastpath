@@ -17,3 +17,7 @@ Each API used one Gunicorn worker with two threads. The database template contai
 The driver used two clients, one seed and one warm-up duplicate per client, four measured duplicates per arm, and a 15-second arm budget. All three arms accepted all four measured writes and independently returned exactly two stored alerts and six duplicates including warm-up. There were zero HTTP or correctness errors. The instances were stopped after the run.
 
 [Raw driver output](2026-12-02-bootstrap-smoke.json), SHA-256 `c7c3b828a385e95ad98f084c8756800e5b09866dead620aa1a532a4ef88796c8`. This sample establishes that the runner can distinguish and verify all three live arms. Four timed requests cannot support a throughput or tail-latency conclusion. The next experiment uses matched 100,000-row templates, eight clients, rotated arm order and at least three repetitions. [Method and controls](../../docs/evaluation.md)
+
+## Recent history
+
+Removing one unused database column reduced a 1,000-entry history page from 512 to 129 ms on the PostgreSQL 18.6 laptop. The hosted PostgreSQL 16.16 trial also covers 100,000 alerts and tenant-scoped pages. [Results and reproduction steps](2026-12-03-history-projection.md)
