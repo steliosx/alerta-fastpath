@@ -1,0 +1,92 @@
+{
+  "forward": {
+    "started_utc": "2026-12-03T04:35:32.422644+00:00",
+    "source": "4b08424d0e123efb9a1cebf8b7b9fe9fc2452958",
+    "limits": {
+      "cpu.max": "200000 100000",
+      "memory.max": "1887436800",
+      "memory.swap.max": "0",
+      "pids.max": "400",
+      "memory.high": "1415577600"
+    },
+    "starting_usage": {
+      "memory.peak": "11116544",
+      "memory.events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\nsock_throttled 0",
+      "pids.peak": "2",
+      "cpu.stat": "usage_usec 45708\nuser_usec 32190\nsystem_usec 13518\nnice_usec 29643\ncore_sched.force_idle_usec 0\nnr_periods 2\nnr_throttled 0\nthrottled_usec 0\nnr_bursts 0\nburst_usec 0"
+    },
+    "start_host": {
+      "load_average": [
+        3.27099609375,
+        2.255859375,
+        2.17431640625
+      ],
+      "cpu_count": 8,
+      "MemTotal": "16236036 kB",
+      "MemAvailable": "2083304 kB"
+    },
+    "finished_utc": "2026-12-03T04:40:14.469543+00:00",
+    "exit_code": 0,
+    "finished_usage": {
+      "memory.peak": "735092736",
+      "memory.events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\nsock_throttled 0",
+      "pids.peak": "139",
+      "cpu.stat": "usage_usec 94881065\nuser_usec 66053735\nsystem_usec 28827329\nnice_usec 66349006\ncore_sched.force_idle_usec 0\nnr_periods 2795\nnr_throttled 3\nthrottled_usec 28542\nnr_bursts 0\nburst_usec 0"
+    },
+    "end_host": {
+      "load_average": [
+        2.91650390625,
+        2.62890625,
+        2.35986328125
+      ],
+      "cpu_count": 8,
+      "MemTotal": "16236036 kB",
+      "MemAvailable": "2761832 kB"
+    }
+  },
+  "reverse": {
+    "started_utc": "2026-12-03T04:40:25.928081+00:00",
+    "source": "4b08424d0e123efb9a1cebf8b7b9fe9fc2452958",
+    "limits": {
+      "cpu.max": "200000 100000",
+      "memory.max": "1887436800",
+      "memory.swap.max": "0",
+      "pids.max": "400",
+      "memory.high": "1415577600"
+    },
+    "starting_usage": {
+      "memory.peak": "9089024",
+      "memory.events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\nsock_throttled 0",
+      "pids.peak": "2",
+      "cpu.stat": "usage_usec 39579\nuser_usec 27622\nsystem_usec 11956\nnice_usec 27727\ncore_sched.force_idle_usec 0\nnr_periods 0\nnr_throttled 0\nthrottled_usec 0\nnr_bursts 0\nburst_usec 0"
+    },
+    "start_host": {
+      "load_average": [
+        2.77490234375,
+        2.607421875,
+        2.35595703125
+      ],
+      "cpu_count": 8,
+      "MemTotal": "16236036 kB",
+      "MemAvailable": "2828616 kB"
+    },
+    "finished_utc": "2026-12-03T04:45:12.579649+00:00",
+    "exit_code": 0,
+    "finished_usage": {
+      "memory.peak": "702337024",
+      "memory.events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\nsock_throttled 0",
+      "pids.peak": "139",
+      "cpu.stat": "usage_usec 93895006\nuser_usec 65240399\nsystem_usec 28654606\nnice_usec 65422067\ncore_sched.force_idle_usec 0\nnr_periods 2829\nnr_throttled 3\nthrottled_usec 166040\nnr_bursts 0\nburst_usec 0"
+    },
+    "end_host": {
+      "load_average": [
+        3.20263671875,
+        2.83837890625,
+        2.50732421875
+      ],
+      "cpu_count": 8,
+      "MemTotal": "16236036 kB",
+      "MemAvailable": "2485612 kB"
+    }
+  }
+}
