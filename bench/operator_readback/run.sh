@@ -4,8 +4,8 @@ root=$(git rev-parse --show-toplevel)
 out=${1:?Supply output JSON path}
 rig=$(mktemp -d)
 trap 'rm -rf -- "$rig"' EXIT
-control=ee0a36cfec03187bd0c9863d9de663c9b92561b7
-candidate=8eaa4813f596b4e093ffdb2b56ad3e64d90953a4
+control=a6de776d6173f978aba4dbc19b61c40fce87549d
+candidate=a6de776d6173f978aba4dbc19b61c40fce87549d
 export SOURCE_DATE_EPOCH=1796256000 PIP_DISABLE_PIP_VERSION_CHECK=1
 for arm in control candidate; do
  sha=${!arm}

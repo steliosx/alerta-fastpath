@@ -54,7 +54,7 @@ async function timedAck(desk, arm, spec) {
         observer.observe(message, {childList: true, subtree: true});
     });
     const path = '/alert/' + spec.id;
-    const expected = path + (arm === 'candidate' ? '?view=operator-ack' : '');
+    const expected = path + '?view=operator-ack';
     const detail = page.waitForResponse(r => r.url() === origin + expected && r.request().method() === 'GET');
     await button.click();
     const response = await detail;
@@ -64,8 +64,7 @@ async function timedAck(desk, arm, spec) {
     assert.equal(body.resource, spec.resource);
     assert.equal(body.status, 'ack');
     assert.match(body.updateTime, /Z$/);
-    if (arm === 'candidate') assert.deepEqual(Object.keys(body).sort(), ['id', 'resource', 'status', 'updateTime']);
-    else assert.equal(body.history.length, spec.size === 'deep' ? 100 : 2);
+    assert.deepEqual(Object.keys(body).sort(), ['id', 'resource', 'status', 'updateTime']);
     await page.waitForFunction(resource => document.getElementById('action-message').textContent.includes(
         ' · ' + resource + ' · ack · '), spec.resource);
     const result = await page.evaluate(({expected, path}) => {

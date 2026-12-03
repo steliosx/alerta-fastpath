@@ -41,10 +41,10 @@ jobs:
           tar -xzf "$RUNNER_TEMP/desk-driver/pkg.tgz" -C "$RUNNER_TEMP/desk-driver"
           echo "PLAYWRIGHT_CORE=$RUNNER_TEMP/desk-driver/package" >> "$GITHUB_ENV"
           echo "CHROMIUM_PATH=$chrome" >> "$GITHUB_ENV"
-      - name: Compare ACK confirmation in real throttled Chromium sessions
+      - name: Measure PostgreSQL row transport, composite decoding and authenticated SQL projection
         env:
           FASTPATH_PG_BINDIR: /usr/lib/postgresql/18/bin
         run: |
           set -euo pipefail
           bash bench/operator_readback/run.sh "$RUNNER_TEMP/desk.json"
-          gzip -nc "$RUNNER_TEMP/desk.json" | base64 -w 512 | sed 's/^/FASTPATH_READBACK_GZIP /'
+          gzip -nc "$RUNNER_TEMP/desk.json" | base64 -w 512 | sed 's/^/FASTPATH_PG_DECODE_GZIP /'

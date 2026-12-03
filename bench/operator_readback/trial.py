@@ -18,6 +18,8 @@ import psycopg2
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 from pool_matrix import command, daemon, db_url, wait_ready
+sys.path.insert(0, str(HERE))
+from pg_profile import profile
 
 ARMS = ('control', 'candidate')
 SIZES = ('shallow', 'deep')
@@ -62,7 +64,7 @@ def cluster(rig, env):
 @contextmanager
 def worker(rig, env, arm, key):
     venv = rig/arm/'venv'
-    run_env = dict(env, EXPECTED_VENV=str(venv), DATABASE_URL=db_url(arm, rig))
+    run_env = dict(env, LAB_COMPACT=arm, EXPECTED_VENV=str(venv), DATABASE_URL=db_url(arm, rig))
     with socket.socket() as listener:
         listener.bind(('127.0.0.1', 0))
         listener.listen(8)
@@ -194,6 +196,7 @@ def run(args):
     env = dict(os.environ, ALERTA_SVR_CONF_FILE=str(rig/'config.py'))
     with cluster(rig,env) as version:
         keys,cases=seed(rig,env)
+        profile_data=profile(rig,ident('east/desk-shallow-1'),ident('east/desk-deep-1'))
         with ExitStack() as stack:
             ports={a:stack.enter_context(worker(rig,env,a,keys['desk'])) for a in ARMS}
             integrity = projection_cases(rig,ports['candidate'],keys)
@@ -206,7 +209,7 @@ def run(args):
             browser=json.loads(driver.stdout)
             for arm in ARMS:
                 verify_db(rig,arm,cases)
-    return dict(postgres=version,background=ROWS,integrity=integrity,timings=browser,
+    return dict(postgres=version,background=ROWS,integrity=integrity,timings=browser,pg_profile=profile_data,
                 wheels={a:dict(source=getattr(args,a),sha256=sha256(next((rig/a/'wheels').glob('*.whl')).read_bytes()).hexdigest()) for a in ARMS},
                 harness=command(['git','rev-parse','HEAD'],os.environ,HERE))
 
