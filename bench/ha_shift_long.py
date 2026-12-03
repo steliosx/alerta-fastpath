@@ -542,6 +542,11 @@ def run(directory, args, journal):
             ledger=ledger,
             unexpected_http_count=len(unexpected),
         )
+        # Persist the workload before ExitStack closes the lab. Keep a failed
+        # supervisor exit distinct from an independently reconcilable workload.
+        args.summary.write_text(
+            json.dumps(dict(report, cleanup_status="PENDING"), indent=2) + "\n"
+        )
         journal.record("finished", verdict=report["verdict"], active_seconds=active_seconds, gates=checks)
         return report
 
@@ -563,19 +568,27 @@ def main():
             result = run(Path(work), args, journal)
     except BaseException as exc:
         journal.record("incomplete", error_type=type(exc).__name__)
-        args.summary.write_text(
-            json.dumps(
-                dict(
-                    verdict="INCOMPLETE",
-                    error_type=type(exc).__name__,
-                    configured_seconds=args.seconds,
-                    application=APP,
-                )
+        if args.summary.exists():
+            result = json.loads(args.summary.read_text())
+            result.update(
+                workload_verdict=result["verdict"],
+                verdict="INCOMPLETE",
+                cleanup_status="FAILED",
+                error_type=type(exc).__name__,
             )
-        )
+        else:
+            result = dict(
+                verdict="INCOMPLETE",
+                error_type=type(exc).__name__,
+                configured_seconds=args.seconds,
+                application=APP,
+            )
+        result["cleanup_status"] = "PASS"
+    args.summary.write_text(json.dumps(result, indent=2) + "\n")
         raise
     finally:
         journal.close()
+    result["cleanup_status"] = "PASS"
     args.summary.write_text(json.dumps(result, indent=2) + "\n")
     return 0 if result["verdict"] == "PASS" else 1
 

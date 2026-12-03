@@ -105,6 +105,7 @@ jobs:
           . .venv/bin/activate
           bash scripts/install-locked.sh
           PYTHONPATH=bench python -m unittest discover -s bench -p test_ha_shift_long.py
+          PYTHONPATH=bench python -m unittest discover -s bench -p test_ha_relay_shutdown.py
           python -m unittest discover -s fastpath_tests -p test_ha_sender_burst.py
           python -m unittest discover -s fastpath_tests -p test_ha_capacity.py
           git cat-file -e 'b8bd741adaecc9a5a2874ee0d7c83933a8f73173^{commit}'
