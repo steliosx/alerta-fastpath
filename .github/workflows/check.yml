@@ -1,17 +1,11 @@
-name: Tuned stock Alerta and integrated Fastpath at equal connection budgets
-on:
-  workflow_dispatch:
-    inputs:
-      full:
-        type: boolean
-        description: Run two counterbalanced 100,000-alert repetitions after the smoke
-        default: false
+name: Sustained fixed-load stock and Fastpath desk
+on: workflow_dispatch
 permissions:
   contents: read
 jobs:
-  stock-and-pilot:
+  rehearsal:
     runs-on: ubuntu-24.04
-    timeout-minutes: 65
+    timeout-minutes: 15
     env:
       FASTPATH_PG_BINDIR: /usr/lib/postgresql/16/bin
     steps:
@@ -22,22 +16,51 @@ jobs:
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
           python-version: '3.12'
-          cache: ''
-      - name: Install the two wheels and disposable database tools
+      - name: Reconcile both installed wheels before releasing the long runs
         run: |
           set -euo pipefail
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends postgresql-16 pgbouncer
           mkdir -m 700 "$RUNNER_TEMP/rig"
           bash bench/stock_shift/build.sh "$RUNNER_TEMP/rig"
-      - name: Verify eight installed configurations on the small fixture
+          timeout 6m "$RUNNER_TEMP/rig/fastpath/venv/bin/python" -I bench/stock_shift/sustained.py --disposable-local --rig "$RUNNER_TEMP/rig" --output "$RUNNER_TEMP/rehearsal" --order stock-first --smoke
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: rehearsal
+          path: ${{ runner.temp }}/rehearsal/
+          retention-days: 14
+  sustained:
+    needs: rehearsal
+    strategy:
+      fail-fast: false
+      matrix:
+        order: [stock-first, fastpath-first]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      FASTPATH_PG_BINDIR: /usr/lib/postgresql/16/bin
+      ORDER: ${{ matrix.order }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+      - name: Build wheels and run two 35-minute phases at fixed demand
         run: |
           set -euo pipefail
-          timeout 12m "$RUNNER_TEMP/rig/fastpath/venv/bin/python" -I bench/stock_shift/pilot.py --disposable-local --rig "$RUNNER_TEMP/rig" --smoke > "$RUNNER_TEMP/smoke.json"
-          gzip -nc "$RUNNER_TEMP/smoke.json" | base64 -w 512 | sed 's/^/FASTPATH_STOCK_PILOT_SMOKE_GZIP /'
-      - name: Run the 100,000-row matched panel
-        if: inputs.full
-        run: |
-          set -euo pipefail
-          timeout 53m "$RUNNER_TEMP/rig/fastpath/venv/bin/python" -I bench/stock_shift/pilot.py --disposable-local --rig "$RUNNER_TEMP/rig" > "$RUNNER_TEMP/full.json"
-          gzip -nc "$RUNNER_TEMP/full.json" | base64 -w 512 | sed 's/^/FASTPATH_STOCK_PILOT_FULL_GZIP /'
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends postgresql-16 pgbouncer
+          mkdir -m 700 "$RUNNER_TEMP/rig"
+          bash bench/stock_shift/build.sh "$RUNNER_TEMP/rig"
+          timeout 78m "$RUNNER_TEMP/rig/fastpath/venv/bin/python" -I bench/stock_shift/sustained.py --disposable-local --rig "$RUNNER_TEMP/rig" --output "$RUNNER_TEMP/result" --order "$ORDER"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: always()
+        with:
+          name: sustained-${{ matrix.order }}
+          path: ${{ runner.temp }}/result/
+          if-no-files-found: warn
+          compression-level: 0
+          retention-days: 14
