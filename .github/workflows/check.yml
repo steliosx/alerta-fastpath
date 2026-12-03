@@ -33,6 +33,7 @@ jobs:
           bash scripts/install-locked.sh
           PYTHONPATH=bench python -m unittest discover -s bench -p test_ha_shift_long.py
           PYTHONPATH=bench python -m unittest discover -s bench -p test_ha_relay_shutdown.py
+          PYTHONPATH=bench python -m unittest discover -s bench -p test_ha_page_diagnostics.py
           python -m unittest discover -s fastpath_tests -p test_ha_sender_burst.py
           python -m unittest discover -s fastpath_tests -p test_ha_capacity.py
           git cat-file -e '8a3dc6ee93218a8cb7a207516fdb227d637d58c6^{commit}'
@@ -48,6 +49,10 @@ jobs:
           set -euo pipefail
           export PATH="/usr/lib/postgresql/16/bin:/usr/sbin:$PATH"
           umask 077
+          status=0
           .venv/bin/python bench/ha_page_placement.py --disposable-local --pg-bin /usr/lib/postgresql/16/bin \
-            --haproxy "$RUNNER_TEMP/haproxy-3.4.7/haproxy" --rtt-ms 50 --coherent-slot "$COHERENT_SLOT" > "$RUNNER_TEMP/pages.json"
-          gzip -nc "$RUNNER_TEMP/pages.json" | base64 -w 512 | sed 's/^/FASTPATH_HA_PAGES_GZIP /'
+            --haproxy "$RUNNER_TEMP/haproxy-3.4.7/haproxy" --rtt-ms 50 --coherent-slot "$COHERENT_SLOT" > "$RUNNER_TEMP/pages.json" || status=$?
+          if test -s "$RUNNER_TEMP/pages.json"; then
+            gzip -nc "$RUNNER_TEMP/pages.json" | base64 -w 512 | sed 's/^/FASTPATH_HA_DIAG_GZIP /'
+          fi
+          exit "$status"

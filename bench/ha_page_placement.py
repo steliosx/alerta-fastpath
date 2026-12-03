@@ -16,7 +16,8 @@ from urllib.parse import urlencode
 
 from ha_capacity import add_lab_options, check_tenant, prepare_lab, switch, wait_pair, wait_replay
 from ha_sender_burst import PROFILE
-from ha_topology import ROOT, SITES, VOTERS, Topology, http, until
+from ha_page_diagnostics import StatsTimeline, add_socket, initial_rows, reconcile_both
+from ha_topology import ROOT, SITES, USER, VOTERS, Topology, http, until
 from pool_matrix import row_id
 
 
@@ -31,6 +32,8 @@ def digest(value):
 
 class PageLab(Topology):
     def run(self, stack, name, argv, env=None):
+        if name in ('haproxy-a', 'haproxy-b'):
+            add_socket(Path(argv[argv.index('-f') + 1]), self.root / f'ha-{name[-1]}.sock')
         # Install instrumentation inside the ephemeral app wrapper, before the first worker starts.
         if name == 'a-app1':
             with (self.root / 'conf.py').open('a') as config:
@@ -119,6 +122,7 @@ def measure(lab, leader, phase, truths):
                 for path in paths:
                     # Two successive ingress requests exercise both round-robin slots.
                     for _ in range(2 if path == 'ingress' else 1):
+                        began = (time.monotonic() - lab.page_stats.origin) * 1000
                         sample = request(lab.ports[site, 'desk' if path == 'ingress' else path],
                                          lab.sender_keys[customer], truths[customer], customer, lab.args.desk_timeout)
                         app = sample['app']
@@ -129,7 +133,9 @@ def measure(lab, leader, phase, truths):
                         enabled = app.endswith('app' + str(lab.args.coherent_slot))
                         if sample['statements'] != ('combined' if enabled else 'counts,list'):
                             raise RuntimeError(f'Unexpected SQL path for {app}: {sample["statements"]}')
-                        rows.append(dict(sample, phase=phase, writer=leader, site=site, path=path,
+                        rows.append(dict(sample, start_ms=round(began, 3),
+                                         finish_ms=round((time.monotonic() - lab.page_stats.origin) * 1000, 3),
+                                         phase=phase, writer=leader, site=site, path=path,
                                          customer=customer, option='coherent' if enabled else 'split', round=repeat))
         return rows
     # Exercise the two physical routes independently and preserve their individual samples.
@@ -143,13 +149,19 @@ def run(directory, args):
                   rtt_ms=args.rtt_ms, coherent_slot=args.coherent_slot, rows=ROWS, phases=[], switches=[])
     with ExitStack() as stack:
         report['calibration'] = lab.start_cluster(stack)
+        lab.page_stats = stack.enter_context(StatsTimeline(lab))
+        mark = lab.page_stats.snapshot
         key = lab.start_apps(stack, 'native', ROWS)
         lab.sql('a', "UPDATE alerts SET customer='east' WHERE substring(resource FROM 6)::int > 1900 AND substring(resource FROM 6)::int % 100 = 0")
         lab.sql('a', 'CREATE INDEX desk_count ON alerts(customer,status,severity) INCLUDE(last_receive_time)')
         lab.sql('a', 'CREATE INDEX desk_order ON alerts(last_receive_time DESC,id)')
         lab.sql('a', 'VACUUM ANALYZE alerts')
         report['postgres'] = lab.sql('a', 'SHOW server_version')[0][0]
+        report['initial_fence'] = wait_replay(lab, 'a')
+        baseline = initial_rows(lab, row_id)
+        attempted = []
         for index, leader in enumerate(('a', 'b', 'a')):
+            mark(f'phase-{index}-start')
             timeline = wait_pair(lab, leader)
             if lab.voters() != list(VOTERS):
                 raise RuntimeError('Wrong etcd membership')
@@ -166,15 +178,26 @@ def run(directory, args):
                 raise RuntimeError('Unexpected top-row fixture or tenant distribution')
             if any(expected(lab, site, tenant) != truth for site in SITES for tenant,truth in truths.items()):
                 raise RuntimeError('Physical members disagree at the controlled replay fence')
+            mark(f'phase-{index}-before-pages')
             samples = measure(lab, leader, index, truths)
+            mark(f'phase-{index}-after-pages')
             for tenant in truths:
                 if len({s['digest'] for s in samples if s['customer'] == tenant}) != 1:
                     raise RuntimeError('Full HTTP fields changed between query or placement options')
             report['phases'].append(dict(writer=leader, timeline=timeline, fence=fence, truths=truths, samples=samples))
             if index < 2:
                 following = 'b' if leader == 'a' else 'a'
+                mark(f'switch-{index}-before')
                 cut, attempts = switch(lab, leader, following, key, 1+index*800, time.monotonic())
-                report['switches'].append(dict(facts=cut, accepted=sum(a.accepted for a in attempts), confirmed=sum(a.confirmed for a in attempts)))
+                mark(f'switch-{index}-after')
+                attempted.extend(attempts)
+                after = wait_replay(lab, following)
+                physical = reconcile_both(lab, baseline, attempted, row_id, USER, after)
+                mark(f'switch-{index}-reconciled')
+                report['switches'].append(dict(facts=cut, accepted=sum(a.accepted for a in attempts),
+                                               confirmed=sum(a.confirmed for a in attempts), physical=physical))
+        mark('end')
+        report['haproxy'] = lab.page_stats.report()
     return report
 
 
@@ -185,4 +208,9 @@ if __name__ == '__main__':
     args = parser.parse_args()
     prepare_lab(parser, args, need_pgbouncer=False)
     with TemporaryDirectory(prefix='fp-ha-pages-') as path:
-        print(json.dumps(run(Path(path), args), separators=(',', ':')))
+        report = run(Path(path), args)
+        print(json.dumps(report, separators=(',', ':')))
+        if not all(s['physical']['valid'] for s in report['switches']):
+            raise SystemExit('Physical ACK or untouched-control verification failed')
+        if any('error' in s[site] for s in report['haproxy']['records'] for site in SITES):
+            raise SystemExit('One or more read-only HAProxy observations were unavailable')
