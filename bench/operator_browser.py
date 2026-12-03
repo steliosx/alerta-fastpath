@@ -4,6 +4,7 @@ import argparse
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing, contextmanager
 import json
+from http.client import HTTPConnection
 import os
 from pathlib import Path
 import shutil
@@ -12,6 +13,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from uuid import uuid4
 
 import psycopg2
 
@@ -61,6 +63,30 @@ def check_recovery(sql, target, decoy, expected_entries):
     if unchanged != 1:
         raise RuntimeError('The foreign-tenant decoy changed during recovery')
     return dict(persisted_ack_rows=ack_rows, target_ack_history_entries=target_history, unchanged_foreign_decoys=unchanged)
+
+
+def check_transfer(port, admin_key, sql, target):
+    """An operator authorized on both sides retries the identical intent after a transfer."""
+    nonce = f'v2.{int(time.time())}.{uuid4()}'
+    headers = {'Authorization': 'Key ' + admin_key, 'Content-Type': 'application/json', 'Idempotency-Key': nonce}
+    def ack():
+        with closing(HTTPConnection('127.0.0.1', port, timeout=5)) as conn:
+            conn.request('PUT', f'/operator/alerts/{target}/ack', body=b'{"action":"ack"}', headers=headers)
+            reply = conn.getresponse()
+            return reply.status, json.loads(reply.read(4096))
+    if ack() != (200, {'status': 'ok', 'actionState': 'completed'}):
+        raise RuntimeError('Expected the admin ACK to complete before the ownership transfer')
+    http, _ = transport(port, '', admin_key)('PUT', f'/alert/{target}/action', b'{"action":"unack"}')
+    if http != 200:
+        raise RuntimeError('Could not reopen the synthetic transfer fixture')
+    sql('sample', f"UPDATE alerts SET customer = 'east' WHERE id = '{target}' AND customer = 'west'")
+    status, body = ack()
+    if status != 409 or body.get('actionState') == 'rejected':
+        raise RuntimeError('A transferred alert should conflict with the original intent binding')
+    result = sql('sample', f"SELECT status, cardinality(history), customer FROM alerts WHERE id = '{target}'")
+    if result != 'open|2|east':
+        raise RuntimeError('A replay mutated the transferred alert')
+    return dict(transfer_retry=409, final_status='open', history_entries=2)
 
 
 def run_while_target_locked(lab, env, target, driver, replay=False):
@@ -176,6 +202,7 @@ def create_app():
             inputs['lateWaitFile'] = str(lab / 'original-update-blocked')
             if args.replay_late_commit:
                 inputs['retryPendingFile'] = str(lab / 'retry-returned-pending')
+                inputs['staleId'] = row_id(args.rows - 3)
         with lab_api(source, lab, env, inputs['key'], db_url('sample', lab)) as port:
             def driver():
                 script = 'operator_recovery.cjs' if recovery else 'operator_browser.cjs'
@@ -190,11 +217,22 @@ def create_app():
 
             measurements = (run_while_target_locked(lab, env, inputs['targetId'], driver, args.replay_late_commit)
                             if late else driver())
+            if args.replay_late_commit:
+                measurements['tenant_transfer'] = check_transfer(port, key, sql, row_id(args.rows - 2))
         if recovery:
             measurements.update(check_recovery(sql, inputs['targetId'], inputs['decoyId'], 2 if args.late_commit else 1))
         if args.replay_late_commit:
-            if sql('sample', 'SELECT count(*) FROM fastpath_ack_receipts WHERE complete') != '1':
-                raise RuntimeError('Expected exactly one durable completed ACK receipt')
+            receipts = sql('sample', "SELECT outcome,count(*) FROM fastpath_ack_receipts GROUP BY outcome ORDER BY outcome")
+            if receipts.splitlines() != ['completed|3', 'rejected|1']:
+                raise RuntimeError('Unexpected durable ACK receipt outcomes')
+            stale = inputs['staleId']
+            history = sql('sample', f"""
+                SELECT status, cardinality(history), (history[1]).type, (history[2]).type
+                FROM alerts WHERE id = '{stale}'
+            """)
+            if history != 'open|2|unack|ack':
+                raise RuntimeError('The rejected replay modified the reopened alert')
+            measurements['durable_receipts'] = {'completed': 3, 'rejected': 1}
         return dict(source=head, working_tree=args.working_tree, rows=args.rows, postgres=cmd('postgres', '--version'),
                     **measurements)
 

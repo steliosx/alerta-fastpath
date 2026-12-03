@@ -6,13 +6,13 @@ import re
 from flask import Blueprint, current_app, g, jsonify, request
 from psycopg2.errors import LockNotAvailable
 
-from alerta.app import alarm_model, db, hooks
+from alerta.app import alarm_model, db, hooks, plugins
 from alerta.auth.decorators import permission
 from alerta.database.backends.postgres.base import Backend, CANONICAL_UUID
-from alerta.exceptions import ApiError
+from alerta.exceptions import ApiError, InvalidAction
 from alerta.models.alert import Alert
 from alerta.models.alarms.alerta import StateMachine
-from alerta.models.enums import Scope
+from alerta.models.enums import Scope, Status
 from alerta.utils.audit import write_audit_trail
 from alerta.utils.hooks import status_change_hook
 from alerta.utils.plugin import Plugins
@@ -23,6 +23,8 @@ operator_ack = Blueprint('operator_ack', __name__)
 NONCE = re.compile(r'([1-9][0-9]{9})\.([0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})')
 TTL = 86400
 MAX_SKEW = 60
+PRUNE_GRACE = 86400
+MAX_ROW_WAIT_MS = 5000
 
 
 def digest(parts):
@@ -31,9 +33,11 @@ def digest(parts):
 
 def parse_intent():
     token = request.headers.get('Idempotency-Key', '')
-    match = NONCE.fullmatch(token)
+    if NONCE.fullmatch(token):
+        raise ApiError('The original experimental ACK format retired. Reconcile the alert history.', 410)
+    match = NONCE.fullmatch(token[3:]) if token.startswith('v2.') else None
     if not match:
-        raise ApiError('Expected a timestamped UUIDv4 Idempotency-Key.', 400)
+        raise ApiError('Expected a v2 timestamped UUIDv4 Idempotency-Key.', 400)
     if not request.is_json:
         raise ApiError('Expected a JSON action.', 415)
     raw = request.stream.read(4097)
@@ -60,7 +64,11 @@ def ensure_local_hooks(alert):
     registry = app.extensions.get('fastpath_plugins')
     if (type(db).__bases__[:1] != (Backend,)
             or type(alarm_model).__bases__[:1] != (StateMachine,)
+            or vars(db).keys() & vars(Backend).keys()
+            or vars(alarm_model).keys() & {'transition', 'is_suppressed'}
             or type(registry) is not Plugins or registry.plugins or registry.rules
+            or getattr(plugins.routing, '__func__', None) is not Plugins.routing
+            or getattr(registry._route, '__func__', None) is not Plugins._route
             or app.config['PLUGINS'] or app.config.get('FASTPATH_OUTBOUND_TARGETS')
             or list(status_change_hook.receivers_for(alert)) != [hooks.process_status_change]
             or any(write_audit_trail.receivers_for(app))):
@@ -71,9 +79,13 @@ class IntentBusy(Exception):
     pass
 
 
+class AlertBusy(Exception):
+    pass
+
+
 def claim(cur, key, payload, issued):
     # DB time decides both validation and pruning. A retry of a pruned intent
-    # is stale forever. Cleanup is bounded and skips another worker's receipts.
+    # stays stale across clock regressions up to the pruning grace.
     cur.execute('SELECT floor(extract(epoch FROM clock_timestamp()))::bigint AS now')
     now = cur.fetchone()[0]
     if not now - TTL < issued <= now + MAX_SKEW:
@@ -85,7 +97,7 @@ def claim(cur, key, payload, issued):
             DELETE FROM fastpath_ack_receipts WHERE key IN (
                 SELECT key FROM fastpath_ack_receipts WHERE expires <= %s
                 ORDER BY expires LIMIT 16 FOR UPDATE SKIP LOCKED)
-        """, (now,))
+        """, (now - PRUNE_GRACE,))
         cur.execute("""
             INSERT INTO fastpath_ack_receipts (key, payload, expires) VALUES (%s, %s, %s)
             ON CONFLICT (key) DO NOTHING
@@ -94,6 +106,28 @@ def claim(cur, key, payload, issued):
         receipt = cur.fetchone()
     if receipt is None or bytes(receipt[0]) != payload:
         raise ApiError('ACK intent does not match its original payload.', 409)
+
+
+def apply_locked_ack(cur, current, text):
+    # The receipt and alert row locks predate this savepoint. Retain them while
+    # removing any partial writes from a definitively rejected transition.
+    cur.execute('SAVEPOINT operator_transition')
+    try:
+        if current.status != Status.Open:
+            raise InvalidAction('The alert is no longer open.')
+        with db.atomic_desk_ack():
+            updated = current.from_action('ack', text)
+            if not updated or updated.id != current.id:
+                raise ApiError('Failed to acknowledge the alert.', 500)
+            if updated.status != Status.Ack:
+                raise InvalidAction('The alarm model rejected the transition.')
+    except InvalidAction:
+        cur.execute('ROLLBACK TO SAVEPOINT operator_transition')
+        outcome = 'rejected'
+    else:
+        outcome = 'completed'
+    cur.execute('RELEASE SAVEPOINT operator_transition')
+    return outcome
 
 
 @operator_ack.put('/operator/alerts/<alert_id>/ack')
@@ -110,8 +144,11 @@ def replay_ack(alert_id):
     if alert is None or alert.id != alert_id:
         raise ApiError('Alert not found.', 404)
     ensure_local_hooks(alert)
-    key = digest(['ack-v1', g.get('user_id'), g.login, alert.customer, alert_id, token])
-    payload = digest([token, 'ack', text])
+    principal = ['subject', g.user_id] if g.get('user_id') else ['login', g.login]
+    # The original tenant is immutable even when this same authorized principal
+    # can see the alert on both sides of an ownership transfer.
+    key = digest(['ack-v2', principal, alert_id, token])
+    payload = digest([token, 'ack', alert.customer, text])
     conn = db.get_db()
     with conn, conn.cursor() as cur:
         claim(cur, key, payload, issued)
@@ -122,7 +159,7 @@ def replay_ack(alert_id):
         with conn, conn.cursor() as cur:
             try:
                 cur.execute("""
-                    SELECT complete, expires > extract(epoch FROM clock_timestamp()) AS valid
+                    SELECT outcome, expires, floor((expires - extract(epoch FROM clock_timestamp())) * 1000) AS left_ms
                     FROM fastpath_ack_receipts WHERE key = %s FOR UPDATE NOWAIT
                 """, (key,))
             except LockNotAvailable:
@@ -130,23 +167,30 @@ def replay_ack(alert_id):
             receipt = cur.fetchone()
             # A suspended admission can outlive the retention window before
             # this lock. Only an unexpired locked receipt may run the action.
-            if receipt is None or not receipt[1]:
+            if receipt is None or receipt[2] <= 0:
                 raise ApiError('ACK intent expired. Reconcile the alert history.', 410)
-            if not receipt[0]:
-                cur.execute("""
-                    SELECT * FROM alerts WHERE id = %s AND customer IS NOT DISTINCT FROM %s FOR UPDATE
-                """, (alert_id, alert.customer))
+            outcome, expires, left_ms = receipt
+            if outcome == 'pending':
+                cur.execute("SELECT set_config('lock_timeout', %s, true)", (f'{min(MAX_ROW_WAIT_MS, int(left_ms))}ms',))
+                try:
+                    cur.execute("""
+                        SELECT * FROM alerts WHERE id = %s AND customer IS NOT DISTINCT FROM %s FOR UPDATE
+                    """, (alert_id, alert.customer))
+                except LockNotAvailable:
+                    raise AlertBusy from None
                 current = Alert.from_db(cur.fetchone())
                 if current is None:
                     raise ApiError('Alert not found.', 404)
+                cur.execute('SELECT extract(epoch FROM clock_timestamp()) < %s AS valid', (expires,))
+                if not cur.fetchone()[0]:
+                    raise ApiError('ACK intent expired. Reconcile the alert history.', 410)
                 ensure_local_hooks(current)
-                # With the checked empty registry both pre/post action passes are
-                # no-ops. from_action still runs the default status hook and model.
-                with db.atomic_desk_ack():
-                    updated = current.from_action('ack', text)
-                    if not updated or updated.id != alert_id:
-                        raise ApiError('Failed to acknowledge the alert.', 500)
-                cur.execute('UPDATE fastpath_ack_receipts SET complete = true WHERE key = %s', (key,))
+                outcome = apply_locked_ack(cur, current, text)
+                cur.execute('UPDATE fastpath_ack_receipts SET outcome = %s WHERE key = %s', (outcome, key))
     except IntentBusy:
         return jsonify(status='ok', actionState='in_progress'), 202
+    except AlertBusy:
+        return jsonify(status='error', actionState='busy'), 503, {'Retry-After': '1'}
+    if outcome == 'rejected':
+        return jsonify(status='error', actionState='rejected', message='The alert did not accept this ACK.'), 409
     return jsonify(status='ok', actionState='completed')

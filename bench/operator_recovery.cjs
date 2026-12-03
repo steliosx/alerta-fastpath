@@ -3,7 +3,8 @@ const {chromium} = require(process.env.PLAYWRIGHT_CORE || 'playwright-core');
 const {existsSync, readFileSync, writeFileSync} = require('node:fs');
 const {setTimeout: delay} = require('node:timers/promises');
 const assert = require('node:assert/strict');
-const {port, key, colleagueKey, rows, targetId, decoyId, lateWaitFile, retryPendingFile} = JSON.parse(readFileSync(0, 'utf8'));
+const {randomUUID} = require('node:crypto');
+const {port, key, colleagueKey, rows, targetId, decoyId, lateWaitFile, retryPendingFile, staleId} = JSON.parse(readFileSync(0, 'utf8'));
 assert(Number.isInteger(port) && port > 0 && port < 65536);
 assert(key && colleagueKey && key !== colleagueKey);
 assert(targetId && decoyId && targetId !== decoyId);
@@ -130,6 +131,49 @@ async function lateCommit(first, colleague, openTarget, ackTarget) {
         payload_conflict_and_foreign_scope_checked: Boolean(retryPendingFile), total_action_requests: first.writes.length, colleague_reconciled: true};
 }
 
+async function rejectedAfterReopen(first, colleague) {
+    stage = 'hold the second desk click after its open read and let the first desk ACK';
+    const page = colleague.page;
+    const resource = 'node-' + (rows - 3);
+    await page.locator('#query').fill(resource);
+    await page.waitForFunction(showsOnlyTarget, {id: staleId, resource, status: 'open'});
+    const path = '/operator/alerts/' + staleId + '/ack';
+    const url = 'http://127.0.0.1:' + port + path;
+    const clicked = gate(), send = gate();
+    let rejectedKey;
+    await page.route('**' + path, async route => {
+        rejectedKey = route.request().headers()['idempotency-key'];
+        clicked.open();
+        await send.opened;
+        await route.continue();
+    }, {times: 1});
+    const response = page.waitForResponse(r => new URL(r.url()).pathname === path && r.request().method() === 'PUT');
+    await page.locator('#rows button').click();
+    await clicked.opened;
+    const firstIntent = 'v2.' + Math.floor(Date.now() / 1000) + '.' + randomUUID();
+    const received = await first.page.request.put(url, {data: {action: 'ack'},
+        headers: {Authorization: 'Key ' + key, 'Idempotency-Key': firstIntent}});
+    send.open();
+    assert.equal(received.status(), 200);
+    const rejected = await response;
+    assert.equal(rejected.status(), 409);
+    const rejection = await rejected.json();
+    assert.equal(rejection.actionState, 'rejected');
+    await page.waitForFunction(() => document.querySelector('#action-message').textContent.includes('ACK declined'));
+
+    stage = 'reopen the alert and replay the rejected intent';
+    const reopened = await first.page.request.put('http://127.0.0.1:' + port + '/alert/' + staleId + '/action',
+        {data: {action: 'unack'}, headers: {Authorization: 'Key ' + key}});
+    assert.equal(reopened.status(), 200);
+    assert(rejectedKey && rejectedKey !== firstIntent);
+    const replay = await page.request.put(url, {data: {action: 'ack'},
+        headers: {Authorization: 'Key ' + colleagueKey, 'Idempotency-Key': rejectedKey}});
+    assert.equal(replay.status(), 409);
+    assert.deepEqual(await replay.json(), rejection);
+    await page.waitForFunction(showsOnlyTarget, {id: staleId, resource, status: 'open'});
+    return {stale_operator_ack: 409, same_rejection_after_reopen: true, reopened_state: 'open'};
+}
+
 async function checkOlderRefresh(page) {
     stage = 'fail a refresh on an older page and recover on the same cursor';
     await page.locator('#query').fill('');
@@ -163,7 +207,11 @@ async function run() {
         const ackTarget = {...openTarget, status: 'ack'};
         await colleague.page.locator('#query').fill(currentResource);
         await colleague.page.waitForFunction(showsOnlyTarget, openTarget);
-        if (lateWaitFile) return {chromium: browser.version(), ...await lateCommit(first, colleague, openTarget, ackTarget)};
+        if (lateWaitFile) {
+            const result = {chromium: browser.version(), ...await lateCommit(first, colleague, openTarget, ackTarget)};
+            if (retryPendingFile) result.stale_click = await rejectedAfterReopen(first, colleague);
+            return result;
+        }
 
         const oldFetched = gate();
         const deliveredOld = gate();
