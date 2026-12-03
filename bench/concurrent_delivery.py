@@ -42,12 +42,12 @@ def connect(env):
                             password=env['PGPASSWORD'], dbname='shift', connect_timeout=3)
 
 
-def drain(env, target, stop):
+def drain(env, target, stop, claim_job=claim):
     with closing(connect(env)) as conn, requests.Session() as client:
         client.trust_env = False
         retries = sent = 0
         while not stop.is_set():
-            job = claim(conn, 'east')
+            job = claim_job(conn, 'east')
             if job is None:
                 stop.wait(.025)
                 continue

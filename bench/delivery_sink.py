@@ -23,6 +23,8 @@ class Ledger:
         self.zero = None
         self.outage = None
         self.drop_resource = None
+        self.reject_receipt = None
+        self.reject_until = 0.0
         self.refusals = 0
         self.disconnected = 0
 
@@ -30,7 +32,8 @@ class Ledger:
         time.sleep(self.delay)
         now = time.monotonic()
         with self.lock:
-            if self.outage and self.outage[0] <= now - self.zero < self.outage[1]:
+            blocked = body['lastReceiveId'] == self.reject_receipt and now < self.reject_until
+            if blocked or (self.outage and self.outage[0] <= now - self.zero < self.outage[1]):
                 self.refusals += 1
                 return 503
             data = json.dumps(body, sort_keys=True, separators=(',', ':'))
