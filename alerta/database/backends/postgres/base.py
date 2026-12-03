@@ -94,6 +94,8 @@ class Backend(Database):
                     conn.rollback()
                     app.logger.warning(e)
 
+            if app.config.get('FASTPATH_MULTI_CUSTOMER_QUEUE') is True:
+                app.extensions['fastpath.multi_customer_queue'] = self._has_customer_queue_index(conn)
             configure_indexed_history(app, conn)
             engine.history = register_composite(schema + '.history' if schema else 'history', conn)
         register_adapter(dict, Json)
@@ -102,6 +104,35 @@ class Backend(Database):
         register_adapter(History, HistoryAdapter)
         applications = self.__dict__.setdefault('_postgres_apps', WeakValueDictionary())
         applications[id(app)] = app
+
+    @staticmethod
+    def _has_customer_queue_index(conn):
+        # A missing or partial ordering index would scan the table once per customer.
+        with conn.cursor() as cur:
+            cur.execute("""
+                SELECT EXISTS (
+                    SELECT FROM pg_catalog.pg_index i
+                    JOIN pg_catalog.pg_class idx ON idx.oid=i.indexrelid
+                    JOIN pg_catalog.pg_am am ON am.oid=idx.relam
+                    JOIN pg_catalog.pg_class tab ON tab.oid=i.indrelid
+                    JOIN pg_catalog.pg_opclass cop ON cop.oid=i.indclass[0] AND cop.opcdefault
+                    JOIN pg_catalog.pg_opclass top ON top.oid=i.indclass[1] AND top.opcdefault
+                    JOIN pg_catalog.pg_opclass kop ON kop.oid=i.indclass[2] AND kop.opcdefault
+                    JOIN pg_catalog.pg_attribute c ON c.attrelid=i.indrelid AND c.attname='customer'
+                    JOIN pg_catalog.pg_attribute t ON t.attrelid=i.indrelid AND t.attname='last_receive_time'
+                    JOIN pg_catalog.pg_attribute k ON k.attrelid=i.indrelid AND k.attname='id'
+                    WHERE i.indrelid='alerts'::regclass AND am.amname='btree' AND tab.relkind='r'
+                      AND NOT tab.relhassubclass
+                      AND EXISTS (SELECT FROM pg_catalog.pg_index pk WHERE pk.indrelid=tab.oid
+                                  AND pk.indisprimary AND pk.indisvalid AND pk.indimmediate
+                                  AND pk.indnkeyatts=1 AND pk.indkey[0]=k.attnum)
+                      AND i.indisready AND i.indisvalid AND i.indpred IS NULL AND i.indnkeyatts>=3
+                      AND i.indkey[0]=c.attnum AND i.indkey[1]=t.attnum AND i.indkey[2]=k.attnum
+                      AND i.indcollation[0]=c.attcollation AND i.indcollation[2]=k.attcollation
+                      AND i.indoption[1]=i.indoption[2]
+                )
+            """)
+            return cur.fetchone()[0]
 
     @staticmethod
     def _connect_direct(engine):
@@ -612,12 +643,21 @@ class Backend(Database):
         if after is not None:
             bindings['_queue_time'], bindings['_queue_id'] = after
             seek = 'AND (last_receive_time, id) < (%(_queue_time)s::timestamp, %(_queue_id)s)'
+        projection = (
+            'id, resource, event, environment, severity, status, service, customer, '
+            'duplicate_count AS "duplicateCount", last_receive_time AS "lastReceiveTime", update_time AS "updateTime"'
+        )
+        page = f"""SELECT {projection} FROM alerts WHERE {query.where} {seek}"""
+        order = 'ORDER BY last_receive_time DESC, id DESC LIMIT %(_queue_limit)s'
+        if '_queue_customers' not in bindings:
+            return self._fetchall(f'{page} {order}', bindings)
+        # A row below rank K in its own customer cannot be in the global top K.
+        # DISTINCT ON collapses rows shared by duplicate or collation-equivalent scope names.
         return self._fetchall(f"""
-            SELECT id, resource, event, environment, severity, status, service, customer,
-                   duplicate_count AS "duplicateCount", last_receive_time AS "lastReceiveTime",
-                   update_time AS "updateTime"
-              FROM alerts WHERE {query.where} {seek}
-             ORDER BY last_receive_time DESC, id DESC LIMIT %(_queue_limit)s
+            SELECT DISTINCT ON (matched."lastReceiveTime", matched.id) matched.*
+              FROM unnest(%(_queue_customers)s::text[]) AS scope(name)
+              CROSS JOIN LATERAL ({page} AND alerts.customer=scope.name {order}) matched
+             ORDER BY matched."lastReceiveTime" DESC, matched.id DESC LIMIT %(_queue_limit)s
         """, bindings)
 
     def get_alert_history(self, alert, page=None, page_size=None):

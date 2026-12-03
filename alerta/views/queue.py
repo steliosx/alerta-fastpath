@@ -76,12 +76,16 @@ def _filtered_query(search, pickers, cutoff, *, ordered_page=False):
     bindings = dict(query.vars, _queue_cutoff=cutoff)
     customers = g.customers
     if (ordered_page and not search and not pickers and qb.alerts.from_params is PostgresAlerts.from_params
-            and isinstance(customers, list)
-            and len(customers) == 1 and isinstance(customers[0], str)):
-        # A scalar equality lets PostgreSQL read a single tenant's composite index in receipt order.
-        # Keep the original visibility predicate in query.where.
-        parts.append('customer=%(_queue_single_customer)s')
-        bindings['_queue_single_customer'] = customers[0]
+            and isinstance(customers, list) and query.vars == {'customers': customers}
+            and query.where == '1=1\nAND customer=ANY(%(customers)s)'):
+        if len(customers) == 1 and isinstance(customers[0], str):
+            parts.append('customer=%(_queue_single_customer)s')
+            bindings['_queue_single_customer'] = customers[0]
+        elif (current_app.extensions.get('fastpath.multi_customer_queue') and 2 <= len(customers) <= 16
+              and all(isinstance(customer, str) for customer in customers)):
+            # Only the server's authorization scope can enable per-customer reads.
+            # The original visibility predicate remains in every index probe.
+            bindings['_queue_customers'] = customers
     for field, values in pickers.items():
         if field == 'receipt-id':
             parts.append('last_receive_id = %(_queue_receipt)s')

@@ -110,6 +110,52 @@ class QueueTest(TestCase):
         self.assertIn('custom_filter()', query.where)
         self.assertNotIn('_queue_single_customer', query.where)
 
+    def test_multi_customer_page_keeps_scope_seek_and_lookahead(self):
+        self.app.extensions['fastpath.multi_customer_queue'] = True
+        g.customers = ['west', 'west', 'east']
+        db = Backend()
+        db._fetchall = Mock(return_value=[])
+        query = queue._filtered_query(MultiDict(), {}, '2026-01-01', ordered_page=True)
+        db.get_operator_queue(query, 11, ('2025-12-31', 'last'))
+        statement, binds = db._fetchall.call_args.args
+        self.assertIn('CROSS JOIN LATERAL', statement)
+        self.assertIn('customer=ANY(%(customers)s)', statement)
+        self.assertIn('alerts.customer=scope.name', statement)
+        self.assertIn('(last_receive_time, id) <', statement)
+        self.assertEqual(statement.count('LIMIT %(_queue_limit)s'), 2)
+        self.assertEqual(binds['_queue_customers'], g.customers)
+        self.assertEqual(binds['_queue_limit'], 11)
+
+    def test_site_adjusting_the_builtin_visibility_builder_retains_its_shared_rows(self):
+        self.app.extensions['fastpath.multi_customer_queue'] = True
+        original = Alerts.from_params
+
+        def include_public(*args, **kwargs):
+            query = original(*args, **kwargs)
+            return query._replace(where=f'({query.where}) OR customer IS NULL')
+
+        with patch.object(Alerts, 'from_params', staticmethod(include_public)):
+            for scope in (['west'], ['west', 'east']):
+                g.customers = scope
+                query = queue._filtered_query(MultiDict(), {}, '2026-01-01', ordered_page=True)
+                self.assertIn('OR customer IS NULL', query.where)
+                self.assertNotIn('_queue_customers', query.vars)
+                self.assertNotIn('_queue_single_customer', query.vars)
+
+    def test_multi_customer_selection_limits(self):
+        self.app.extensions['fastpath.multi_customer_queue'] = True
+        for scope, pickers, ordered in (([], {}, True), ([None, 'east'], {}, True),
+                                       (['east', 'west'], {'status': ['open']}, True),
+                                       (['east', 'west'], {}, False), (['x']*17, {}, True)):
+            with self.subTest(scope=scope, pickers=pickers, ordered=ordered):
+                g.customers = scope
+                query = queue._filtered_query(MultiDict(), pickers, '2026-01-01', ordered_page=ordered)
+                self.assertNotIn('_queue_customers', query.vars)
+        self.app.extensions.clear()
+        g.customers = ['east', 'west']
+        query = queue._filtered_query(MultiDict(), {}, '2026-01-01', ordered_page=True)
+        self.assertNotIn('_queue_customers', query.vars)
+
     def test_sql_is_one_limited_projection(self):
         db = Backend()
         db._fetchall = Mock(return_value=[])
