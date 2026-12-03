@@ -6,7 +6,7 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='operator/console.css') }}">
   <script type="module" src="{{ url_for('static', filename='operator/console.js') }}"></script>
 </head>
-<body data-api-root="{{ request.script_root }}/" data-interval="{{ interval }}">
+<body data-api-root="{{ request.script_root }}/" data-interval="{{ interval }}" data-replay-ack="{{ 'on' if config.FASTPATH_OPERATOR_REPLAY_ACK is sameas true else 'off' }}">
 <main>
   <header><span class="brand">Fastpath</span><h1>Operator queue</h1></header>
   <form id="access">

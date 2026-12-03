@@ -63,7 +63,7 @@ def check_recovery(sql, target, decoy, expected_entries):
     return dict(persisted_ack_rows=ack_rows, target_ack_history_entries=target_history, unchanged_foreign_decoys=unchanged)
 
 
-def run_while_target_locked(lab, env, target, driver):
+def run_while_target_locked(lab, env, target, driver, replay=False):
     """Let the browser reconcile an open row while its original UPDATE is blocked inside PostgreSQL."""
     with ThreadPoolExecutor(max_workers=1) as executor, closing(psycopg2.connect(
         db_url('sample', lab), user=env['PGUSER'], password=env['PGPASSWORD'], connect_timeout=3,
@@ -80,7 +80,7 @@ def run_while_target_locked(lab, env, target, driver):
             while True:
                 if pending.done():
                     pending.result()
-                    raise RuntimeError('Browser exited before both writes reached the target lock')
+                    raise RuntimeError('Browser exited before the late-commit barrier')
                 cur.execute('SELECT pg_stat_clear_snapshot()')
                 cur.execute("""
                     WITH RECURSIVE blocked(pid) AS (
@@ -88,10 +88,17 @@ def run_while_target_locked(lab, env, target, driver):
                         UNION
                         SELECT a.pid FROM pg_stat_activity a JOIN blocked b ON b.pid = ANY(pg_blocking_pids(a.pid))
                         WHERE a.datname=current_database() AND a.wait_event_type='Lock'
-                          AND a.query ~* '^[[:space:]]*UPDATE[[:space:]]+alerts[[:space:]]'
+                          AND (a.query ~* '^[[:space:]]*UPDATE[[:space:]]+alerts[[:space:]]'
+                               OR a.query ~* '^[[:space:]]*SELECT [*] FROM alerts WHERE id = .+ FOR UPDATE')
                     ) SELECT count(*) - 1 FROM blocked
                 """)
-                if cur.fetchone() == (required,):
+                waiting = cur.fetchone()[0]
+                if replay and required == 2:
+                    if waiting != 1:
+                        raise RuntimeError('Replay changed the number of blocked alert writers')
+                    if (lab / 'retry-returned-pending').is_file():
+                        break
+                elif waiting == required:
                     break
                 if time.monotonic() >= deadline:
                     raise RuntimeError(f'Expected {required} blocked alert UPDATE(s) before releasing the row')
@@ -126,7 +133,9 @@ def main():
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument('--recovery', action='store_true', help='Run search cancellation and ambiguous write checks')
     modes.add_argument('--late-commit', action='store_true', help='Retry while an earlier submitted ACK is still blocked in PostgreSQL')
+    modes.add_argument('--replay-late-commit', action='store_true', help='Retry one protected intent while its original ACK is blocked')
     args = parser.parse_args()
+    late = args.late_commit or args.replay_late_commit
     browser = shutil.which(os.environ.get('CHROMIUM_PATH', 'chromium'))
     if not browser or not shutil.which('node'):
         parser.error('Install Chromium, Node.js and playwright-core first.')
@@ -137,8 +146,10 @@ def main():
             raise RuntimeError('The selected source has no operator console.')
         with (lab / 'conf.py').open('a') as conf:
             conf.write('\nFASTPATH_OPERATOR_CONSOLE = True\nAUTO_REFRESH_INTERVAL = 700\n')
-            if args.recovery or args.late_commit:
+            if args.recovery or late:
                 conf.write('CUSTOMER_VIEWS = True\n')
+            if args.replay_late_commit:
+                conf.write('FASTPATH_OPERATOR_REPLAY_ACK = True\nPLUGINS = []\n')
         # Select the benchmark encoding at the private WSGI ingress. Browsers reserve
         # Accept-Encoding for their network stack. The application still compresses
         # the real response and Chromium still transfers and decodes it.
@@ -158,11 +169,13 @@ def create_app():
 ''')
         cmd('createdb', '-T', 'seed', 'sample')
         inputs = dict(key=key, rows=args.rows)
-        recovery = args.recovery or args.late_commit
+        recovery = args.recovery or late
         if recovery:
             inputs.update(prepare_recovery(lab, env, source, sql, args.rows))
-        if args.late_commit:
+        if late:
             inputs['lateWaitFile'] = str(lab / 'original-update-blocked')
+            if args.replay_late_commit:
+                inputs['retryPendingFile'] = str(lab / 'retry-returned-pending')
         with lab_api(source, lab, env, inputs['key'], db_url('sample', lab)) as port:
             def driver():
                 script = 'operator_recovery.cjs' if recovery else 'operator_browser.cjs'
@@ -175,9 +188,13 @@ def create_app():
                     raise RuntimeError(result.stderr.strip() or 'Chromium check failed')
                 return json.loads(result.stdout)
 
-            measurements = run_while_target_locked(lab, env, inputs['targetId'], driver) if args.late_commit else driver()
+            measurements = (run_while_target_locked(lab, env, inputs['targetId'], driver, args.replay_late_commit)
+                            if late else driver())
         if recovery:
             measurements.update(check_recovery(sql, inputs['targetId'], inputs['decoyId'], 2 if args.late_commit else 1))
+        if args.replay_late_commit:
+            if sql('sample', 'SELECT count(*) FROM fastpath_ack_receipts WHERE complete') != '1':
+                raise RuntimeError('Expected exactly one durable completed ACK receipt')
         return dict(source=head, working_tree=args.working_tree, rows=args.rows, postgres=cmd('postgres', '--version'),
                     **measurements)
 
