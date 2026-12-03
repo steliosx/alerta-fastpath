@@ -1,0 +1,179 @@
+{
+  "source": "28c095e0b2c0cee5f2a92b8ebc751abd30f65cc8",
+  "postgres": "postgres (PostgreSQL) 16.16 (Ubuntu 16.16-1.pgdg24.04+1)",
+  "api_pool_size": 0,
+  "api_threads": 4,
+  "worker_pool_size": 0,
+  "solo_workers": 1,
+  "id_batches": true,
+  "results": [
+    {
+      "skip_unchanged_metadata": false,
+      "alert_updates": 5300,
+      "cluster_wal_bytes": 2905360,
+      "observations": {
+        "idle_first": true,
+        "idle": {
+          "samples": 144,
+          "latency_ms": {
+            "p50": 10.911,
+            "p95": 26.474,
+            "p99": 50.152,
+            "max": 72.738
+          }
+        },
+        "loaded": {
+          "foreground": {
+            "samples": 136,
+            "latency_ms": {
+              "p50": 12.35,
+              "p95": 22.6,
+              "p99": 29.124,
+              "max": 31.107
+            }
+          },
+          "attempted": 144,
+          "uncertified_boundary_samples": 8,
+          "bulk_completed_at_first_observation": 7,
+          "bulk_completed_after_last_certified_group": 621,
+          "bulk_completed_at_desk_stop": 640,
+          "producer_202_ms": 223.365,
+          "end_to_observed_success_ms": 3010.261,
+          "post_desk_to_observed_success_ms": 59.594
+        },
+        "verified_rows": {
+          "bulk_acked": 640,
+          "east_unchanged": 8,
+          "desk_acked": 292,
+          "warmup_acks": 4
+        }
+      }
+    },
+    {
+      "skip_unchanged_metadata": true,
+      "alert_updates": 2744,
+      "cluster_wal_bytes": 2386784,
+      "observations": {
+        "idle_first": true,
+        "idle": {
+          "samples": 144,
+          "latency_ms": {
+            "p50": 9.767,
+            "p95": 18.354,
+            "p99": 219.585,
+            "max": 396.683
+          }
+        },
+        "loaded": {
+          "foreground": {
+            "samples": 104,
+            "latency_ms": {
+              "p50": 12.809,
+              "p95": 23.29,
+              "p99": 26.916,
+              "max": 27.007
+            }
+          },
+          "attempted": 112,
+          "uncertified_boundary_samples": 8,
+          "bulk_completed_at_first_observation": 13,
+          "bulk_completed_after_last_certified_group": 616,
+          "bulk_completed_at_desk_stop": 640,
+          "producer_202_ms": 234.97,
+          "end_to_observed_success_ms": 2418.151,
+          "post_desk_to_observed_success_ms": 62.091
+        },
+        "verified_rows": {
+          "bulk_acked": 640,
+          "east_unchanged": 8,
+          "desk_acked": 260,
+          "warmup_acks": 4
+        }
+      }
+    },
+    {
+      "skip_unchanged_metadata": true,
+      "alert_updates": 2764,
+      "cluster_wal_bytes": 2407968,
+      "observations": {
+        "idle_first": false,
+        "loaded": {
+          "foreground": {
+            "samples": 112,
+            "latency_ms": {
+              "p50": 11.756,
+              "p95": 20.875,
+              "p99": 28.067,
+              "max": 28.692
+            }
+          },
+          "attempted": 120,
+          "uncertified_boundary_samples": 8,
+          "bulk_completed_at_first_observation": 10,
+          "bulk_completed_after_last_certified_group": 612,
+          "bulk_completed_at_desk_stop": 640,
+          "producer_202_ms": 254.034,
+          "end_to_observed_success_ms": 2499.775,
+          "post_desk_to_observed_success_ms": 16.421
+        },
+        "idle": {
+          "samples": 144,
+          "latency_ms": {
+            "p50": 9.55,
+            "p95": 12.0,
+            "p99": 26.985,
+            "max": 28.056
+          }
+        },
+        "verified_rows": {
+          "bulk_acked": 640,
+          "east_unchanged": 8,
+          "desk_acked": 268,
+          "warmup_acks": 4
+        }
+      }
+    },
+    {
+      "skip_unchanged_metadata": false,
+      "alert_updates": 5300,
+      "cluster_wal_bytes": 2902712,
+      "observations": {
+        "idle_first": false,
+        "loaded": {
+          "foreground": {
+            "samples": 136,
+            "latency_ms": {
+              "p50": 12.405,
+              "p95": 23.977,
+              "p99": 29.9,
+              "max": 31.533
+            }
+          },
+          "attempted": 144,
+          "uncertified_boundary_samples": 8,
+          "bulk_completed_at_first_observation": 11,
+          "bulk_completed_after_last_certified_group": 618,
+          "bulk_completed_at_desk_stop": 640,
+          "producer_202_ms": 194.07,
+          "end_to_observed_success_ms": 3002.898,
+          "post_desk_to_observed_success_ms": 61.272
+        },
+        "idle": {
+          "samples": 144,
+          "latency_ms": {
+            "p50": 9.886,
+            "p95": 14.364,
+            "p99": 26.051,
+            "max": 28.665
+          }
+        },
+        "verified_rows": {
+          "bulk_acked": 640,
+          "east_unchanged": 8,
+          "desk_acked": 292,
+          "warmup_acks": 4
+        }
+      }
+    }
+  ]
+}
