@@ -57,3 +57,20 @@ On this laptop, the warm SQL medians in milliseconds were as follows. Each cell 
 | Service element | 121.19 → 135.45 | 114.18 → 106.97 | 103.65 → 105.87 | 107.35 → 145.93 | 117.59 → 0.53 |
 
 PostgreSQL chose the resource/event trigram indexes for the selective 3- and 9-character terms and for misses. It scanned for shorter scalar terms in this fixture. The indexed service projection helped the miss but gave little benefit on typical matching searches. The combined candidate occupied 38.02 MB and generated 10.17 MB WAL versus 5.71 MB after a checkpoint for 256 updates. Roughly 30.79 MB of the added storage belongs to the service table and its indexes. Try resource and event trigram indexes individually on your own workload first. Keep direct per-element matching for service on this evidence. [Scoped results, selected indexes, byte costs and samples](../bench/results/2026-12-02-operator-substring-laptop.json)
+
+### Service-label search index experiment
+
+Run the expression-index trial to see whether your desks need a tenant/receipt ordering index, a substring index, or both. It measures the first ten visible alerts through `GET /alerts/queue` and the grouped severity/status totals through `GET /alerts/queue/count`. A real Gunicorn worker authenticates a separate read key for each synthetic tenant. The fixture exports the tested application revision into its private directory and changes only the candidate's service predicate. The benchmark creates its indexes in fresh PostgreSQL clones.
+
+```sh
+python -m unittest discover -s fastpath_tests -p 'test_service_element_search.py'
+python bench/service_element_search.py --disposable-local --rows 1000 --samples 3 > service-1k.json
+python bench/service_element_search.py --disposable-local --rows 100000 --samples 5 --order forward > service-100k-forward.json
+python bench/service_element_search.py --disposable-local --rows 100000 --samples 5 --order reverse > service-100k-reverse.json
+```
+
+Use the Fastpath benchmark environment with PostgreSQL server tools, pg_trgm, Gunicorn and the repository's pool-matrix prerequisites. `TMPDIR` may point to a short private disk-backed directory. The database is reachable only through the trial's private Unix socket. The measured API uses a loopback listener and a native pool of four.
+
+The first arm uses the shipped per-member `EXISTS` predicate. The second adds a B-tree on `(customer, last_receive_time DESC, id DESC)`, which lets PostgreSQL walk a single tenant's newest rows before testing their labels. The third retains the B-tree and adds one GIN trigram index on a function that joins `text[]` elements with the U+001F unit separator. That function accepts only `text[]`, fixes its search path and uses a built-in separator. The candidate applies the same literal `ILIKE` pattern to the joined text, then always applies the original per-member predicate. A query containing the separator can otherwise match across adjacent labels. Short needles and needles without three consecutive ASCII letters or digits retain the direct predicate.
+
+The timed database uses UTF-8 with the C locale. PostgreSQL's original per-label match determines Unicode and case behavior. The trial separately checks edge rows under a small set of installed deterministic collations. Those observations cover the recorded strings. A deployment using another locale or ICU version needs its own verification. The fixture compares every matching ID in order and both count distributions for both tenants before and after label updates, tenant transfers, an insert and a delete. Results record the HTTP samples, plans captured from the actual application SQL, index bytes, immediate mutation WAL and WAL from flushing pending GIN entries. [Trial and fixture](../bench/service_element_search.py)
