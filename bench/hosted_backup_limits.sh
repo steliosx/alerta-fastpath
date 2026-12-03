@@ -5,12 +5,12 @@ set -euo pipefail
 printf 'work volume %s\n' "$(findmnt -n -o SOURCE,MAJ:MIN,FSTYPE -T "$RUNNER_TEMP")"
 findmnt -r -n -o TARGET,FSTYPE -t cgroup,cgroup2
 lsblk -n -o PATH,TYPE,MAJ:MIN,PKNAME
-mm=$(findmnt -n -o MAJ:MIN -T "$RUNNER_TEMP")
-dev=$(lsblk -r -n -p -o NAME,MAJ:MIN | awk -v id="$mm" '$2==id {print $1;exit}')
-test -b "$dev"
-parent=$(lsblk -d -n -o PKNAME "$dev")
-disk="$dev"
-if [[ -n "$parent" && -b "/dev/$parent" ]]; then disk="/dev/$parent"; fi
+disk=$(findmnt -n -o SOURCE -T "$RUNNER_TEMP" | xargs)
+if [[ ! -b "$disk" ]]; then
+  echo "No block device for $disk"
+  exit 2
+fi
+printf 'Applying private IO limits to %s\n' "$disk"
 unit=fastpath-dirty-backup-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}
 args=(--unit="$unit" --quiet --wait --pipe --collect --uid="$(id -un)" --working-directory="$GITHUB_WORKSPACE"
       -p "CPUQuota=200%" -p "IOReadBandwidthMax=$disk 64M" -p "IOWriteBandwidthMax=$disk 32M"
