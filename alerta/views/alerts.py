@@ -94,10 +94,17 @@ def get_alert(alert_id):
     customers = g.get('customers', None)
     alert = Alert.find_by_id(alert_id, customers)
 
-    if alert:
-        return jsonify(status='ok', total=1, alert=alert.serialize)
-    else:
+    if not alert:
         raise ApiError('not found', 404)
+
+    detail = alert.serialize
+    if current_app.config.get('FASTPATH_OPERATOR_CONSOLE') is True and request.args.get('view') == 'operator-ack':
+        # Keep the site's full lookup and serializer (including any redaction).
+        # The desk reconciles an exact queue row, never a prefix or last-receipt alias.
+        if detail.get('id') != alert_id:
+            raise ApiError('not found', 404)
+        detail = {key: detail[key] for key in ('id', 'resource', 'status', 'updateTime') if key in detail}
+    return jsonify(status='ok', total=1, alert=detail)
 
 
 # set status
