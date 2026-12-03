@@ -56,6 +56,14 @@ class SiteLossTest(unittest.TestCase):
         send.assert_called_once_with(404, signal.SIGQUIT)
         self.assertEqual([x.args[0] for x in lab.crash.call_args_list], ["patroni-a", "etcd-a"])
 
+    def test_patroni_lease_can_precede_pg_timeline_readiness(self):
+        lab = Mock()
+        lab.sql.side_effect = [[(None,)], [("00000001",)], [("00000002",)]]
+        self.assertFalse(trial.promoted_timeline(lab, "00000001"))
+        self.assertFalse(trial.promoted_timeline(lab, "00000001"))
+        self.assertEqual(trial.promoted_timeline(lab, "00000001"), "00000002")
+        self.assertIn("CASE WHEN NOT pg_is_in_recovery()", lab.sql.call_args.args[1])
+
     def test_recovery_time_uses_correct_app_and_finished_readback(self):
         old = trial.Attempt("old", "a", 10, put_app="a-app1", get_app="b-app1", confirmed=True, total_ms=4)
         good = trial.Attempt("new", "a", 50, put_app="b-app2", get_app="b-app1", confirmed=True, total_ms=7.5)

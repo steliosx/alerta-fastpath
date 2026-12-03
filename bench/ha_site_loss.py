@@ -202,6 +202,14 @@ def recovery_time(entries):
     return round(good[0].sent_ms + good[0].total_ms, 3)
 
 
+def promoted_timeline(lab, original):
+    # Patroni can acquire its lease and answer /primary while PostgreSQL is completing recovery.
+    sql = """SELECT CASE WHEN NOT pg_is_in_recovery() THEN
+             substring(pg_walfile_name(pg_current_wal_lsn()),1,8) END"""
+    timeline = lab.sql("b", sql)[0][0]
+    return timeline if timeline and int(timeline, 16) > int(original, 16) else False
+
+
 def exercise(lab, stack, report):
     report["calibration_ms"] = lab.start_cluster(stack)
     key = lab.start_apps(stack, lab.args.arm, 1000)
@@ -248,12 +256,11 @@ def exercise(lab, stack, report):
         try:
             report["fencing"] = fence(lab, fd, zero)
             until(lambda: lab.role("b", "primary"), "automatic promotion with A offline", 55, lab.procs)
-            report["observed_primary_ms"] = elapsed(zero)
+            report["patroni_primary_observed_ms"] = elapsed(zero)
+            promoted = until(lambda: promoted_timeline(lab, timeline), "new PostgreSQL writer timeline", 10, lab.procs)
+            report["writable_sql_observed_ms"] = elapsed(zero)
             report["quorum"] = until(lambda: dcs_witness(lab), "linearizable B & witness views", 6, lab.procs)
-            after = lab.sql("b", "SELECT pg_is_in_recovery(),substring(pg_walfile_name(pg_current_wal_lsn()),1,8)")
-            require(len(after) == 1 and not after[0][0] and int(after[0][1], 16) > int(timeline, 16),
-                    "New writer timeline did not advance")
-            report["primary_timelines"] = [timeline, after[0][1]]
+            report["primary_timelines"] = [timeline, promoted]
             attempts = {site: future.result() for site, future in desks.items()}
         finally:
             stop.set()
@@ -284,6 +291,7 @@ def main():
     parser.add_argument("--pg-bin", type=Path, required=True)
     parser.add_argument("--arm", choices=("native", "pgbouncer"), default="native")
     parser.add_argument("--rtt-ms", type=int, default=40)
+    parser.add_argument("--app-probe", choices=("keep-alive", "close"), default="keep-alive")
     parser.add_argument("--private-logs", type=Path, help="New private directory for diagnostic logs")
     for name in ("etcd", "patroni", "haproxy", "pgbouncer"):
         parser.add_argument("--" + name, default=shutil.which(name))
@@ -292,7 +300,7 @@ def main():
         parser.error("this isolated postmaster identity check needs Linux pidfds and procfs")
     if not 0 <= args.rtt_ms <= 100:
         parser.error("--rtt-ms must be 0..100")
-    args.app_probe, args.app_check_ms, args.desk_timeout = "close", 2000, 3
+    args.app_check_ms, args.desk_timeout = 2000, 3
     args.pg_bin = args.pg_bin.resolve()
     if not (args.pg_bin / "postgres").is_file():
         parser.error("supply a PostgreSQL server binary directory")
@@ -312,6 +320,15 @@ def main():
                   source=subprocess.check_output(["git", "-C", str(ROOT), "rev-parse", "HEAD"], text=True).strip(),
                   arm=args.arm, injected_rtt_ms=args.rtt_ms, rows=1000, app_probe=args.app_probe,
                   procedure="disconnect_WAL_then_original_writer_and_local_DCS_loss", max_trial_seconds=240)
+    version_commands = {"postgres": [args.pg_bin / "postgres", "--version"], "etcd": [args.etcd, "--version"],
+                        "patroni": [args.patroni, "--version"], "haproxy": [args.haproxy, "-v"],
+                        "gunicorn": [Path(sys.executable).parent / "gunicorn", "--version"]}
+    if args.arm == "pgbouncer":
+        version_commands["pgbouncer"] = [args.pgbouncer, "-V"]
+    report["versions"] = {name: subprocess.check_output(argv, text=True, stderr=subprocess.STDOUT,
+                                                         timeout=5).splitlines()[0]
+                          for name, argv in version_commands.items()}
+
     def interrupt(_signal, _frame):
         raise InterruptedError("Trial interrupted or deadline elapsed")
     old_signals = {sig: signal.signal(sig, interrupt) for sig in (signal.SIGTERM, signal.SIGALRM)}
