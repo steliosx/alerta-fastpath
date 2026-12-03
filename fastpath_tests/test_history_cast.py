@@ -27,6 +27,15 @@ class HistoryCasting(TestCase):
             self.assertEqual(caster.tokenize(record), list(fields))
             self.assertEqual(caster.tokenize(record), CompositeCaster.tokenize(record))
 
+    def test_embedded_quotes_backslashes_and_multibyte_boundaries(self):
+        # PostgreSQL quotes the complete value and doubles a literal quote or backslash.
+        alphabet = ('a', ',', '"', chr(92), ')', '猫')
+        for chars in itertools.product(alphabet, repeat=4):
+            fields = [None, ''.join(chars), '', 'ordinary']
+            record = encoded(fields)
+            self.assertEqual(HistoryCaster.tokenize(record), fields)
+            self.assertEqual(HistoryCaster.tokenize(record), CompositeCaster.tokenize(record))
+
     def test_unusual_or_incomplete_text_uses_original_interpretation(self):
         randomizer = random.Random(20261203)
         for n in range(4):
