@@ -21,6 +21,7 @@ PLUGIN = """import os
 import time
 from pathlib import Path
 import alerta
+from billiard.exceptions import SoftTimeLimitExceeded
 from alerta.plugins import PluginBase
 
 class DelayedHook(PluginBase):
@@ -31,7 +32,12 @@ class DelayedHook(PluginBase):
             with open(os.environ['LAB_DEADLINE_TRACE'], 'a') as out:
                 out.write(f'{os.getpid()} {hook} {alert.resource}\\n')
         if hook == os.environ['LAB_DEADLINE_STAGE'] and alert.resource == 'node-2':
-            time.sleep(20)
+            try:
+                time.sleep(20)
+            except SoftTimeLimitExceeded:
+                with open(os.environ['LAB_DEADLINE_TRACE'], 'a') as out:
+                    out.write(f'{os.getpid()} soft_signal {alert.resource}\\n')
+                raise
 
     def take_action(self, alert, action, text, **kwargs):
         self.record('action', alert, text)
@@ -130,14 +136,16 @@ def trial(lab, source, sql, name, jobs, port, key, env, worker, stage, strict, c
         events = [line.split() for line in trace.read_text().splitlines()]
         pids = {int(pid) for pid, _, _ in events}
         actions = [resource for _, hook, resource in events if hook == 'action']
-        if (len(pids) != 1 or parent.pid in pids or
-                actions != (['node-1', 'node-2', 'node-3', 'node-5'] if control else ['node-1', 'node-2', 'node-5'])
-                or Counter((hook, resource) for _, hook, resource in events)[stage, 'node-2'] != 1
-                or not any('Soft time limit (' in line and f'alerta.tasks.action_alerts[{ident}]' in line
-                           for line in (lab / 'worker.log').read_text().splitlines())):
-            raise RuntimeError(f'{name} did not prove a real soft deadline at the selected hook and reuse of the same child')
+        if len(pids) != 1 or parent.pid in pids:
+            raise RuntimeError(f'{name} did not retain the same prefork child across both tasks')
+        expected_actions = ['node-1', 'node-2', 'node-3', 'node-5'] if control else ['node-1', 'node-2', 'node-5']
+        if actions != expected_actions:
+            raise RuntimeError(f'{name} visited different synthetic alert IDs: {actions}')
+        counts = Counter((hook, resource) for _, hook, resource in events)
+        if counts[stage, 'node-2'] != 1 or counts['soft_signal', 'node-2'] != 1:
+            raise RuntimeError(f'{name} expected one real billiard soft deadline inside the sleeping hook: {counts}')
     return dict(stage=stage, plugins_raise_on_error=strict, selections=3, task_state=saved_state,
-                durable_cause='SoftTimeLimitExceeded' if not control else None,
+                durable_cause='SoftTimeLimitExceeded' if not control else None, signal_observed_inside_hook=True,
                 history_additions={f'node-{n}': expected.get(n, []) for n in range(1, 5)},
                 same_prefork_child_confirmed_next_task=True, next_task_state=recovery['task_state'],
                 east_controls_unchanged=2, worker_pool_size=1, soft_limit_seconds=SOFT_LIMIT,
