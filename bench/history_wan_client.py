@@ -118,7 +118,7 @@ def measure(spec):
                     }
         finally:
             c.close()
-    cases = list(itertools.product(ARMS, SIZES, ENCODINGS, CONNECTIONS))
+    workloads = list(itertools.product(SIZES, ENCODINGS, CONNECTIONS))
     persistent = {arm: connection(port) for arm, port in ports.items()}
     try:
         sockets = {}
@@ -130,10 +130,10 @@ def measure(spec):
             sockets[arm] = c.sock
         for rep in range(spec["pairs"]):
             # Reverse arm order on adjacent pairs and rotate size/encoding/connection.
-            ordered = list(itertools.product(SIZES, ENCODINGS, CONNECTIONS))
-            ordered = ordered[rep % len(ordered):] + ordered[:rep % len(ordered)]
-            for n, (size, encoding, mode) in enumerate(ordered):
-                for arm in ARMS if (rep + n) % 2 == 0 else reversed(ARMS):
+            first = rep % len(workloads)
+            for size, encoding, mode in workloads[first:] + workloads[:first]:
+                offset = workloads.index((size, encoding, mode))
+                for arm in ARMS if (rep + offset) % 2 == 0 else reversed(ARMS):
                     c = persistent[arm] if mode == "reused" else connection(ports[arm])
                     try:
                         code, wire, meta, sample = request(c, size, encoding, key)
@@ -150,7 +150,7 @@ def measure(spec):
     finally:
         for c in persistent.values():
             c.close()
-    if len(results["measurements"]) != len(cases):
+    if len(results["measurements"]) != len(ARMS) * len(workloads):
         raise ValueError("Incomplete case matrix")
     for name, samples in list(results["measurements"].items()):
         if len(samples) != spec["pairs"]:
