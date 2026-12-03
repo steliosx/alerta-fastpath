@@ -33,6 +33,12 @@ def report(data):
             if mode=='mixed':
                 print('Received/s',[round(1000*s['committed_receipts']/s['sender_wall_ms'],1) for s in cells],
                       'sender p95',p([v for s in cells for lane in s['http_senders_ms'] for v in lane],.95))
+        if 'steady_duplicates' in rows[0]:
+            print('Pure duplicates accepted/s',[round(s['steady_duplicates']['accepted']*1000/s['steady_duplicates']['elapsed_ms'],1) for s in rows],
+                  'WAL/receipt',[round(s['steady_duplicates']['wal_bytes']/s['steady_duplicates']['accepted'],1) for s in rows],
+                  'pooled p95',p([v for s in rows for lane in s['steady_duplicates']['sender_ms'] for v in lane],.95))
+        if rows[0].get('scan_placebo'):
+            print('Plain group scan control [ms/WAL]',[(round(s['scan_placebo']['ms']),s['scan_placebo']['wal_bytes']) for s in rows])
         print()
 
 
