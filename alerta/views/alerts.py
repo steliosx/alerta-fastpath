@@ -8,7 +8,7 @@ from alerta.auth.decorators import permission
 from alerta.exceptions import (AlertaException, ApiError, BlackoutPeriod,
                                ForwardingLoop, HeartbeatReceived,
                                InvalidAction, RateLimit, RejectException)
-from alerta.models.alert import Alert
+from alerta.models.alert import Alert, uses_standard_alert_page_model
 from alerta.models.enums import Scope
 from alerta.models.metrics import Counter, Timer, timer
 from alerta.models.note import Note
@@ -324,7 +324,8 @@ def search_alerts():
     show_raw_data = request.args.get('show-raw-data', default=False, type=lambda x: x.lower() in ['true', 't', '1', 'yes', 'y', 'on'])
     show_history = request.args.get('show-history', default=False, type=lambda x: x.lower() in ['true', 't', '1', 'yes', 'y', 'on'])
     counted = NotImplemented
-    if current_app.config.get('FASTPATH_CONSISTENT_FIRST_PAGE') is True and request.args.get('page', 1, int) == 1:
+    if (current_app.config.get('FASTPATH_CONSISTENT_FIRST_PAGE') is True and request.args.get('page', 1, int) == 1
+            and uses_standard_alert_page_model()):
         paging = Page.from_params(request.args, 0)
         counted = db.get_counted_first_alert_page(query, show_raw_data, show_history, paging.page_size)
     if counted is NotImplemented:

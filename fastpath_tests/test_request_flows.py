@@ -132,17 +132,17 @@ class RequestFlowTest(unittest.TestCase):
     def test_counted_first_page_has_one_scoped_snapshot_and_typed_rows(self):
         db = Backend()
         query = Alerts.from_params(MultiDict([('sort-by', 'lastReceiveTime')]), customers=['west'])
-        meta = namedtuple('Meta', 'ordinal severities statuses')
-        first = meta(1, [['major', 2]], [['open', 2]])
-        second = meta(2, None, None)
+        meta = namedtuple('Meta', 'ordinal severity_names severity_totals status_names status_totals')
+        first = meta(1, ['major', None], [1, 1], ['open'], [2])
+        second = meta(2, None, None, None, None)
         with patch.object(db, '_fetchall', return_value=[first, second]) as read:
             self.assertEqual(db.get_counted_first_alert_page(query, False, False, 10),
-                             ({'major': 2}, {'open': 2}, [first, second]))
+                             ({'major': 1, None: 1}, {'open': 2}, [first, second]))
             statement, bound = read.call_args.args
             self.assertEqual(statement.count(query.where), 2)
-            self.assertIn('WHERE summary.severities IS NOT NULL', statement)
+            self.assertIn('WHERE c.severity_names IS NOT NULL', statement)
             self.assertEqual(bound, {**query.vars, '_counted_limit': 10})
-            read.return_value = [meta(None, None, None)]
+            read.return_value = [meta(None, None, None, None, None)]
             self.assertEqual(db.get_counted_first_alert_page(query, False, False, 10), ({}, {}, []))
 
     def test_counted_first_page_preserves_custom_or_unbounded_calls(self):
@@ -156,8 +156,21 @@ class RequestFlowTest(unittest.TestCase):
             self.assertIs(db.get_counted_first_alert_page(query, raw, history, size), NotImplemented)
         with patch.object(db, 'get_alerts'):
             self.assertIs(db.get_counted_first_alert_page(query, False, False, 10), NotImplemented)
+        with patch.object(Backend, 'get_alerts'):
+            self.assertIs(db.get_counted_first_alert_page(query, False, False, 10), NotImplemented)
+        query.vars['_counted_limit'] = 77
+        self.assertIs(db.get_counted_first_alert_page(query, False, False, 10), NotImplemented)
+        self.assertEqual(query.vars['_counted_limit'], 77)
         other = Alerts.from_params(MultiDict([('sort-by','severity')]))
         self.assertIs(db.get_counted_first_alert_page(other, False, False, 10), NotImplemented)
+
+    def test_counted_first_page_respects_python_site_methods(self):
+        from alerta.models.alert import uses_standard_alert_page_model
+
+        self.assertTrue(uses_standard_alert_page_model())
+        for method in ('find_all', 'get_severity_status_counts', 'from_db', 'from_record'):
+            with self.subTest(method=method), patch.object(Alert, method):
+                self.assertFalse(uses_standard_alert_page_model())
 
     def test_custom_backend_distributions_keep_their_implementations(self):
         query = Alerts.from_params(MultiDict(), customers=['west'])

@@ -625,37 +625,45 @@ class Backend(Database):
         # Custom database loaders and distributions retain their own call sequence.
         if type(self) is not Backend and type(self).__bases__ != (Backend, Database):
             return NotImplemented
-        if raw_data and history or any(name in vars(self) for name in
-                                       ('get_alerts', '_select_alert_page', 'get_severity_status_counts',
-                                        'get_counts_by_status', 'get_counts_by_severity')):
+        if raw_data and history or '_counted_limit' in query.vars:
+            return NotImplemented
+        if any(name in vars(self) or getattr(type(self), name) is not shipped
+               for name, shipped in _STANDARD_PAGE_METHODS.items()):
             return NotImplemented
         if not 1 <= size <= 100 or query.sort not in ('last_receive_time DESC', 'last_receive_time DESC,resource ASC'):
             return NotImplemented
-        # Keep the typed PostgreSQL alert row for site serializers. Send both
-        # marginal distributions once, including for an empty page. JSON pairs
-        # preserve NULL labels at the database boundary.
+        # Send the two distributions once. Separate typed arrays preserve SQL
+        # NULL labels and the configured JSON decoder for actual alert fields.
         projection = self._alert_projection(raw_data, history)
         statement = f"""
-            WITH summary AS MATERIALIZED (
-                SELECT json_agg(json_build_array(severity, count)) FILTER (WHERE by_severity=1) AS severities,
-                       json_agg(json_build_array(status, count)) FILTER (WHERE by_severity=0) AS statuses
+            WITH first_page_counts AS (
+                SELECT array_agg(severity ORDER BY severity) FILTER (WHERE by_severity=1) AS severity_names,
+                       array_agg(count ORDER BY severity) FILTER (WHERE by_severity=1) AS severity_totals,
+                       array_agg(status ORDER BY status) FILTER (WHERE by_severity=0) AS status_names,
+                       array_agg(count ORDER BY status) FILTER (WHERE by_severity=0) AS status_totals
                   FROM ({self._severity_status_sql(query)}) AS buckets
             )
             SELECT page.*,
-                   CASE WHEN page.ordinal IS NULL OR page.ordinal=1 THEN summary.severities END AS severities,
-                   CASE WHEN page.ordinal IS NULL OR page.ordinal=1 THEN summary.statuses END AS statuses
-              FROM summary
+                   CASE WHEN page.ordinal IS NULL OR page.ordinal=1 THEN c.severity_names END AS severity_names,
+                   CASE WHEN page.ordinal IS NULL OR page.ordinal=1 THEN c.severity_totals END AS severity_totals,
+                   CASE WHEN page.ordinal IS NULL OR page.ordinal=1 THEN c.status_names END AS status_names,
+                   CASE WHEN page.ordinal IS NULL OR page.ordinal=1 THEN c.status_totals END AS status_totals
+              FROM first_page_counts AS c
               LEFT JOIN LATERAL (
-                  SELECT picked.*, row_number() OVER () AS ordinal
+                  SELECT picked.*, row_number() OVER (ORDER BY {query.sort}) AS ordinal
                     FROM (SELECT {projection} FROM alerts
-                           WHERE summary.severities IS NOT NULL AND ({query.where})
+                           WHERE c.severity_names IS NOT NULL AND ({query.where})
                            ORDER BY {query.sort} LIMIT %(_counted_limit)s) AS picked
               ) AS page ON TRUE
              ORDER BY page.ordinal
         """
         rows = self._fetchall(statement, dict(query.vars, _counted_limit=size))
-        meta = rows[0]
-        return dict(meta.severities or ()), dict(meta.statuses or ()), rows if meta.ordinal is not None else []
+        first = rows[0]
+        if first.ordinal is None:
+            return {}, {}, []
+        severities = dict(zip(first.severity_names, first.severity_totals))
+        statuses = dict(zip(first.status_names, first.status_totals))
+        return severities, statuses, rows
 
     def get_bulk_alert_ids(self, query):
         if type(self).get_alerts is not Backend.get_alerts:
@@ -2011,3 +2019,13 @@ class Backend(Database):
         # Fastpath: never render bound values (which can include tokens and alert data)
         # into the application log. Avoid adapting every query a second time.
         current_app.logger.debug("Executing PostgreSQL statement")
+
+
+# Save the shipped implementations at definition time so a site replacing a
+# method on the concrete loader keeps its original two-call pathway.
+_STANDARD_PAGE_METHODS = {
+    name: getattr(Backend, name) for name in (
+        'get_alerts', '_select_alert_page', 'get_severity_status_counts',
+        'get_counts_by_severity', 'get_counts_by_status',
+    )
+}
