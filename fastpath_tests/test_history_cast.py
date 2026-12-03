@@ -1,7 +1,7 @@
 import itertools
 import random
 from unittest import TestCase
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from psycopg2.extras import CompositeCaster
 
@@ -31,17 +31,23 @@ class HistoryCasting(TestCase):
         # PostgreSQL quotes the complete value and doubles a literal quote or backslash.
         alphabet = ('a', ',', '"', chr(92), ')', '猫')
         for chars in itertools.product(alphabet, repeat=4):
-            fields = [None, ''.join(chars), '', 'ordinary']
+            fields = [None, ''.join(chars), '', 'ordinary text repeated ' * 16]
             record = encoded(fields)
             self.assertEqual(HistoryCaster.tokenize(record), fields)
             self.assertEqual(HistoryCaster.tokenize(record), CompositeCaster.tokenize(record))
+
+    def test_short_records_delegate_to_the_pinned_driver(self):
+        record = '(simple,"2026-12-03 01:00:02",33)'
+        with patch.object(CompositeCaster, 'tokenize', wraps=CompositeCaster.tokenize) as stock:
+            self.assertEqual(HistoryCaster.tokenize(record), ['simple','2026-12-03 01:00:02','33'])
+            stock.assert_called_once_with(record)
 
     def test_unusual_or_incomplete_text_uses_original_interpretation(self):
         randomizer = random.Random(20261203)
         for n in range(4):
             caster = HistoryCaster('history_test', 10000, [(chr(ord('a')+i),25) for i in range(n)])
             for _ in range(205):
-                record='('+''.join(randomizer.choices('(a,")\\',k=randomizer.randrange(20)))+')'
+                record='('+'prefix'*48+','+''.join(randomizer.choices('(a,")\\',k=randomizer.randrange(20)))+')'
                 self.assertEqual(caster.tokenize(record), CompositeCaster.tokenize(record))
 
     def test_field_casts_and_record_class_are_still_owned_by_psycopg(self):
