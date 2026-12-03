@@ -22,6 +22,16 @@ jobs:
       - name: Install pinned Fastpath and scoped PostgreSQL tools
         run: |
           set -euo pipefail
+          # Official PostgreSQL Ubuntu repository, restricted to this disposable runner.
+          # https://www.postgresql.org/download/linux/ubuntu/
+          pg_key="$RUNNER_TEMP/pgdg-key.asc"
+          curl --fail --silent --show-error --location --proto '=https' \
+            https://www.postgresql.org/media/keys/ACCC4CF8.asc --output "$pg_key"
+          pg_fingerprint=$(gpg --batch --with-colons --show-keys "$pg_key" | awk -F: '$1=="pub"{p=1} $1=="fpr"&&p{print $10;p=0}')
+          test "$pg_fingerprint" = B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8
+          sudo install -m 0644 "$pg_key" /usr/share/keyrings/fastpath-pgdg.asc
+          echo 'deb [arch=amd64 signed-by=/usr/share/keyrings/fastpath-pgdg.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main' \
+            | sudo tee /etc/apt/sources.list.d/fastpath-pgdg.list >/dev/null
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends postgresql-18 pgbouncer
           python -m venv .venv
