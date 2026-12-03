@@ -20,7 +20,7 @@ from operator_shift import alert, request, stable_id
 from pool_matrix import DB_PORT, POOL_PORT, command, daemon, db_url, matrix, wait_ready
 
 STOCK = 'ed6795f5515b4aee264535214e05400fa332f0e1'
-FASTPATH = 'ee0a36cfec03187bd0c9863d9de663c9b92561b7'
+FASTPATH = '9af5840cabbfdde512c22877b321102f786d990c'
 ARMS = ('stock', 'stock_index', 'stock_pgb', 'fastpath_pgb', 'fastpath_native', 'fastpath_queue')
 LANES = ('east_queue', 'west_queue', 'east_detail', 'ack_readback', 'sender_0', 'sender_1', 'sender_2', 'sender_3')
 APP_CONFIG = """
@@ -42,6 +42,8 @@ def create_app():
     if app.config['PLUGINS'] != ['remote_ip','reject','heartbeat','blackout','forwarder']:
         raise RuntimeError('The two arms must run the same built-in plugin chain')
     if os.environ['API_KIND'] == 'fastpath':
+        if 'PAIR_COUNTS' in os.environ and bool(app.config.get('FASTPATH_PAIRED_COUNTS')) != (os.environ['PAIR_COUNTS']=='on'):
+            raise RuntimeError('Incorrect count implementation')
         pool = app.extensions['alerta.postgres'].pool
         if (pool.size if pool else 0) != int(os.environ['LAB_POOL_SIZE']):
             raise RuntimeError('Unexpected native connection budget')
@@ -148,6 +150,13 @@ def timed_lane(lane, start, duration, rate, port, key, queue, expected, targets,
             rows=data.get('alerts',[])
             ensure(code==200 and [r['id'] for r in rows]==expected[tenant] and all(r['customer']==tenant for r in rows),
                    'Wrong authorized queue membership or order')
+            if not queue and os.environ.get('CHECK_LEGACY_TOTALS'):
+                # These scopes have stable membership throughout the mixed load. SQL seed construction
+                # assigns all multiples of 100 to a different tenant and all other rows are normal.
+                rows_expected = int(os.environ['CHECK_LEGACY_TOTALS']) // (2 if tenant=='east' else 4)
+                ensure(data['total']==rows_expected and data['severityCounts']=={'normal':rows_expected}
+                       and data['statusCounts']=={'open':rows_expected} and data['pages']==(rows_expected+9)//10
+                       and data['more'] is True, 'Public list counts or pagination changed')
         elif lane=='east_detail':
             ident=expected['east'][slot%10]
             code,data=request(port,key,'GET','/alert/'+ident)
