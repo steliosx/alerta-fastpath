@@ -39,7 +39,7 @@ Run `.venv/bin/python bench/operator_auth_bulk.py --disposable-local --samples 6
 
 ### Following a bulk action to completion
 
-The HTTP 202 response carries a task URL. Poll that URL and reconcile the selected alerts against their stored status and history before retrying. The worker attempts the remaining items when one action fails. A terminal failure can therefore include committed acknowledgements. The worker rechecks the submitting customer’s access to each alert at execution time. An alert that has moved to a different customer is skipped.
+The HTTP 202 response carries a task URL. Poll that URL and reconcile the selected alerts against their stored status and history before retrying. After an item fails, the PostgreSQL worker rolls back its unfinished transaction and continues with the next item. If it loses the connection or the rollback fails, the task stops. In either case, earlier commits survive. The worker rechecks the submitting customer’s access when it looks up each alert. An alert that has already moved to a different customer is skipped.
 
 Use a dedicated CPython 3.12 Linux x86_64 virtual environment for the worker experiment. Install PostgreSQL server/client tools and PgBouncer as for the pool matrix. The runner uses a local PostgreSQL cluster with separate application and job databases, one Gunicorn process, and one solo Celery worker. The optional lock adds the worker packages only to this environment. The broker uses Kombu’s SQLAlchemy transport. [Transport documentation](https://docs.celeryq.dev/projects/kombu/en/stable/reference/kombu.transport.sqlalchemy.html)
 
@@ -50,11 +50,14 @@ python -m pip check
 python bench/bulk_worker.py --disposable-local
 python bench/bulk_worker.py --disposable-local --scenario interruption
 python bench/bulk_worker.py --disposable-local --scenario desk-load
+python bench/bulk_worker.py --disposable-local --scenario lock-timeout
 ```
 
 The completion experiment records time to HTTP 202 and time to observe a terminal task state separately. On the original code, the first bulk request hit a schema lock. After warming the producer, the worker reported success for a valid two-alert batch but wrote zero acknowledgements. Disabling the unused federation forwarder in a control let one valid item in a mixed batch succeed, but the task still reported success for the whole batch. The corrected default worker stored both valid acknowledgements and reported failure for a mixed batch while preserving the valid acknowledgement. Both selection modes produced the same results. This experiment used an empty federation destination list. Configured federation forwarding still requires HTTP request context.
 
-Revoking the submitting key while the worker was offline returned HTTP 401 on its next submission and left the broker queue count unchanged. Of three alerts in the previously accepted job, two still belonged to the submitting customer when the worker started. Both were acknowledged. The third had changed customer and its full row stayed intact. Both API-key accounting modes passed.
+Revoking the submitting key prevents new submissions. A job accepted earlier still runs with the login and customer scope recorded at submission. In the offline-worker experiment a new request returned HTTP 401 and the broker queue count stayed unchanged. Of three alerts in the previously accepted job, two still belonged to the submitting customer when the worker started. Both were acknowledged. The third had changed customer and its full row stayed intact. Both API-key accounting modes passed.
+
+The lock-timeout experiment holds the first of two in-scope alerts until the job finishes. It checks PostgreSQL’s lock-timeout log, the task’s terminal error, the second alert’s durable ACK and status history, and the complete rows for the locked alert and other-tenant controls. It exercises both selection modes with direct worker connections and a one-connection worker pool.
 
 The interruption experiment stopped the worker after the first acknowledgement committed and PostgreSQL confirmed it was waiting on the second alert. A replacement completed a new task. Four seconds later, the original task still showed `pending`, with no stored result or visible broker message. A new request scoped to the outstanding open alert completed it. The first alert’s full row stayed intact. This demonstrates a recovery procedure for the tested broker and worker settings. Deployments using another transport or acknowledgement policy should repeat the interruption trial.
 
@@ -69,7 +72,7 @@ On a single PostgreSQL 18.6 laptop, one desk client issued 144 authenticated ACK
 | IDs only | Loaded | 84.8 / 92.6 ms | 147.3 / 162.8 ms | 288 ms | 52.88 s |
 | Full rows | Loaded | 82.2 / 89.9 ms | 150.7 / 226.7 ms | 311 ms | 52.99 s |
 
-Selecting IDs changed dispatch by only a few tens of milliseconds here. The desk spent roughly twice as long at the tail while either worker processed alerts. Keep ID selection opt-in. Measure desk latency alongside bulk completion when changing worker capacity. The experiment used direct local connections and one solo worker. It does not establish a multi-site latency budget. [Machine-readable completion, interruption and latency results](../bench/results/2026-12-03-bulk-worker-laptop.json)
+Selecting IDs changed dispatch by only a few tens of milliseconds here. The desk’s p95 increased in every loaded arm. Each p99 is the second-slowest of 144 requests and varied between runs. The desk client and bulk worker acted on distinct rows on a single laptop. The observed slowdown can include CPU scheduling and database contention. Repeat with your operator and worker acting on an overlapping set of alerts, the connection budget used at each site, and representative network latency. Keep ID selection opt-in. [Machine-readable completion, interruption and latency results](../bench/results/2026-12-03-bulk-worker-laptop.json)
 
 ### Choosing the selection and key-accounting modes
 

@@ -1,12 +1,16 @@
+import os
 import unittest
 from importlib.util import find_spec, module_from_spec
 from types import SimpleNamespace
 from unittest.mock import Mock, call, patch
 
-from flask import Flask, current_app
+import psycopg2
+from flask import Flask, current_app, g
 
 from alerta.app import create_celery_app
-from alerta.exceptions import ForwardingLoop, RejectException
+from alerta.database.backends.postgres import Backend
+from alerta.database.base import Database
+from alerta.exceptions import DatabaseUnavailable, ForwardingLoop, RejectException
 from alerta.models.alert import Alert
 from alerta.plugins.forwarder import Forwarder
 
@@ -20,6 +24,7 @@ class BulkWorkerTest(unittest.TestCase):
         decorator = SimpleNamespace(task=lambda function: function)
         with patch('alerta.app.create_celery_app', return_value=decorator):
             spec.loader.exec_module(self.worker)
+        self.worker.db = Database()
 
     def test_each_present_alert_receives_the_submitted_action_text_and_timeout(self):
         customers = ['west']
@@ -61,14 +66,17 @@ class BulkWorkerTest(unittest.TestCase):
         changed = vanished.from_action.return_value
         changed.status = 'ack'
         changed.from_status.return_value = None
+        missing_at_action = Mock(status='open')
+        missing_at_action.from_action.return_value = None
         last = Mock(id='last', status='ack')
         last.from_action.return_value = last
         with (
-            patch.object(Alert, 'find_by_id', side_effect=[rejected, partial, vanished, last]),
+            patch.object(Alert, 'find_by_id', side_effect=[rejected, partial, vanished, missing_at_action, last]),
             patch.object(self.worker, 'process_action', side_effect=[
                 RejectException('private action plugin detail'),
                 (partial, 'ack', 'operator text', None),
                 (vanished, 'ack', 'operator text', None),
+                (missing_at_action, 'ack', 'operator text', None),
                 (last, 'ack', 'operator text', None),
             ]),
             patch.object(self.worker, 'process_status', side_effect=[
@@ -78,15 +86,50 @@ class BulkWorkerTest(unittest.TestCase):
             self.assertRaises(RuntimeError) as raised,
         ):
             self.worker.action_alerts(
-                ['rejected', 'partial', 'vanished', 'last'], 'ack', 'operator text', None, 'operator', ['west'],
+                ['rejected', 'partial', 'vanished', 'missing-at-action', 'last'],
+                'ack', 'operator text', None, 'operator', ['west'],
             )
 
-        self.assertIn('3 of 4', str(raised.exception))
+        self.assertIn('4 of 5', str(raised.exception))
         self.assertNotIn('private', str(raised.exception))
         rejected.from_action.assert_not_called()
         partial.from_action.assert_called_once_with('ack', 'operator text', None)
         changed.from_status.assert_called_once_with('ack', 'operator text', None)
         last.from_action.assert_called_once_with('ack', 'operator text', None)
+
+    def test_lookup_error_rolls_back_the_lease_before_the_next_lookup(self):
+        self.worker.db = Backend()
+        conn = g.db = Mock(closed=0)
+        g.db_pid = os.getpid()
+        last = Mock(status='ack')
+        last.from_action.return_value = last
+
+        def lookup(alert_id, customers):
+            self.assertEqual(customers, ['west'])
+            if alert_id == 'first':
+                raise psycopg2.errors.LockNotAvailable('private SQL detail')
+            conn.rollback.assert_called_once_with()
+            return last
+
+        with patch.object(Alert, 'find_by_id', side_effect=lookup), patch.object(
+            self.worker, 'process_action', return_value=(last, 'ack', 'note', 60),
+        ), self.assertRaisesRegex(RuntimeError, r'^Bulk action failed on 1 of 2 selected alerts\.$'):
+            self.worker.action_alerts(['first', 'last'], 'ack', 'note', 60, 'operator', ['west'])
+        last.from_action.assert_called_once_with('ack', 'note', 60)
+        self.assertIs(g.db, conn)
+        conn.close.assert_not_called()
+
+    def test_lost_connection_stops_the_task_without_replaying_or_exposing_sql(self):
+        self.worker.db = Backend()
+        conn = g.db = Mock(closed=0)
+        g.db_pid = os.getpid()
+        conn.rollback.side_effect = psycopg2.InterfaceError('private socket detail')
+        with patch.object(Alert, 'find_by_id', side_effect=psycopg2.Error('private query')) as lookup, \
+                self.assertRaises(DatabaseUnavailable) as raised:
+            self.worker.action_alerts(['first', 'last'], 'ack', 'note', 60, 'operator', ['west'])
+        lookup.assert_called_once_with('first', ['west'])
+        conn.rollback.assert_called_once_with()
+        self.assertNotIn('private', str(raised.exception))
 
 
 class BulkWorkerContextTest(unittest.TestCase):

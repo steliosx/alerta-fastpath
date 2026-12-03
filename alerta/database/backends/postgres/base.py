@@ -154,6 +154,17 @@ class Backend(Database):
             else:
                 pool.release(conn)
 
+    def rollback_bulk_item(self):
+        # Keep the current process's lease. Ordinary task teardown returns it
+        # to the pool (or closes it) even when recovery itself fails.
+        conn = g.get('db')
+        if conn is None or g.get('db_pid') != os.getpid() or conn.closed:
+            raise DatabaseUnavailable() from None
+        try:
+            conn.rollback()
+        except psycopg2.Error:
+            raise DatabaseUnavailable() from None
+
     @staticmethod
     def _adapt_datetime(dt):
         return AsIs(f'{adapt(DateTime.iso8601(dt))}')

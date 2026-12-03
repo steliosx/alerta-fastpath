@@ -121,6 +121,10 @@ class Database(Base):
         if db is not None:
             self.close(db)
 
+    def rollback_bulk_item(self):
+        """Give the next bulk item a clean connection after a failed lookup or write."""
+        self.teardown_db(None)
+
     # ALERTS
 
     def get_severity(self, alert):

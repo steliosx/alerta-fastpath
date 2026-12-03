@@ -8,6 +8,7 @@ from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
 
+import bulk_worker_lock_timeout as lock_trial
 from bulk_worker_probe import LOGIN, prepare_fixture, run_case
 from bulk_worker_revoke import prepare_revoke_fixture, queue_then_revoke, verify_after_restart
 from operator_browser import lab_api
@@ -133,6 +134,26 @@ def interruption_experiment(lab, env, seed_key, cmd, sql, baseline, head):
     return dict(source=head, postgres=cmd('postgres', '--version'), observations=outcome)
 
 
+def lock_experiment(lab, env, seed_key, cmd, sql, baseline, head):
+    results = []
+    for i, (control, batches, pool_size) in enumerate((
+        (True, False, 0),
+        (False, False, 0), (False, True, 0),
+        (False, False, 1), (False, True, 1),
+    )):
+        name = f'item_lock_{i}'
+        source = lab / ('baseline' if control else 'candidate')
+        with worker_lab(lab, env, cmd, name, source, batches=batches,
+                        lock_timeout_ms=lock_trial.LOCK_TIMEOUT_MS) as (port, key, jobs, app_env):
+            prepare_fixture(sql, name)
+            with celery_worker(lab, dict(app_env, LAB_POOL_SIZE=str(pool_size)), source):
+                task_id, outcome = lock_trial.run_lock_timeout(lab, app_env, port, key, sql, name, control=control)
+            outcome['worker_error'] = lock_trial.check_task_error(lab, task_id, control=control)
+        results.append(dict(source=baseline if control else head, id_batches=batches,
+                            worker_pool_size=pool_size, observations=outcome))
+    return dict(control=baseline, source=head, postgres=cmd('postgres', '--version'), results=results)
+
+
 def desk_experiment(lab, env, seed_key, cmd, sql, baseline, head):
     from bulk_worker_load import prepare_load_fixture, run_loaded_desk
     source = lab / 'candidate'
@@ -151,9 +172,11 @@ def desk_experiment(lab, env, seed_key, cmd, sql, baseline, head):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--disposable-local', action='store_true', required=True)
-    scenarios = {'completion': experiment, 'interruption': interruption_experiment, 'desk-load': desk_experiment}
+    scenarios = {'completion': experiment, 'interruption': interruption_experiment, 'desk-load': desk_experiment,
+                 'lock-timeout': lock_experiment}
     parser.add_argument('--scenario', choices=scenarios, default='completion')
     args = parser.parse_args()
     args.rows = 12
     with TemporaryDirectory(prefix='fp-bulk-') as directory:
-        print(json.dumps(matrix(Path(directory), args, experiment=scenarios[args.scenario], baseline=CONTROL), indent=2))
+        baseline = lock_trial.CONTROL if args.scenario == 'lock-timeout' else CONTROL
+        print(json.dumps(matrix(Path(directory), args, experiment=scenarios[args.scenario], baseline=baseline), indent=2))
