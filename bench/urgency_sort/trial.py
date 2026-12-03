@@ -116,9 +116,9 @@ def seed(rig,env):
     uri=db_url('seed',rig)
     conf=rig/'seed.conf.py'
     conf.write_text("AUTH_REQUIRED=True\nALLOW_READONLY=False\nDATABASE_RAISE_ON_ERROR=True\nDEBUG=False\n")
-    key=command([rig/'venv/bin/alertad','key','--force','--username','operator@example.invalid','--scope','admin','--duration','3600'],
-                dict(env,DATABASE_URL=uri,ALERTA_SVR_CONF_FILE=str(conf)),rig)
-    check(len(key)==40,'Schema bootstrap failed')
+    command([rig/'venv/bin/python','-I','-c','from alerta.fastpath import create_app; create_app()'],
+            dict(env,DATABASE_URL=uri,ALERTA_SVR_CONF_FILE=str(conf)),rig)
+    check(one(uri,"SELECT to_regclass('alerts') IS NOT NULL"),'Schema bootstrap failed')
     query(uri,"""INSERT INTO alerts(id,resource,event,environment,severity,correlate,status,service,"group",value,text,tags,attributes,
         origin,type,create_time,timeout,raw_data,customer,duplicate_count,repeat,previous_severity,trend_indication,receive_time,
         last_receive_id,last_receive_time,update_time,history)
