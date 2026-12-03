@@ -1,35 +1,14 @@
-name: Measure sustained rendering and receiver tails
+name: Verify hosted PostgreSQL packages
 on: workflow_dispatch
 permissions:
   contents: read
 jobs:
-  mixed:
+  database:
     runs-on: ubuntu-24.04
-    timeout-minutes: 22
-    env:
-      FASTPATH_PG_BINDIR: /usr/lib/postgresql/16/bin
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
-          fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
-        with:
-          python-version: '3.12'
-      - name: Run four counterbalanced mixed traffic pairs
-        run: |
-          set -euo pipefail
-          if ! test -x "$FASTPATH_PG_BINDIR/initdb"; then
-            sudo apt-get update -qq
-            sudo apt-get install -y --no-install-recommends postgresql-16
-          fi
-          python -m venv .venv
-          . .venv/bin/activate
-          bash scripts/install-locked.sh
-          file="$RUNNER_TEMP/sustained.json"
-          rc=0
-          python bench/sustained_render.py --disposable-local > "$file" || rc=$?
-          if test -s "$file"; then
-            gzip -nc "$file" | base64 -w 512 | sed 's/^/FASTPATH_SUSTAINED_RENDER /'
-          fi
-          exit "$rc"
+      - name: Check exact PGDG packages and server versions
+        run: bash bench/hosted_pg18_pg19.sh
