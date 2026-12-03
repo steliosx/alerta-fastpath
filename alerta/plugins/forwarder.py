@@ -1,7 +1,7 @@
 import logging
 from typing import TYPE_CHECKING, Any, Optional
 
-from flask import request
+from flask import has_request_context, request
 
 from alerta.exceptions import ForwardingLoop
 from alerta.plugins import PluginBase
@@ -71,13 +71,16 @@ class Forwarder(PluginBase):
 
     def take_action(self, alert: 'Alert', action: str, text: str, **kwargs) -> Any:
 
+        destinations = self.get_config('FWD_DESTINATIONS', default=[], type=list, **kwargs)
+        if not has_request_context() and not destinations:
+            return alert
         if request.headers.get(X_LOOP_HEADER) and is_in_xloop(base_url()):
             http_origin = request.origin or '(unknown)'  # type: ignore
             raise ForwardingLoop('Action {} forwarded by {} already processed by {}'.format(
                 action, http_origin, base_url())
             )
 
-        for remote, auth, actions in self.get_config('FWD_DESTINATIONS', default=[], type=list, **kwargs):
+        for remote, auth, actions in destinations:
             if is_in_xloop(remote):
                 LOG.debug(f'Forward [action={action}]: {alert.id} ; Remote {remote} already processed action. Skip.')
                 continue
