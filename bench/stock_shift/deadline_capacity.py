@@ -8,13 +8,14 @@ import sys
 from tempfile import TemporaryDirectory
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from calibration_context import checkpoint, durable_commits, prepare
 from duplicates import cpu_limits
 from run import FASTPATH, LANES, STOCK, matrix, phase, seed
 
 
 RATES = {
-    'stock_index': (24, 32, 36, 40, 44, 48, 56),
-    'fastpath_native': (192, 224, 240, 256, 272, 288, 320),
+    'stock_index': (8, 12, 16, 20, 24),
+    'fastpath_native': (32, 48, 64, 96, 128),
 }
 LAYOUTS = ((2, 4),)
 
@@ -59,7 +60,15 @@ def compare(args, lab, env, unused_key, cmd, sql, stock, driver):
     per_cycle = len(schedule)
     if not args.smoke:
         schedule += list(reversed(schedule))
+    filesystem = prepare(lab, cmd, sql)
+    cycles = []
     for rep, (arm, workers, threads, rate) in enumerate(schedule):
+        if rep % per_cycle == 0:
+            label = f'cycle-{rep // per_cycle + 1}'
+            before = durable_commits(lab, env, label+'-before')
+            measured = {'number': rep // per_cycle + 1, 'commit_before': before,
+                        'host_before': checkpoint()}
+            cycles.append(measured)
         current = phase(arm, rate, args.seconds, rep, lab,
                         dict(env, PAIR_COUNTS='on' if arm == 'fastpath_native' else 'off'),
                         cmd, sql, args.rig, keys, expected, targets,
@@ -72,6 +81,9 @@ def compare(args, lab, env, unused_key, cmd, sql, stock, driver):
         current.update(cycle=rep // per_cycle + 1, workers=workers, threads=threads,
                        within_deadline={str(ms):score(lanes,ms) for ms in (50, 100, 250, 500)})
         runs.append(current)
+        if (rep+1) % per_cycle == 0:
+            measured['host_after'] = checkpoint()
+            measured['commit_after'] = durable_commits(lab, env, label+'-after')
         print(f'Checked {arm} {workers}x{threads} at {rate} offers/s', file=sys.stderr, flush=True)
     wheels = {}
     for arm in ('stock', 'fastpath'):
@@ -79,7 +91,7 @@ def compare(args, lab, env, unused_key, cmd, sql, stock, driver):
         wheels[arm] = {'name':wheel.name, 'sha256':sha256(wheel.read_bytes()).hexdigest()}
     return {'driver':driver, 'stock':stock, 'fastpath':FASTPATH, 'wheels':wheels, 'system':cpu_limits(),
             'postgres':cmd('postgres','--version'), 'rows':args.rows, 'seconds':args.seconds,
-            'order':args.order, 'lanes':list(LANES), 'rates':RATES, 'results':runs}
+            'order':args.order, 'pg_filesystem':filesystem, 'cycles':cycles, 'lanes':list(LANES), 'rates':RATES, 'results':runs}
 
 
 if __name__ == '__main__':
@@ -89,7 +101,7 @@ if __name__ == '__main__':
     parser.add_argument('--order', choices=('forward', 'reverse'), required=True)
     parser.add_argument('--smoke', action='store_true')
     args = parser.parse_args()
-    args.rows, args.seconds = (1000, 4) if args.smoke else (100000, 60)
+    args.rows, args.seconds = (1000, 4) if args.smoke else (100000, 120)
     with TemporaryDirectory(prefix='fp-deadline-') as tmp:
         print(json.dumps(matrix(Path(tmp), args, experiment=lambda *values:compare(args,*values),
                                 baseline=STOCK), separators=(',',':')))
