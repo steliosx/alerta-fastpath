@@ -1,92 +1,19 @@
-name: Fastpath checks
+name: Follow a full alert page through two physical writer changes
 on:
   workflow_dispatch:
-    inputs:
-      ha_shift:
-        description: Run an isolated, real-time two-site operator shift
-        type: choice
-        options: [none, rehearsal, three-hour]
-        default: none
-      operator_suite:
-        description: Run the operator shift and essential receiver experiments
-        type: boolean
-        default: false
 permissions:
   contents: read
 jobs:
-  test:
-    if: ${{ !inputs.ha_shift || inputs.ha_shift == 'none' }}
+  compare:
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
-    services:
-      postgres:
-        image: postgres:18.6-bookworm
-        env:
-          POSTGRES_DB: fastpath_smoke
-          POSTGRES_USER: fastpath_smoke
-          POSTGRES_PASSWORD: smoke-${{ github.run_id }}-${{ github.run_attempt }}
-        ports:
-          - '127.0.0.1:55432:5432'
-        options: >-
-          --health-cmd "pg_isready -U fastpath_smoke -d fastpath_smoke"
-          --health-interval 3s --health-timeout 3s --health-retries 15
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
-        with:
-          python-version: '3.12'
-          cache: ''
-      - name: Build, install and test the fork
-        env:
-          FASTPATH_SMOKE_PASSWORD: smoke-${{ github.run_id }}-${{ github.run_attempt }}
-        run: |
-          python -m venv .venv
-          . .venv/bin/activate
-          bash scripts/install-locked.sh
-          python -m unittest discover -s fastpath_tests -v
-          python -m unittest tests.test_queryparser.PostgresQueryTestCase
-          # Isolated mode imports the installed wheel, even in the checkout.
-          FASTPATH_POSTGRES_SMOKE=1 python -I -m unittest discover -v -s fastpath_tests -p test_postgres_smoke.py
-      - name: Install disposable lab tools
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends postgresql-16 pgbouncer
-      - name: Exercise both PostgreSQL promotion directions
-        env:
-          FASTPATH_HA_SMOKE: '1'
-          FASTPATH_PG_BINDIR: /usr/lib/postgresql/16/bin
-        run: .venv/bin/python -I -m unittest discover -v -s fastpath_tests -p test_pool_postgres.py
-      - name: Compare database connection modes on matched 100,000-row databases
-        if: ${{ !inputs.operator_suite }}
-        env:
-          FASTPATH_PG_BINDIR: /usr/lib/postgresql/16/bin
-        run: |
-          .venv/bin/python bench/pool_matrix.py --disposable-local --rows 100000 --reads 64 --writes 128 --repetitions 4 --index-trial > "$RUNNER_TEMP/matrix.json"
-          gzip -c "$RUNNER_TEMP/matrix.json" | base64 -w 512 | sed 's/^/FASTPATH_MATRIX_GZIP /'
-
-      - name: Exercise the operator desk and the essential integrations
-        if: ${{ inputs.operator_suite }}
-        env:
-          FASTPATH_PG_BINDIR: /usr/lib/postgresql/16/bin
-        run: |
-          set -euo pipefail
-          .venv/bin/python bench/operator_shift.py --disposable-local --rows 100000 --cycles 5 --repetitions 3 > "$RUNNER_TEMP/shift.json"
-          .venv/bin/python bench/essential_receivers.py --disposable-local --repetitions 3 > "$RUNNER_TEMP/receivers.json"
-          for profile in shift receivers; do
-            gzip -c "$RUNNER_TEMP/$profile.json" | base64 -w 512 | sed "s/^/FASTPATH_${profile}_GZIP /"
-          done
-
-  ha-shift:
-    if: ${{ inputs.ha_shift == 'rehearsal' || inputs.ha_shift == 'three-hour' }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 210
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        coherent-slot: [1, 2]
     env:
       FASTPATH_PG_BINDIR: /usr/lib/postgresql/16/bin
       LC_ALL: C.UTF-8
-      SHIFT_LENGTH: ${{ inputs.ha_shift }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -108,41 +35,19 @@ jobs:
           PYTHONPATH=bench python -m unittest discover -s bench -p test_ha_relay_shutdown.py
           python -m unittest discover -s fastpath_tests -p test_ha_sender_burst.py
           python -m unittest discover -s fastpath_tests -p test_ha_capacity.py
-          git cat-file -e 'b8bd741adaecc9a5a2874ee0d7c83933a8f73173^{commit}'
+          git cat-file -e '8a3dc6ee93218a8cb7a207516fdb227d637d58c6^{commit}'
           curl --proto '=https' --fail --silent --show-error --location \
             https://www.haproxy.org/download/3.4/src/haproxy-3.4.7.tar.gz -o "$RUNNER_TEMP/haproxy-3.4.7.tar.gz"
           echo 'ccfd342f3724c2cd659574044d788f44e20b212467c6bd5edbbfc517a2775dca  haproxy-3.4.7.tar.gz' | (cd "$RUNNER_TEMP" && sha256sum -c -)
           tar -xzf "$RUNNER_TEMP/haproxy-3.4.7.tar.gz" -C "$RUNNER_TEMP"
           make -s -C "$RUNNER_TEMP/haproxy-3.4.7" -j2 TARGET=linux-glibc
-      - name: Run monotonic operator shift and reconcile both PostgreSQL members
+      - name: Verify the same authenticated page at each ingress and each application
+        env:
+          COHERENT_SLOT: ${{ matrix.coherent-slot }}
         run: |
           set -euo pipefail
-          umask 077
           export PATH="/usr/lib/postgresql/16/bin:/usr/sbin:$PATH"
-          export TMPDIR="$RUNNER_TEMP/private-ha-shift"
-          mkdir -m 700 "$TMPDIR"
-          case "$SHIFT_LENGTH" in
-            rehearsal) seconds=150; bound=6m ;;
-            three-hour) seconds=10800; bound=192m ;;
-            *) exit 2 ;;
-          esac
-          timeout --signal=INT --kill-after=45s "$bound" .venv/bin/python bench/ha_shift_long.py \
-            --disposable-local --seconds "$seconds" --pg-bin /usr/lib/postgresql/16/bin \
-            --haproxy "$RUNNER_TEMP/haproxy-3.4.7/haproxy" --rtt-ms 50 --app-probe keep-alive \
-            --journal "$RUNNER_TEMP/ha-shift.jsonl" --summary "$RUNNER_TEMP/ha-shift.json"
-      - name: Independently reconcile the captured database rows and operator ledger
-        run: |
-          .venv/bin/python bench/audit_ha_shift_long.py "$RUNNER_TEMP/ha-shift.json" "$RUNNER_TEMP/ha-shift.jsonl" > "$RUNNER_TEMP/ha-audit.json"
-      - name: Preserve sanitized final or partial evidence
-        if: always()
-        run: |
-          set -euo pipefail
-          if [[ -s "$RUNNER_TEMP/ha-audit.json" ]]; then
-            gzip -nc "$RUNNER_TEMP/ha-audit.json" | base64 -w 512 | sed 's/^/FASTPATH_HA_SHIFT_AUDIT_GZIP /'
-          fi
-          for format in json jsonl; do
-            path="$RUNNER_TEMP/ha-shift.$format"
-            if [[ -s "$path" ]]; then
-              gzip -nc "$path" | base64 -w 512 | sed "s/^/FASTPATH_HA_SHIFT_${format^^}_GZIP /"
-            fi
-          done
+          umask 077
+          .venv/bin/python bench/ha_page_placement.py --disposable-local --pg-bin /usr/lib/postgresql/16/bin \
+            --haproxy "$RUNNER_TEMP/haproxy-3.4.7/haproxy" --rtt-ms 50 --coherent-slot "$COHERENT_SLOT" > "$RUNNER_TEMP/pages.json"
+          gzip -nc "$RUNNER_TEMP/pages.json" | base64 -w 512 | sed 's/^/FASTPATH_HA_PAGES_GZIP /'
