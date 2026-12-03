@@ -33,6 +33,8 @@ class History:
             'timeout': self.timeout
         }
 
+    _stock_serializer = serialize
+
     def __repr__(self):
         return 'History(id={!r}, event={!r}, severity={!r}, status={!r}, type={!r})'.format(
             self.id, self.event, self.severity, self.status, self.change_type)

@@ -8,7 +8,7 @@ from alerta.auth.decorators import permission
 from alerta.exceptions import (AlertaException, ApiError, BlackoutPeriod,
                                ForwardingLoop, HeartbeatReceived,
                                InvalidAction, RateLimit, RejectException)
-from alerta.models.alert import Alert
+from alerta.models.alert import Alert, operator_ack_state
 from alerta.models.enums import Scope
 from alerta.models.metrics import Counter, Timer, timer
 from alerta.models.note import Note
@@ -97,13 +97,12 @@ def get_alert(alert_id):
     if not alert:
         raise ApiError('not found', 404)
 
-    detail = alert.serialize
     if current_app.config.get('FASTPATH_OPERATOR_CONSOLE') is True and request.args.get('view') == 'operator-ack':
-        # Keep the site's full lookup and serializer (including any redaction).
-        # The desk reconciles an exact queue row, never a prefix or last-receipt alias.
+        detail = operator_ack_state(alert)
         if detail.get('id') != alert_id:
             raise ApiError('not found', 404)
-        detail = {key: detail[key] for key in ('id', 'resource', 'status', 'updateTime') if key in detail}
+    else:
+        detail = alert.serialize
     return jsonify(status='ok', total=1, alert=detail)
 
 

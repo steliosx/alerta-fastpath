@@ -717,3 +717,20 @@ class Alert:
 
     def from_timeout(self, text: str = '', timeout: int = None):
         return self.from_action(action='timeout', text=text, timeout=timeout)
+
+
+# Preserve the original implementations even when a site replaces the class attributes.
+_STOCK_LOOKUP = Alert.find_by_id
+_STOCK_SERIALIZER = Alert.serialize
+_OPERATOR_FIELDS = ('id', 'resource', 'status', 'updateTime')
+
+
+def operator_ack_state(alert):
+    """Project an already authorized alert without rendering ordinary history entries."""
+    if (type(alert) is Alert and Alert.find_by_id is _STOCK_LOOKUP and Alert.serialize is _STOCK_SERIALIZER
+            and History.serialize is History._stock_serializer and type(alert.history) is list
+            and all(type(entry) is History for entry in alert.history)):
+        return dict(id=alert.id, resource=alert.resource, status=alert.status, updateTime=alert.update_time)
+    # A site can redact or derive fields using the complete history.
+    detail = alert.serialize
+    return {key: detail[key] for key in _OPERATOR_FIELDS if key in detail}

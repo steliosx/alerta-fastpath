@@ -57,3 +57,38 @@ class OperatorReadbackTests(unittest.TestCase):
         self.assertEqual(result['status'], 'custom-onhold')
         self.lookup.return_value = None
         self.assertEqual(self.client.get('/alert/site-legacy-01?view=operator-ack').status_code, 404)
+
+
+class OperatorSerializationTests(unittest.TestCase):
+    def setUp(self):
+        from alerta.models.alert import Alert
+        from alerta.models.history import History
+        self.entry = History('receipt', 'event', status='open')
+        self.alert = object.__new__(Alert)
+        self.alert.__dict__.update(id='id', resource='real', status='open', update_time=None, history=[self.entry])
+
+    def test_stock_projection_does_not_render_the_full_alert(self):
+        from alerta.models.alert import operator_ack_state
+        # This partial object deliberately cannot serialize its full detail.
+        self.assertEqual(operator_ack_state(self.alert), dict(id='id', resource='real', status='open', updateTime=None))
+
+    def test_site_alert_serializer_receives_history_and_controls_the_four_fields(self):
+        from alerta.models.alert import Alert, operator_ack_state
+        def redacted(alert):
+            return {'id':alert.id, 'status':'custom:'+alert.history[0].status, 'attributes':{'private':True}}
+        with patch.object(Alert, 'serialize', property(redacted)):
+            self.assertEqual(operator_ack_state(self.alert), {'id':'id', 'status':'custom:open'})
+
+    def test_site_model_lookup_or_history_representation_keeps_full_serializer(self):
+        from alerta.models.alert import Alert, operator_ack_state
+        from alerta.models.history import History
+        class AlternateHistory(History):
+            pass
+        for changes in (
+            patch.object(Alert, 'find_by_id', return_value=self.alert),
+            patch.object(History, 'serialize', property(lambda entry: {'site':True})),
+            patch.object(self.alert, 'history', [AlternateHistory('id','event')]),
+        ):
+            with changes, patch('alerta.models.alert.absolute_url', side_effect=RuntimeError('full serializer')):
+                with self.assertRaisesRegex(RuntimeError, 'full serializer'):
+                    operator_ack_state(self.alert)
