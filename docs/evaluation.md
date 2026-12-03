@@ -29,3 +29,7 @@ FASTPATH_POSTGRES_SMOKE=1 python -I -m unittest discover -v -s fastpath_tests -p
 ```
 
 Isolated Python imports the installed wheel for this test. Recreate the disposable database for another run. The manually dispatched GitHub workflow provisions its own service and runs the same test.
+
+## Operator history across sites
+
+For a remote service desk, compare the cost of opening a connection, generating the JSON, and transferring the encoded body. The tenant-scoped trial covers two database sizes and both short and long history pages. [Authenticated history over a calibrated WAN](history-wan.md)
