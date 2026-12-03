@@ -139,10 +139,12 @@ class Backend(Database):
                           JOIN pg_catalog.pg_attribute a ON a.attrelid=tab.oid AND a.attnum=i.indkey[pos]
                           JOIN pg_catalog.pg_opclass op ON op.oid=i.indclass[pos] AND op.opcdefault
                           WHERE i.indcollation[pos]=a.attcollation
+                            AND (NOT %(filtered)s OR (op.opcintype=a.atttypid
+                                 AND op.opcnamespace='pg_catalog'::regnamespace))
                           ORDER BY pos
                       )=%(keys)s::text[]
                 )
-            """, {'keys': keys, 'n': len(keys)})
+            """, {'keys': keys, 'n': len(keys), 'filtered': field is not None})
             return cur.fetchone()[0]
 
     @staticmethod
