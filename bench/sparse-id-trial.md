@@ -6,6 +6,8 @@ The experiment compares the original guard, the sparse additional predicates, an
 
 Database locale alone is insufficient. On PostgreSQL 18 a nondeterministic collation can ignore punctuation when matching LIKE. The ICU test places a 33-character ID belonging to another customer alongside a canonical UUID. In this collation the shorter ID matches the UUID pattern. The raw sparse predicate can then give the wrong answer. The guarded form checks the catalog's exact relation, column type and collation and must select the stock result. A custom domain also takes the fallback. DDL changing a site's relation definition, custom operators and search path must be considered before any adoption. The lab creates ordinary PostgreSQL tables using the stock query shape. [PostgreSQL 18 LIKE matching](https://www.postgresql.org/docs/18/functions-matching.html) · [PostgreSQL collation catalog](https://www.postgresql.org/docs/18/catalog-pg-collation.html)
 
+The PostgreSQL 18.6 laptop run measured the guarded lookup, both index sizes, and the cost of inserts, updates, renames and deletes. [Results and individual samples](results/2026-12-03-sparse-id.md)
+
 Use the existing Fastpath Python environment, PostgreSQL 18 or later with ICU, PgBouncer on PATH and the compiled libc locales C, C.UTF-8 and en_US.utf8. `FASTPATH_PG_BINDIR` and `FASTPATH_PG_SHAREDIR` can select the private PostgreSQL installation. A missing locale makes that run fail explicitly. An individual locale can be selected with `--collations`. Every harness invocation creates a private Unix-socket-only cluster. The source capture defaults to `eb06153bb70264c6e8f3c3c205d77285c52cf374`.
 
 ```sh
