@@ -16,7 +16,7 @@ python -m unittest tests.test_queryparser.PostgresQueryTestCase
 
 Configure the PostgreSQL URL, authentication and secret as described in the [run guide](docs/run.md). The supported WSGI entry point is `alerta.fastpath:create_app()`. Use a fresh database to evaluate the fork. Upstream startup initializes and updates its schema.
 
-[Choosing performance changes for an operator shift](docs/shift-performance.md) · [Supported integrations, payload examples and qualification](docs/integrations.md) · [Service desk experiments and measurements](bench/results/2026-12-02-operator-shift.md)
+[Try the tested desk pilot](docs/desk-pilot.md) · [Choosing performance changes for an operator shift](docs/shift-performance.md) · [Supported integrations, payload examples and qualification](docs/integrations.md) · [Service desk experiments and measurements](bench/results/2026-12-02-operator-shift.md)
 
 ## What to evaluate
 

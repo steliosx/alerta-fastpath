@@ -2,6 +2,8 @@
 
 Start with the workflow that actually slows down the desk. A customer looking at recent history, an operator acknowledging an incident and a sender repeating an existing alert put different loads on PostgreSQL. The measurements below used synthetic data and verified the returned rows or committed effects. The links include the source revisions, individual samples and reproduction commands.
 
+For a clean checkout, the [integrated desk pilot](desk-pilot.md) includes the exact installed revision, five upgrade configurations and a short list of first experiments.
+
 | Workflow | What the trials demonstrated | What to try |
 | --- | --- | --- |
 | Reading recent history | Against stock Alerta 9.1.0 on hosted PostgreSQL 16, a tenant’s 1,000-event page on 1,000 alerts fell from 383 to 29 ms median. The laptop repeated 552 to 57 ms on PostgreSQL 18.6. | Apply the smaller result projection and datetime conversion together. They need no new index. At 100k alerts the same hosted comparison was 497 to 131 ms. [Stock comparison](https://github.com/steliosx/alerta-fastpath/blob/667156b/bench/results/2026-12-03-stock-history-http.md) |

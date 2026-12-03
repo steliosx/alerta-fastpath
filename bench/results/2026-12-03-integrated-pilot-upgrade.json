@@ -1,0 +1,195 @@
+{
+  "driver": "513c568e6a8be4a900ea43c84ba3e587772387fe",
+  "application": "513c568e6a8be4a900ea43c84ba3e587772387fe",
+  "application_tree": "658f74776228ff191c5660ef60cc98a5267d3a2c",
+  "wheel": "ffde945a49eb619aa5500e9e24306429c4b5fef3dd63eb6d27ca59dbdfa22f25",
+  "postgres": "postgres (PostgreSQL) 16.16 (Ubuntu 16.16-1.pgdg24.04+1)",
+  "rows": 10000,
+  "profiles": [
+    {
+      "profile": "defaults",
+      "options": false,
+      "indexes": [],
+      "before": {
+        "responses": 30,
+        "digest": "9433498802819995b54fc4ad96a1e0747a1509f9df09489675dc450342f4a4ba"
+      },
+      "after": {
+        "responses": 30,
+        "digest": "4e2cb95be2d661446c04c899a2cbb4622c3ff187a91715e9d4f172da5b2b4b7d"
+      },
+      "filtered_reads": 26,
+      "filtered_digest": "0b394c76e8bd07d4c4abf66e992ebb2cbf5fb76d620184b650c5d4920b5936d9",
+      "sender_receipts": 24,
+      "sender_parents": 12,
+      "changes": {
+        "status": {
+          "modified": 4,
+          "current_rows_verified": 10,
+          "cross_principal": 400,
+          "changed_filter": 400
+        },
+        "severity": {
+          "modified": 4,
+          "current_rows_verified": 10,
+          "cross_principal": 400,
+          "changed_filter": 400
+        }
+      },
+      "executed_statements": {
+        "ordinary": 60
+      }
+    },
+    {
+      "profile": "options_before_indexes",
+      "options": true,
+      "indexes": [],
+      "before": {
+        "responses": 30,
+        "digest": "9433498802819995b54fc4ad96a1e0747a1509f9df09489675dc450342f4a4ba"
+      },
+      "after": {
+        "responses": 30,
+        "digest": "4e2cb95be2d661446c04c899a2cbb4622c3ff187a91715e9d4f172da5b2b4b7d"
+      },
+      "filtered_reads": 26,
+      "filtered_digest": "0b394c76e8bd07d4c4abf66e992ebb2cbf5fb76d620184b650c5d4920b5936d9",
+      "sender_receipts": 24,
+      "sender_parents": 12,
+      "changes": {
+        "status": {
+          "modified": 4,
+          "current_rows_verified": 10,
+          "cross_principal": 400,
+          "changed_filter": 400
+        },
+        "severity": {
+          "modified": 4,
+          "current_rows_verified": 10,
+          "cross_principal": 400,
+          "changed_filter": 400
+        }
+      },
+      "executed_statements": {
+        "paired": 60
+      }
+    },
+    {
+      "profile": "options_after_status_index",
+      "options": true,
+      "indexes": [
+        "customer",
+        "status"
+      ],
+      "before": {
+        "responses": 30,
+        "digest": "9433498802819995b54fc4ad96a1e0747a1509f9df09489675dc450342f4a4ba"
+      },
+      "after": {
+        "responses": 30,
+        "digest": "4e2cb95be2d661446c04c899a2cbb4622c3ff187a91715e9d4f172da5b2b4b7d"
+      },
+      "filtered_reads": 26,
+      "filtered_digest": "0b394c76e8bd07d4c4abf66e992ebb2cbf5fb76d620184b650c5d4920b5936d9",
+      "sender_receipts": 24,
+      "sender_parents": 12,
+      "changes": {
+        "status": {
+          "modified": 4,
+          "current_rows_verified": 10,
+          "cross_principal": 400,
+          "changed_filter": 400
+        },
+        "severity": {
+          "modified": 4,
+          "current_rows_verified": 10,
+          "cross_principal": 400,
+          "changed_filter": 400
+        }
+      },
+      "executed_statements": {
+        "paired": 60,
+        "joint": 1,
+        "filtered_equality": 12
+      }
+    },
+    {
+      "profile": "options_after_both_filtered_indexes",
+      "options": true,
+      "indexes": [
+        "customer",
+        "status",
+        "severity"
+      ],
+      "before": {
+        "responses": 30,
+        "digest": "9433498802819995b54fc4ad96a1e0747a1509f9df09489675dc450342f4a4ba"
+      },
+      "after": {
+        "responses": 30,
+        "digest": "4e2cb95be2d661446c04c899a2cbb4622c3ff187a91715e9d4f172da5b2b4b7d"
+      },
+      "filtered_reads": 26,
+      "filtered_digest": "0b394c76e8bd07d4c4abf66e992ebb2cbf5fb76d620184b650c5d4920b5936d9",
+      "sender_receipts": 24,
+      "sender_parents": 12,
+      "changes": {
+        "status": {
+          "modified": 4,
+          "current_rows_verified": 10,
+          "cross_principal": 400,
+          "changed_filter": 400
+        },
+        "severity": {
+          "modified": 4,
+          "current_rows_verified": 10,
+          "cross_principal": 400,
+          "changed_filter": 400
+        }
+      },
+      "executed_statements": {
+        "paired": 60,
+        "filtered_equality": 21,
+        "joint": 1
+      }
+    },
+    {
+      "profile": "options_disabled_with_indexes",
+      "options": false,
+      "indexes": [
+        "customer",
+        "status",
+        "severity"
+      ],
+      "before": {
+        "responses": 30,
+        "digest": "9433498802819995b54fc4ad96a1e0747a1509f9df09489675dc450342f4a4ba"
+      },
+      "after": {
+        "responses": 30,
+        "digest": "4e2cb95be2d661446c04c899a2cbb4622c3ff187a91715e9d4f172da5b2b4b7d"
+      },
+      "filtered_reads": 26,
+      "filtered_digest": "0b394c76e8bd07d4c4abf66e992ebb2cbf5fb76d620184b650c5d4920b5936d9",
+      "sender_receipts": 24,
+      "sender_parents": 12,
+      "changes": {
+        "status": {
+          "modified": 4,
+          "current_rows_verified": 10,
+          "cross_principal": 400,
+          "changed_filter": 400
+        },
+        "severity": {
+          "modified": 4,
+          "current_rows_verified": 10,
+          "cross_principal": 400,
+          "changed_filter": 400
+        }
+      },
+      "executed_statements": {
+        "ordinary": 60
+      }
+    }
+  ]
+}

@@ -72,3 +72,12 @@ jobs:
           for profile in shift receivers; do
             gzip -c "$RUNNER_TEMP/$profile.json" | base64 -w 512 | sed "s/^/FASTPATH_${profile}_GZIP /"
           done
+
+      - name: Verify original clients and filtered desks before and after optional index installation
+        if: ${{ inputs.operator_suite }}
+        env:
+          FASTPATH_PG_BINDIR: /usr/lib/postgresql/16/bin
+        run: |
+          set -euo pipefail
+          .venv/bin/python -I bench/qualify_desk_pilot.py --disposable-local --rows 10000 > "$RUNNER_TEMP/pilot.json"
+          gzip -nc "$RUNNER_TEMP/pilot.json" | base64 -w 512 | sed 's/^/FASTPATH_DESK_PILOT_GZIP /'
