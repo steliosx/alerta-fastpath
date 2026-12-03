@@ -1,15 +1,14 @@
-name: Tuned stock Alerta and integrated Fastpath at equal connection budgets
+name: Desk capacity within a per-operation deadline
 on:
   workflow_dispatch:
-    inputs:
-      full:
-        type: boolean
-        description: Run two counterbalanced 100,000-alert repetitions after the smoke
-        default: false
 permissions:
   contents: read
 jobs:
-  stock-and-pilot:
+  deadline:
+    strategy:
+      fail-fast: false
+      matrix:
+        order: [forward, reverse]
     runs-on: ubuntu-24.04
     timeout-minutes: 65
     env:
@@ -30,14 +29,14 @@ jobs:
           sudo apt-get install -y --no-install-recommends postgresql-16 pgbouncer
           mkdir -m 700 "$RUNNER_TEMP/rig"
           bash bench/stock_shift/build.sh "$RUNNER_TEMP/rig"
-      - name: Verify eight installed configurations on the small fixture
+      - name: Reconcile every class of work at fixed rates and worker budgets
+        env:
+          STUDY_ORDER: ${{ matrix.order }}
         run: |
           set -euo pipefail
-          timeout 12m "$RUNNER_TEMP/rig/fastpath/venv/bin/python" -I bench/stock_shift/pilot.py --disposable-local --rig "$RUNNER_TEMP/rig" --smoke > "$RUNNER_TEMP/smoke.json"
-          gzip -nc "$RUNNER_TEMP/smoke.json" | base64 -w 512 | sed 's/^/FASTPATH_STOCK_PILOT_SMOKE_GZIP /'
-      - name: Run the 100,000-row matched panel
-        if: inputs.full
-        run: |
-          set -euo pipefail
-          timeout 53m "$RUNNER_TEMP/rig/fastpath/venv/bin/python" -I bench/stock_shift/pilot.py --disposable-local --rig "$RUNNER_TEMP/rig" > "$RUNNER_TEMP/full.json"
-          gzip -nc "$RUNNER_TEMP/full.json" | base64 -w 512 | sed 's/^/FASTPATH_STOCK_PILOT_FULL_GZIP /'
+          for size in smoke full; do
+            opts=()
+            if [[ "$size" == smoke ]]; then opts+=(--smoke); fi
+            timeout 55m "$RUNNER_TEMP/rig/fastpath/venv/bin/python" -I bench/stock_shift/deadline_capacity.py --disposable-local --rig "$RUNNER_TEMP/rig" --order "$STUDY_ORDER" "${opts[@]}" > "$RUNNER_TEMP/$size.json"
+            gzip -nc "$RUNNER_TEMP/$size.json" | base64 -w 512 | sed "s/^/FASTPATH_DEADLINE_${size^^}_GZIP /"
+          done
