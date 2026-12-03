@@ -45,6 +45,8 @@ def create_app():
         pool = app.extensions['alerta.postgres'].pool
         if (pool.size if pool else 0) != int(os.environ['LAB_POOL_SIZE']):
             raise RuntimeError('Unexpected native connection budget')
+    if os.environ.get('LAB_READY_DIRECTORY'):
+        Path(os.environ['LAB_READY_DIRECTORY'], str(os.getpid())).touch(exist_ok=False)
     return app
 """
 
@@ -55,7 +57,7 @@ def ensure(test, text):
 
 
 @contextmanager
-def worker(arm, lab, env, rig, key, cmd):
+def worker(arm, lab, env, rig, key, cmd, *, processes=1, threads=8, observe=False):
     kind = 'stock' if arm.startswith('stock') else 'fastpath'
     use_pgb = arm.endswith('_pgb')
     with ExitStack() as stack:
@@ -66,9 +68,12 @@ def worker(arm, lab, env, rig, key, cmd):
         sock.bind(('127.0.0.1', 0))
         sock.listen(64)
         port = sock.getsockname()[1]
-        config = dict(env, API_KIND=kind, LAB_POOL_SIZE='8' if arm in ('fastpath_native','fastpath_queue') else '0',
+        config = dict(env, API_KIND=kind, LAB_POOL_SIZE=str(threads) if arm in ('fastpath_native','fastpath_queue') else '0',
                       DATABASE_URL=db_url('sample', lab, POOL_PORT if use_pgb else DB_PORT))
-        args=[str(rig/kind/'venv/bin/gunicorn'), '--worker-class','gthread','--workers','1','--threads','8',
+        if observe:
+            ready = Path(stack.enter_context(tempfile.TemporaryDirectory(dir=lab)))
+            config['LAB_READY_DIRECTORY'] = str(ready)
+        args=[str(rig/kind/'venv/bin/gunicorn'), '--worker-class','gthread','--workers',str(processes),'--threads',str(threads),
               '--bind', f'fd://{sock.fileno()}', 'installed_app:create_app()']
         proc = stack.enter_context(daemon(args,config,lab,lab/'wsgi.log',(sock.fileno(),)))
         try:
@@ -77,7 +82,13 @@ def worker(arm, lab, env, rig, key, cmd):
             # Application logs may contain credentials. Report only exception class names.
             matches=re.findall(r'^(?:[\w.]+\.)?(\w*(?:Error|Exception)):',(lab/'wsgi.log').read_text(),re.M)
             raise RuntimeError('Worker failed readiness: '+','.join(matches[-3:])) from None
-        yield port
+        if observe:
+            wait_ready(proc, lambda: len(list(ready.iterdir())) == processes)
+            pids = sorted(int(path.name) for path in ready.iterdir())
+            yield port, pids
+            ensure(set(pids) == {int(path.name) for path in ready.iterdir()}, 'A Gunicorn worker restarted')
+        else:
+            yield port
 
 
 def seed(lab, env, cmd, sql, rig):

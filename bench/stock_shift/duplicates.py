@@ -3,6 +3,7 @@ import argparse
 from concurrent.futures import ThreadPoolExecutor
 from hashlib import sha256
 import json
+import os
 from pathlib import Path
 import re
 import sys
@@ -70,13 +71,26 @@ def sql_costs(sql):
             for r in json.loads(raw) if r['stage'] != 'observer'}
 
 
-def measure(arm, shared, rep, args, lab, env, keys, cmd, sql):
+def worker_resources(pids):
+    data = {}
+    for pid in pids:
+        proc = Path('/proc') / str(pid)
+        # Fields 14/15 (utime/stime); skip the parenthesized process name.
+        ticks = (proc / 'stat').read_text().rsplit(')', 1)[1].split()
+        memory = (proc / 'smaps_rollup').read_text()
+        data[pid] = (int(ticks[11]) + int(ticks[12]),
+                     int(re.search(r'^Pss:\s+(\d+) kB$', memory, re.M).group(1)))
+    return data
+
+
+def measure(arm, shared, rep, args, lab, env, keys, cmd, sql, processes=1):
+    threads = CLIENTS // processes
     cmd('createdb', '-T', 'seed', 'sample')
     try:
         if arm != 'stock':
             sql('sample', 'CREATE INDEX alerts_id_pattern ON alerts(id text_pattern_ops)')
         sql('sample','ANALYZE alerts')
-        with worker(arm,lab,env,args.rig,keys[0],cmd) as port:
+        with worker(arm, lab, env, args.rig, keys[0], cmd, processes=processes, threads=threads, observe=True) as (port, pids):
             clients = []
             for i in range(CLIENTS):
                 resource = 'duplicate-capacity-'+str(i)
@@ -86,11 +100,15 @@ def measure(arm, shared, rep, args, lab, env, keys, cmd, sql):
                 clients.append((port,key,resource,parent))
             sql('sample','CHECKPOINT; SELECT pg_stat_statements_reset()')
             position = sql('sample','SELECT pg_current_wal_insert_lsn()')
+            before = worker_resources(pids)
             start = time.monotonic()+.3
             with ThreadPoolExecutor(max_workers=CLIENTS) as executor:
                 tasks = [executor.submit(stream,*client,start,args.seconds) for client in clients]
                 completed = [task.result() for task in tasks]
             span = max(c.pop('end') for c in completed)-start
+            after = worker_resources(pids)
+            cpu = [(after[pid][0] - before[pid][0]) / os.sysconf('SC_CLK_TCK') for pid in pids]
+            ensure(all(value > 0 for value in cpu), 'A Gunicorn process saw no measured CPU time')
             costs = sql_costs(sql)
             wal = int(sql('sample',f"SELECT pg_wal_lsn_diff(pg_current_wal_insert_lsn(),'{position}')::bigint"))
         expected = sorted('|'.join((c['resource'],c['id'],c['last_receive_id'],str(len(c['latency_ms'])))) for c in completed)
@@ -99,6 +117,8 @@ def measure(arm, shared, rep, args, lab, env, keys, cmd, sql):
         all_samples = [ms for c in completed for ms in c['latency_ms']]
         return {'arm':arm,'key_mode':'shared' if shared else 'individual','repetition':rep+1,'elapsed_seconds':round(span,6),
                 'accepted_and_reconciled':len(all_samples),'writes_per_second':round(len(all_samples)/span,3),
+                'processes':processes, 'threads_per_worker':threads, 'worker_cpu_seconds':cpu,
+                'pss_kib_per_worker_after':[after[pid][1] for pid in pids],
                 'latency_ms':summary(all_samples),'wal_bytes':wal,'sql':costs,'clients':completed}
     finally:
         cmd('dropdb','sample')
@@ -113,17 +133,22 @@ def experiment(args, lab, env, unused, cmd, sql, stock, driver):
     sql('seed','CREATE EXTENSION pg_stat_statements; DROP INDEX alerts_id_pattern; VACUUM ANALYZE alerts')
     keys = sender_keys(lab,env,args.rig)
     runs=[]
-    orders = [ARMS, tuple(reversed(ARMS)), ARMS[2:]+ARMS[:2]]
+    shapes = (1, 2, 4, 8)
+    arms = ('stock', 'fastpath_native')
+    settings = [(processes, arm) for processes in shapes for arm in arms]
     for rep in range(args.repetitions):
-        modes = [False,True] if rep != 1 else [True,False]
+        modes = (False, True) if rep == 0 else (True, False)
+        order = settings if rep == 0 else list(reversed(settings))
         for shared in modes:
-            for arm in orders[rep]:
-                result = measure(arm,shared,rep,args,lab,env,keys,cmd,sql)
-                print(f"Verified {arm} {result['key_mode']}, repetition {rep+1}",file=sys.stderr,flush=True)
+            for processes, arm in order:
+                result = measure(arm, shared, rep, args, lab, env, keys, cmd, sql, processes)
+                print(f"Verified {arm}, {processes} workers, {result['key_mode']}, repetition {rep+1}", file=sys.stderr, flush=True)
                 runs.append(result)
     wheels={kind:sha256(next((args.rig/kind/'wheels').glob('*.whl')).read_bytes()).hexdigest() for kind in ('stock','fastpath')}
     return {'driver':driver,'stock':stock,'fastpath':FASTPATH,'wheel_sha256':wheels,'pg':cmd('postgres','--version'),
-            'rows':args.rows,'duration_seconds':args.seconds,'clients':CLIENTS,'workers':1,'threads':8,'runs':runs}
+            'rows':args.rows,'duration_seconds':args.seconds,'clients':CLIENTS,'http_slots':8, 'native_total_slots':8,
+            'affinity_cpus':len(os.sched_getaffinity(0)),
+            'cgroup_cpu_max':Path('/sys/fs/cgroup/cpu.max').read_text().strip(), 'runs':runs}
 
 
 if __name__=='__main__':
@@ -132,6 +157,6 @@ if __name__=='__main__':
     parser.add_argument('--smoke',action='store_true')
     parser.add_argument('--rig',type=Path,required=True)
     args=parser.parse_args()
-    args.rows,args.seconds,args.repetitions=(1000,2,1) if args.smoke else (100000,24,3)
+    args.rows,args.seconds,args.repetitions=(1000,2,1) if args.smoke else (100000,24,2)
     with tempfile.TemporaryDirectory(prefix='fp-stock-dup-') as path:
         print(json.dumps(matrix(Path(path),args,experiment=lambda *v:experiment(args,*v),baseline=STOCK),separators=(',',':')))
