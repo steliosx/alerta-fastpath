@@ -224,7 +224,7 @@ def tracked_writes(cur,layout):
     before=counters()
     start=lsn(cur);t=perf_counter()
     cur.execute("""UPDATE alerts SET last_receive_id=md5('trial-change-'||id)::uuid::text,duplicate_count=duplicate_count+1
-         WHERE resource LIKE 'node-%%' AND substring(resource from 6)::int%%83=0 RETURNING id""")
+         WHERE resource LIKE 'node-%' AND substring(resource from 6)::int%83=0 RETURNING id""")
     ids=[r[0] for r in cur];ms=1000*(perf_counter()-t)
     cur.execute('SELECT pg_stat_force_next_flush()')
     after=counters()
