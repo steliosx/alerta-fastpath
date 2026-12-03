@@ -2,6 +2,10 @@ name: Fastpath checks
 on:
   workflow_dispatch:
     inputs:
+      ack_http_scale:
+        description: Run only the 1k correctness and 100k matched authenticated operator ACK comparisons
+        type: boolean
+        default: false
       operator_suite:
         description: Run the operator shift and essential receiver experiments
         type: boolean
@@ -10,6 +14,7 @@ permissions:
   contents: read
 jobs:
   test:
+    if: ${{ !inputs.ack_http_scale }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     services:
@@ -72,3 +77,44 @@ jobs:
           for profile in shift receivers; do
             gzip -c "$RUNNER_TEMP/$profile.json" | base64 -w 512 | sed "s/^/FASTPATH_${profile}_GZIP /"
           done
+
+  ack-http-scale:
+    if: ${{ inputs.ack_http_scale }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+          cache: ''
+      - name: Install the locked Fastpath and PostgreSQL 18 tools
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends ca-certificates postgresql-common
+          if ! apt-cache show postgresql-18 >/dev/null 2>&1; then
+            curl --fail --silent --show-error --location https://www.postgresql.org/media/keys/ACCC4CF8.asc -o "$RUNNER_TEMP/pgdg.asc"
+            test "$(gpg --batch --show-keys --with-colons "$RUNNER_TEMP/pgdg.asc" | awk -F: '$1 == "fpr" {print $10; exit}')" = B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8
+            sudo install -m 0644 "$RUNNER_TEMP/pgdg.asc" /usr/share/keyrings/fastpath-pgdg.asc
+            echo 'deb [signed-by=/usr/share/keyrings/fastpath-pgdg.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main' | sudo tee /etc/apt/sources.list.d/fastpath-pgdg.list >/dev/null
+            sudo apt-get update -qq
+          fi
+          echo 'create_main_cluster = false' | sudo tee -a /etc/postgresql-common/createcluster.conf >/dev/null
+          sudo apt-get install -y --no-install-recommends postgresql-18 pgbouncer
+          python -m venv .venv
+          . .venv/bin/activate
+          bash scripts/install-locked.sh
+      - name: Compare qualified action metadata handling on stock and optional indexes
+        env:
+          FASTPATH_PG_BINDIR: /usr/lib/postgresql/18/bin
+        run: |
+          set -euo pipefail
+          .venv/bin/python -m unittest bench.test_ack_http_100k fastpath_tests.test_action_metadata
+          .venv/bin/python bench/ack_http_100k.py --disposable-local --rows 1000 --pairs 3 --include-sparse > "$RUNNER_TEMP/ack-http-1k.json"
+          gzip -c "$RUNNER_TEMP/ack-http-1k.json" | base64 -w 512 | sed 's/^/FASTPATH_ACK_1K_GZIP /'
+          .venv/bin/python bench/ack_http_100k.py --disposable-local --rows 100000 --pairs 24 --include-sparse > "$RUNNER_TEMP/ack-http-100k.json"
+          gzip -c "$RUNNER_TEMP/ack-http-100k.json" | base64 -w 512 | sed 's/^/FASTPATH_ACK_100K_GZIP /'
