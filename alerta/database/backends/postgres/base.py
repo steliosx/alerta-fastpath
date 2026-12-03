@@ -649,13 +649,17 @@ class Backend(Database):
         )
         page = f"""SELECT {projection} FROM alerts WHERE {query.where} {seek}"""
         order = 'ORDER BY last_receive_time DESC, id DESC LIMIT %(_queue_limit)s'
-        if '_queue_customers' not in bindings:
+        customers = query.vars.get('customers')
+        unfiltered_scope = '(1=1\nAND customer=ANY(%(customers)s)) AND last_receive_time <= %(_queue_cutoff)s::timestamp'
+        if not (current_app.extensions.get('fastpath.multi_customer_queue') and query.where == unfiltered_scope
+                and query.vars.keys() == {'customers', '_queue_cutoff'} and isinstance(customers, list)
+                and 2 <= len(customers) <= 16 and all(isinstance(name, str) for name in customers)):
             return self._fetchall(f'{page} {order}', bindings)
         # A row below rank K in its own customer cannot be in the global top K.
         # DISTINCT ON collapses rows shared by duplicate or collation-equivalent scope names.
         return self._fetchall(f"""
             SELECT DISTINCT ON (matched."lastReceiveTime", matched.id) matched.*
-              FROM unnest(%(_queue_customers)s::text[]) AS scope(name)
+              FROM unnest(%(customers)s::text[]) AS scope(name)
               CROSS JOIN LATERAL ({page} AND alerts.customer=scope.name {order}) matched
              ORDER BY matched."lastReceiveTime" DESC, matched.id DESC LIMIT %(_queue_limit)s
         """, bindings)
