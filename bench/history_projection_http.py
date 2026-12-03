@@ -44,7 +44,7 @@ def remove_projection(text):
     return text.replace(PROJECTION, PROJECTED)
 
 
-def prepare_sources(lab, commit):
+def prepare_sources(lab, commit, candidate_commit=None):
     source = subprocess.check_output(["git", "-C", ROOT, "rev-parse", "--verify", f"{commit}^{{commit}}"],
                                      text=True).strip()
     shipped = lab / "shipped"
@@ -56,7 +56,20 @@ def prepare_sources(lab, commit):
     projected = lab / "projected"
     shutil.copytree(shipped, projected, symlinks=True)
     target = projected / BACKEND
-    target.write_text(remove_projection(target.read_text()))
+    expected = remove_projection(target.read_text())
+    if candidate_commit:
+        changed = subprocess.check_output(
+            ["git", "-C", ROOT, "diff", "--name-only", source, candidate_commit, "--", "alerta"],
+            text=True).splitlines()
+        if changed != [str(BACKEND)]:
+            raise ValueError("Candidate package must change only the PostgreSQL history backend")
+        candidate_bytes = subprocess.check_output(
+            ["git", "-C", ROOT, "show", f"{candidate_commit}:{BACKEND}"])
+        if candidate_bytes != expected.encode():
+            raise ValueError("Candidate package differs from the isolated history projection")
+        target.write_bytes(candidate_bytes)
+    else:
+        target.write_text(expected)
     emitted = {arm: compiled_statements(lab / arm)["cases"] for arm in ARMS}
     selected = {}
     for role, case in ROLES.items():
@@ -223,7 +236,12 @@ def measure(ports, keys, sql, queries, pairs):
 
 
 def run(lab, args):
-    source, queries = prepare_sources(lab, args.source_commit)
+    candidate = None
+    if args.candidate_commit:
+        candidate = subprocess.check_output(
+            ["git", "-C", ROOT, "rev-parse", "--verify", f"{args.candidate_commit}^{{commit}}"],
+            text=True).strip()
+    source, queries = prepare_sources(lab, args.source_commit, candidate)
     (lab / "conf.py").write_text(
         f"BASE_URL = {URL_BASE!r}\nAUTH_REQUIRED = True\nALLOW_READONLY = False\n"
         "SIGNUP_ENABLED = False\nDEBUG = False\nADMIN_USERS = ['bench@example.invalid']\n"
@@ -243,7 +261,8 @@ def run(lab, args):
         with ExitStack() as stack:
             ports = {arm: stack.enter_context(api(arm, lab, env, keys["admin"])) for arm in ARMS}
             results = measure(ports, keys, sql, queries, args.pairs)
-    return {"schema": 1, "source": source, "postgres": version, "python": sys.version.split()[0],
+    return {"schema": 1, "source": source, "candidate_commit": candidate,
+            "postgres": version, "python": sys.version.split()[0],
             "rows": args.rows, "pairs": args.pairs, "history_limit": 100, "application_factory": factory_module + ".create_app",
             "method": "Two exported Flask/Gunicorn backends, one synchronous worker per arm, direct PostgreSQL. "
                       "Same fixed synthetic database and two read keys. Finite history timestamps are unique. "
@@ -260,6 +279,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--disposable-local", action="store_true", required=True)
     parser.add_argument("--source-commit", default="HEAD")
+    parser.add_argument("--candidate-commit", help="Verify the tested application against this exact candidate")
     parser.add_argument("--rows", type=int, choices=(1000, 100000), default=1000)
     parser.add_argument("--pairs", type=int, choices=(3, 6, 20, 100), default=20)
     args = parser.parse_args()
