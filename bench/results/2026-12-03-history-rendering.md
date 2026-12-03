@@ -13,6 +13,8 @@ Large recent-history pages spent measurable time repeatedly resolving the same a
 
 One noisy runner recorded a regression at p99 in all six shapes. For an administrator reading 1,000 events, p99 rose from 63 to 137 ms on that runner, held around 50 ms in the reversed repeat and fell from 50 to 43 ms in the third trial. With 120 requests per arm per shape, the nearest-rank p99 is the second-slowest sample. Run a longer, mixed-load trial on your worker type if tail latency drives the decision.
 
+The follow-up measures the same 1,000-event pages with both receivers active and records all missed offers. [Sustained operator and sender trial](2026-12-03-sustained-render.md)
+
 ## Measurement and correctness
 
 All three public runs installed the integrated Fastpath wheel at `b8bd741adaecc9a5a2874ee0d7c83933a8f73173` and the candidate at `5f786bb0cd919f035605cab291843952f4aef1bd` separately. Both used the same optional indexed query and PostgreSQL 16.16. Each run measured 120 interleaved pairs per size (10, 100 and 1,000 events) and authorization scope (administrator and customer), giving 4,320 measured authenticated HTTP responses in total. Each response passed the database-derived membership, order and complete-body parity checks. The samples contain the source revisions, wheel digests, response sizes and paired elapsed times. This comparison isolates the incremental response change after the database improvements. [Matched stock Alerta comparison](https://github.com/steliosx/alerta-fastpath/blob/9eb4298/bench/results/2026-12-03-stock-indexed-history.md)
