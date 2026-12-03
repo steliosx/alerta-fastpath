@@ -100,7 +100,7 @@ class Backend(Database):
             if isinstance(fields, (list, tuple)) and fields:
                 app.extensions['fastpath.filtered_queue_fields'] = frozenset(
                     name for name in ('status', 'severity')
-                    if name in fields and self._has_customer_queue_index(conn, name)
+                    if name in fields and Backend._has_queue_ordering_index(conn, field=name)
                 )
             configure_indexed_history(app, conn)
             engine.history = register_composite(schema + '.history' if schema else 'history', conn)
@@ -112,7 +112,12 @@ class Backend(Database):
         applications[id(app)] = app
 
     @staticmethod
-    def _has_customer_queue_index(conn, field=None):
+    def _has_customer_queue_index(conn):
+        # Existing site backends may override this one-argument check.
+        return Backend._has_queue_ordering_index(conn, field=None)
+
+    @staticmethod
+    def _has_queue_ordering_index(conn, *, field):
         # Equality keys precede the two ordered keys. A forward scan or a
         # backward scan can supply the order if both trailing options agree.
         keys = ['customer', 'last_receive_time', 'id']

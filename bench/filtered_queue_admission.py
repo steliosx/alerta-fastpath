@@ -98,7 +98,7 @@ def catalog_controls(site, uri, db_env):
         for name, (definition, expected) in definitions.items():
             if definition:
                 cur.execute('CREATE INDEX gate ON alerts '+definition)
-            fields = [f for f in ('status', 'severity') if Backend._has_customer_queue_index(conn, f)]
+            fields = [f for f in ('status', 'severity') if Backend._has_queue_ordering_index(conn, field=f)]
             assert fields == list(expected), (name, fields)
             assert Backend._has_customer_queue_index(conn) == (name in ('legacy_customer', 'included')), name
             observed[name] = fields
@@ -108,7 +108,7 @@ def catalog_controls(site, uri, db_env):
         # The filtered optimization qualifies only the exact known comparison.
         cur.execute('ALTER TABLE alerts ALTER COLUMN status TYPE varchar')
         cur.execute('CREATE INDEX gate ON alerts '+DDL['status'])
-        assert not Backend._has_customer_queue_index(conn, 'status')
+        assert not Backend._has_queue_ordering_index(conn, field='status')
         observed['binary_compatible_other_input'] = []
     return observed
 
