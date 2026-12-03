@@ -1,3 +1,5 @@
+from urllib.request import parse_http_list
+
 from flask import abort, after_this_request, current_app, g, jsonify, request
 from flask_cors import cross_origin
 
@@ -12,6 +14,18 @@ from alerta.utils.api import assign_customer, process_alert
 from alerta.utils.audit import write_audit_trail
 
 from . import webhooks
+
+
+def _minimal_receipt(prefer):
+    # Prefer is a comma-separated list. A quoted comma inside an unrelated
+    # preference is data. Conflicting return preferences keep the full response.
+    values = set()
+    for item in parse_http_list(prefer):
+        name, sep, value = item.split(';', 1)[0].partition('=')
+        if name.strip().lower() == 'return':
+            value = value.strip()
+            values.add(value[1:-1] if sep and value.startswith('"') and value.endswith('"') else value)
+    return values == {'minimal'}
 
 
 @webhooks.before_request
@@ -94,9 +108,17 @@ def custom(webhook, path):
             alerts.append(alert)
 
         if len(alerts) == 1:
-            return jsonify(status='ok', id=alerts[0].id, alert=alerts[0].serialize), 201
-        else:
-            return jsonify(status='ok', ids=[alert.id for alert in alerts]), 201
+            alert = alerts[0]
+            if current_app.extensions.get('fastpath_integrations'):
+                if _minimal_receipt(request.headers.get('Prefer', '')):
+                    response = jsonify(status='ok', id=alert.id)
+                    response.headers['Preference-Applied'] = 'return=minimal'
+                else:
+                    response = jsonify(status='ok', id=alert.id, alert=alert.serialize)
+                response.vary.add('Prefer')
+                return response, 201
+            return jsonify(status='ok', id=alert.id, alert=alert.serialize), 201
+        return jsonify(status='ok', ids=[alert.id for alert in alerts]), 201
 
     else:
         text = f'request received via {webhook} webhook'
