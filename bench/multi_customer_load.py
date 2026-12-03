@@ -21,7 +21,9 @@ from pool_matrix import command, db_url, matrix
 GLOBAL='CREATE INDEX queue_global_order ON alerts(last_receive_time DESC,id DESC)'
 LAYOUTS={'none':[], 'global':[GLOBAL], 'tenant':[joint.INDEX], 'both':[GLOBAL,joint.INDEX]}
 ARMS=(('none',False),('global',False),('tenant',False),('tenant',True),('both',False),('both',True))
-ROLES=('skewed','eight')
+ROLES=('older_customers','scattered_customers')
+joint.SCOPES.update(older_customers=['old01','old02'],
+                    scattered_customers=[f'rare{i:02}' for i in range(8)])
 RATE=16  # four operation streams, each at this rate
 
 
@@ -75,11 +77,13 @@ def load(port,auth,truth,start,seconds,name):
 
 
 def run(args,lab,env,admin,cmd,sql,base,source):
-    sql('seed',"""UPDATE alerts SET customer=CASE WHEN n%257=0 THEN NULL WHEN n%2=0 THEN 'large'
-                    ELSE 'desk'||lpad(((n/2)%64)::text,2,'0') END,
-               last_receive_time=date_trunc('minute',last_receive_time)
-               FROM (SELECT id AS row_id,substring(resource FROM 6)::integer AS n FROM alerts) fixture WHERE id=row_id;
-               VACUUM ANALYZE alerts;""")
+    sql('seed',f"""UPDATE alerts SET customer=CASE
+                    WHEN n<={args.rows // 64} THEN CASE WHEN n%2=0 THEN 'old01' ELSE 'old02' END
+                    WHEN n%43=0 THEN 'rare'||lpad(((n/43)%8)::text,2,'0')
+                    ELSE 'active' END,
+               last_receive_time=timestamp '2020-01-01'+(n/32)*interval '1 minute'
+               FROM (SELECT id AS row_id, substring(resource FROM 6)::integer AS n FROM alerts) fixture
+               WHERE id=row_id; VACUUM ANALYZE alerts;""")
     with (lab/'conf.py').open('a') as conf:
         conf.write(f"\nCUSTOMER_VIEWS=True\nOAUTH2_CLIENT_ID={joint.AUDIENCE!r}\nFASTPATH_MULTI_CUSTOMER_QUEUE=os.environ.get('JOINT_DESK')=='yes'\nFASTPATH_INBOUND_PROFILES={PROFILE!r}\n")
     auth={name:'Bearer '+joint.token(env,name) for name in ROLES}
@@ -101,6 +105,12 @@ def run(args,lab,env,admin,cmd,sql,base,source):
                 with closing(psycopg2.connect(uri,user=env['PGUSER'],password=env['PGPASSWORD'])) as conn,conn.cursor() as cur:
                     conn.autocommit=True
                     truth={role:joint.oracle(cur,joint.SCOPES[role])[:10] for role in ROLES}
+                    depth = {}
+                    for name in ROLES:
+                        boundary = truth[name][-1][0]
+                        cur.execute("""SELECT count(*) FROM alerts WHERE (last_receive_time,id) >=
+                            (SELECT last_receive_time,id FROM alerts WHERE id=%s)""",(boundary,))
+                        depth[name] = cur.fetchone()[0]
                     cur.execute("SELECT relname,pg_relation_size(oid) FROM pg_class WHERE relname IN ('queue_global_order','queue_order')")
                     sizes=dict(cur.fetchall())
                 app_env=dict(env,JOINT_DESK='yes' if on else 'no',GUNICORN_CMD_ARGS='--no-control-socket')
@@ -119,7 +129,7 @@ def run(args,lab,env,admin,cmd,sql,base,source):
                 expected=sorted('|'.join(['joint-'+name,parents[name],res[name]['last'],str(res[name]['completed'])]) for name in parents)
                 assert actual==expected and all(parents[k]==res[k]['parent'] for k in parents)
                 runs.append({'layout':layout,'split':on,'repetition':rep+1,'seconds_observed':round(elapsed,3),
-                             'wal_bytes':written,'index_bytes':sizes,'streams':res,'reconciled_sender_parents':len(expected)})
+                             'wal_bytes':written,'index_bytes':sizes,'streams':res,'reconciled_sender_parents':len(expected),'global_rows_through_tenth':depth})
                 print('Verified',layout,on,rep+1,file=sys.stderr,flush=True)
             finally:
                 cmd('dropdb','sample')

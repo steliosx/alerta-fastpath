@@ -123,7 +123,7 @@ class QueueTest(TestCase):
         self.assertIn('alerts.customer=scope.name', statement)
         self.assertIn('(last_receive_time, id) <', statement)
         self.assertEqual(statement.count('LIMIT %(_queue_limit)s'), 2)
-        self.assertEqual(binds['_queue_customers'], g.customers)
+        self.assertEqual(binds['customers'], g.customers)
         self.assertEqual(binds['_queue_limit'], 11)
 
     def test_site_adjusting_the_builtin_visibility_builder_retains_its_shared_rows(self):
@@ -144,17 +144,27 @@ class QueueTest(TestCase):
 
     def test_multi_customer_selection_limits(self):
         self.app.extensions['fastpath.multi_customer_queue'] = True
-        for scope, pickers, ordered in (([], {}, True), ([None, 'east'], {}, True),
-                                       (['east', 'west'], {'status': ['open']}, True),
-                                       (['east', 'west'], {}, False), (['x']*17, {}, True)):
-            with self.subTest(scope=scope, pickers=pickers, ordered=ordered):
+        db = Backend()
+        db._fetchall = Mock(return_value=[])
+        for scope, pickers in (([], {}), ([None, 'east'], {}), (['east', 'west'], {'status': ['open']}), (['x']*17, {})):
+            with self.subTest(scope=scope, pickers=pickers):
                 g.customers = scope
-                query = queue._filtered_query(MultiDict(), pickers, '2026-01-01', ordered_page=ordered)
-                self.assertNotIn('_queue_customers', query.vars)
-        self.app.extensions.clear()
+                query = queue._filtered_query(MultiDict(), pickers, '2026-01-01', ordered_page=True)
+                db.get_operator_queue(query, 11)
+                self.assertNotIn('CROSS JOIN LATERAL', db._fetchall.call_args.args[0])
         g.customers = ['east', 'west']
         query = queue._filtered_query(MultiDict(), {}, '2026-01-01', ordered_page=True)
-        self.assertNotIn('_queue_customers', query.vars)
+        for flag in (True, False):
+            self.app.extensions['fastpath.multi_customer_queue'] = flag
+            custom = query._replace(where='customer IS NULL OR customer=ANY(%(_queue_customers)s)',
+                                    vars=dict(query.vars, _queue_customers=['public']))
+            db.get_operator_queue(custom, 11)
+            statement, values = db._fetchall.call_args.args
+            self.assertNotIn('CROSS JOIN LATERAL', statement)
+            self.assertIn(custom.where, statement)
+            self.assertEqual(values['_queue_customers'], ['public'])
+        db.get_operator_queue(query, 11)
+        self.assertNotIn('CROSS JOIN LATERAL', db._fetchall.call_args.args[0])
 
     def test_sql_is_one_limited_projection(self):
         db = Backend()
