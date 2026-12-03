@@ -96,6 +96,12 @@ class Backend(Database):
 
             if app.config.get('FASTPATH_MULTI_CUSTOMER_QUEUE') is True:
                 app.extensions['fastpath.multi_customer_queue'] = self._has_customer_queue_index(conn)
+            fields = app.config.get('FASTPATH_FILTERED_QUEUE_FIELDS')
+            if isinstance(fields, (list, tuple)) and fields:
+                app.extensions['fastpath.filtered_queue_fields'] = frozenset(
+                    name for name in ('status', 'severity')
+                    if name in fields and self._has_customer_queue_index(conn, name)
+                )
             configure_indexed_history(app, conn)
             engine.history = register_composite(schema + '.history' if schema else 'history', conn)
         register_adapter(dict, Json)
@@ -106,8 +112,12 @@ class Backend(Database):
         applications[id(app)] = app
 
     @staticmethod
-    def _has_customer_queue_index(conn):
-        # A missing or partial ordering index would scan the table once per customer.
+    def _has_customer_queue_index(conn, field=None):
+        # Equality keys precede the two ordered keys. A forward scan or a
+        # backward scan can supply the order if both trailing options agree.
+        keys = ['customer', 'last_receive_time', 'id']
+        if field is not None:
+            keys.insert(1, field)
         with conn.cursor() as cur:
             cur.execute("""
                 SELECT EXISTS (
@@ -115,23 +125,26 @@ class Backend(Database):
                     JOIN pg_catalog.pg_class idx ON idx.oid=i.indexrelid
                     JOIN pg_catalog.pg_am am ON am.oid=idx.relam
                     JOIN pg_catalog.pg_class tab ON tab.oid=i.indrelid
-                    JOIN pg_catalog.pg_opclass cop ON cop.oid=i.indclass[0] AND cop.opcdefault
-                    JOIN pg_catalog.pg_opclass top ON top.oid=i.indclass[1] AND top.opcdefault
-                    JOIN pg_catalog.pg_opclass kop ON kop.oid=i.indclass[2] AND kop.opcdefault
-                    JOIN pg_catalog.pg_attribute c ON c.attrelid=i.indrelid AND c.attname='customer'
-                    JOIN pg_catalog.pg_attribute t ON t.attrelid=i.indrelid AND t.attname='last_receive_time'
-                    JOIN pg_catalog.pg_attribute k ON k.attrelid=i.indrelid AND k.attname='id'
+                    JOIN pg_catalog.pg_attribute k ON k.attrelid=tab.oid AND k.attname='id'
                     WHERE i.indrelid='alerts'::regclass AND am.amname='btree' AND tab.relkind='r'
                       AND NOT tab.relhassubclass
                       AND EXISTS (SELECT FROM pg_catalog.pg_index pk WHERE pk.indrelid=tab.oid
                                   AND pk.indisprimary AND pk.indisvalid AND pk.indimmediate
                                   AND pk.indnkeyatts=1 AND pk.indkey[0]=k.attnum)
-                      AND i.indisready AND i.indisvalid AND i.indpred IS NULL AND i.indnkeyatts>=3
-                      AND i.indkey[0]=c.attnum AND i.indkey[1]=t.attnum AND i.indkey[2]=k.attnum
-                      AND i.indcollation[0]=c.attcollation AND i.indcollation[2]=k.attcollation
-                      AND i.indoption[1]=i.indoption[2]
+                      AND i.indisready AND i.indisvalid AND i.indpred IS NULL AND i.indnkeyatts>=%(n)s
+                      AND i.indoption[%(n)s-2]=i.indoption[%(n)s-1]
+                      AND ARRAY(
+                          SELECT a.attname::text
+                          FROM pg_catalog.generate_series(0,%(n)s-1) AS keypos(pos)
+                          JOIN pg_catalog.pg_attribute a ON a.attrelid=tab.oid AND a.attnum=i.indkey[pos]
+                          JOIN pg_catalog.pg_opclass op ON op.oid=i.indclass[pos] AND op.opcdefault
+                          WHERE i.indcollation[pos]=a.attcollation
+                            AND (NOT %(filtered)s OR (op.opcintype=a.atttypid
+                                 AND op.opcnamespace='pg_catalog'::regnamespace))
+                          ORDER BY pos
+                      )=%(keys)s::text[]
                 )
-            """)
+            """, {'keys': keys, 'n': len(keys), 'filtered': field is not None})
             return cur.fetchone()[0]
 
     @staticmethod
