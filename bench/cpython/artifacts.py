@@ -1,10 +1,8 @@
 """Verify official release pins and record the actual wheels installed on this x64 host."""
-import argparse
 from email.parser import BytesParser
 from hashlib import sha256
 from importlib import metadata
 import json
-import os
 from pathlib import Path
 import platform
 import sys
@@ -92,7 +90,16 @@ def environment(root,arm):
     if set(actual)-allowed-{'pip','alerta-fastpath','synthetic-fastpath-site-hooks'}:
         raise ValueError('Unpinned package in interpreter environment')
     compiled=next((root/arm/'local').glob('psycopg2-*.whl'))
-    return dict(python=sys.version,abi=sysconfig.get_config_var('SOABI'),gil_enabled=gil,
+    flags=(sysconfig.get_config_var('CONFIG_ARGS') or '').split()
+    jit=getattr(sys,'_jit',None)
+    cpu_model=next((line.split(':',1)[1].strip() for line in Path('/proc/cpuinfo').read_text().splitlines()
+                    if line.startswith('model name')),None)
+    build=dict(pgo=any('--enable-optimizations' in text for text in flags),
+               lto=any('--with-lto' in text for text in flags),
+               tail_call=any('--with-tail-call-interp' in text for text in flags),
+               jit_available=jit.is_available() if jit else None,jit_enabled=jit.is_enabled() if jit else None,
+               executable_sha256=hashed(Path(sys.executable)),cpu_model=cpu_model)
+    return dict(python=sys.version,build=build,abi=sysconfig.get_config_var('SOABI'),gil_enabled=gil,
         zstd=zstd.__name__,machine=platform.machine(),libc=platform.libc_ver(),libpq=extensions.libpq_version(),
         build_libpq=psycopg2.__libpq_version__,packages=actual,pg_wheel=compiled.name,
         pg_wheel_sha256=hashed(compiled),installed_lock=(root/arm/'installed.lock').read_text())
