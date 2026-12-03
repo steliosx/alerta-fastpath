@@ -1,25 +1,11 @@
-name: Indexed history operator qualification
-on:
-  workflow_dispatch:
-    inputs:
-      stock:
-        description: Use unchanged Alerta 9.1.0 as the flat control
-        type: boolean
-        default: false
-      product:
-        description: Exact Fastpath application commit
-        required: true
-        type: string
+name: Fastpath checks
+on: workflow_dispatch
 permissions:
   contents: read
 jobs:
-  product:
+  history-senders:
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
-    env:
-      FASTPATH_PG_BINDIR: /usr/lib/postgresql/16/bin
-      PRODUCT: ${{ inputs.product }}
-      STOCK: ${{ inputs.stock }}
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -28,24 +14,32 @@ jobs:
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
           python-version: '3.12'
-      - name: Test the exact candidate with and without its optional indexes
+          cache: ''
+      - name: Install the locked Fastpath and PostgreSQL 18 tools
         run: |
           set -euo pipefail
-          [[ "$PRODUCT" =~ ^[0-9a-f]{40}$ ]]
-          test "$(git rev-parse --verify "$PRODUCT^{commit}")" = "$PRODUCT"
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends postgresql-16 pgbouncer
+          sudo apt-get install -y --no-install-recommends ca-certificates postgresql-common
+          if ! apt-cache show postgresql-18 >/dev/null 2>&1; then
+            curl --fail --silent --show-error --location https://www.postgresql.org/media/keys/ACCC4CF8.asc -o "$RUNNER_TEMP/pgdg.asc"
+            test "$(gpg --batch --show-keys --with-colons "$RUNNER_TEMP/pgdg.asc" | awk -F: '$1 == "fpr" {print $10; exit}')" = B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8
+            sudo install -m 0644 "$RUNNER_TEMP/pgdg.asc" /usr/share/keyrings/fastpath-pgdg.asc
+            echo 'deb [signed-by=/usr/share/keyrings/fastpath-pgdg.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main' | sudo tee /etc/apt/sources.list.d/fastpath-pgdg.list >/dev/null
+            sudo apt-get update -qq
+          fi
+          echo 'create_main_cluster = false' | sudo tee -a /etc/postgresql-common/createcluster.conf >/dev/null
+          sudo apt-get install -y --no-install-recommends postgresql-18
           python -m venv .venv
           . .venv/bin/activate
           bash scripts/install-locked.sh
-          flags=()
-          pairs=6
-          if [[ "$STOCK" == true ]]; then
-            flags+=(--stock)
-            pairs=20
-          fi
+      - name: Compare the exact integrated wheel under simultaneous sender and desk traffic
+        env:
+          FASTPATH_PG_BINDIR: /usr/lib/postgresql/18/bin
+          PRODUCT: b8bd741adaecc9a5a2874ee0d7c83933a8f73173
+        run: |
+          set -euo pipefail
           for rows in 1000 100000; do
-            file="$RUNNER_TEMP/indexed-history-$rows.json"
-            python bench/indexed_history_product.py --disposable-local --product "$PRODUCT" --rows "$rows" --pairs "$pairs" "${flags[@]}" > "$file"
-            gzip -nc "$file" | base64 -w 512 | sed "s/^/FASTPATH_INDEXED_${rows}_GZIP /"
+            file="$RUNNER_TEMP/mixed-$rows.json"
+            .venv/bin/python bench/mixed_history_senders.py --disposable-local --product "$PRODUCT" --rows "$rows" > "$file"
+            gzip -nc "$file" | base64 -w 512 | sed "s/^/FASTPATH_MIXED_${rows}_GZIP /"
           done
