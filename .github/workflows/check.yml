@@ -1,14 +1,33 @@
-name: Verify hosted PostgreSQL packages
+name: Measure Fastpath on PostgreSQL 18.7 and 19.0
 on: workflow_dispatch
 permissions:
   contents: read
 jobs:
   database:
     runs-on: ubuntu-24.04
-    timeout-minutes: 8
+    timeout-minutes: 26
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
+          fetch-depth: 0
           persist-credentials: false
-      - name: Check exact PGDG packages and server versions
-        run: bash bench/hosted_pg18_pg19.sh
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+      - name: Install both exact database versions and locked Python requirements
+        run: |
+          set -euo pipefail
+          bash bench/hosted_pg18_pg19.sh
+          python -m venv .venv
+          . .venv/bin/activate
+          bash scripts/install-locked.sh
+      - name: Exercise matched authenticated workload on both engines
+        run: |
+          set -euo pipefail
+          file="$RUNNER_TEMP/pg-versions.json"
+          rc=0
+          .venv/bin/python bench/postgres_versions.py --disposable-local > "$file" || rc=$?
+          if test -s "$file"; then
+            gzip -nc "$file" | base64 -w 512 | sed 's/^/FASTPATH_PG_18_19 /'
+          fi
+          exit "$rc"
