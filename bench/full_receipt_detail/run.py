@@ -23,7 +23,7 @@ from pool_matrix import command, daemon, db_url, matrix, row_id, wait_ready
 AUD='receipt-test.invalid'
 UPSTREAM='50e3d49655e14a2361341871901b9a23a8a99658c1c93316a636f8585ab3e2df'
 CONTROL='144e0ea3c7ee97170b113f4a35c777376ce985e1'
-CANDIDATE='5c63aaa801e9721795dc02da7476bacee0f9a04c'
+CANDIDATE='fc54b8905d09f6e8f14d86b58e9b6c73c2c6b6ff'
 ARMS=[('upstream','base',False),('upstream','trgm',False),('control','base',False),
       ('control','trgm',False),('candidate','sparse',False),('candidate','sparse',True)]
 TRGM=[('lab_detail_id_trgm','CREATE INDEX lab_detail_id_trgm ON alerts USING gin(id gin_trgm_ops)'),
@@ -198,7 +198,11 @@ def indexes(cur,layout):
         elapsed=1000*(perf_counter()-start)
         cur.execute('SELECT pg_relation_size(%s),pg_get_indexdef(%s::regclass)',(name,name))
         size,definition=cur.fetchone()
-        out[name]=dict(bytes=size,build_ms=round(elapsed,2),definition=definition)
+        cur.execute('SELECT pg_get_indexdef(indexrelid,1,false),pg_get_expr(indpred,indrelid,false) FROM pg_index WHERE indexrelid=%s::regclass',(name,))
+        expression,predicate=cur.fetchone()
+        out[name]=dict(bytes=size,build_ms=round(elapsed,2),definition=definition,key=expression,predicate=predicate)
+        if layout=='sparse':
+            print('Verified index shape',name,expression,predicate,file=sys.stderr,flush=True)
     return out
 
 
@@ -215,6 +219,17 @@ def delta(cur,start):
     return cur.fetchone()[0]
 
 
+def clean_pending(cur,layout):
+    flush={}
+    if layout=='trgm':
+        for name,_ in TRGM:
+            pos=lsn(cur);t=perf_counter()
+            cur.execute('SELECT gin_clean_pending_list(%s::regclass)',(name,))
+            blocks=cur.fetchone()[0]
+            flush[name]=dict(pages=blocks,wal_bytes=delta(cur,pos),ms=round(1000*(perf_counter()-t),2))
+    return flush
+
+
 def tracked_writes(cur,layout):
     cur.execute('CHECKPOINT')
     def counters():
@@ -229,19 +244,13 @@ def tracked_writes(cur,layout):
     cur.execute('SELECT pg_stat_force_next_flush()')
     after=counters()
     wal=delta(cur,start)
-    flush={}
-    if layout=='trgm':
-        for name,_ in TRGM:
-            pos=lsn(cur);t=perf_counter()
-            cur.execute('SELECT gin_clean_pending_list(%s::regclass)',(name,))
-            blocks=cur.fetchone()[0]
-            flush[name]=dict(pages=blocks,wal_bytes=delta(cur,pos),ms=round(1000*(perf_counter()-t),2))
+    flush=clean_pending(cur,layout)
     must(len(ids)==1204 and after[0]-before[0]==1204,'Controlled write accounting')
     return dict(rows=len(ids),ids_sha256=sha256(''.join(sorted(ids)).encode()).hexdigest(),wal_bytes=wal,
                 ms=round(ms,2),hot_updates=after[1]-before[1],pending_cleanup=flush)
 
 
-def live(port,key,cur):
+def live(port,key,cur,layout):
     def send(k,i):
         identity=uid(f'desk-stream-{k}-{i}')
         body=dict(id=identity,resource=f'live-desk-{k}',event='CapacityTest',environment='Development',
@@ -252,12 +261,14 @@ def live(port,key,cur):
              alert.get('id')==uid(f'desk-stream-{k}-0') and alert.get('lastReceiveId')==identity,'Live duplicate identity')
         return identity
     for k in range(4): send(k,0)
+    clean_pending(cur,layout)
     cur.execute('CHECKPOINT')
     start=lsn(cur);t=perf_counter()
     def batch(k): return [send(k,i) for i in range(1,17)]
     with ThreadPoolExecutor(4) as pool: confirmed=list(pool.map(batch,range(4)))
     elapsed=perf_counter()-t
     bytes_written=delta(cur,start)
+    flush=clean_pending(cur,layout)
     for k,receipts in enumerate(confirmed):
         cur.execute('SELECT id,duplicate_count,last_receive_id FROM alerts WHERE resource=%s AND customer=%s',(f'live-desk-{k}','east'))
         must(cur.fetchall()==[(uid(f'desk-stream-{k}-0'),16,receipts[-1])],'Persisted live receipt')
@@ -265,7 +276,7 @@ def live(port,key,cur):
             code,body,_=req(port,key,'GET','/alert/'+alias)
             must(code==expected_code and (code==404 or body['alert']['lastReceiveId']==alias),'Stale or current live linked record')
     return dict(accepted=64,elapsed_s=round(elapsed,3),per_s=round(64/elapsed,2),wal_bytes=bytes_written,
-                persisted_parents=4,confirmed_current=4,stale_404=4)
+                persisted_parents=4,confirmed_current=4,stale_404=4,pending_cleanup=flush)
 
 
 def run(args,lab,env,admin,cmd,sqlfn,unused,driver):
@@ -308,7 +319,7 @@ def run(args,lab,env,admin,cmd,sqlfn,unused,driver):
                                 for target in ('admin-ambiguous','ambiguous-equal-receipt','primary-precedence'):
                                     expected=winning.setdefault((label,rep,target),result[target]['winner'])
                                     must(result[target]['winner']==expected,'Ambiguous fallback returned a different row')
-                            arrivals=live(port,keys['east'],cur)
+                            arrivals=live(port,keys['east'],cur,layout)
                         changes=tracked_writes(cur,layout)
                         samples.append(dict(label=label,population=population,arm=arm,layout=layout,enabled=flag,rep=rep+1,
                                             index=ix,detail=result,sender=arrivals,writes=changes))

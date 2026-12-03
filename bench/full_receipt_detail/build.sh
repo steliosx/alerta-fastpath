@@ -17,7 +17,7 @@ for arm in upstream control candidate; do
         if [[ $arm == control ]]; then
             sha=144e0ea3c7ee97170b113f4a35c777376ce985e1
         else
-            sha=5c63aaa801e9721795dc02da7476bacee0f9a04c
+            sha=fc54b8905d09f6e8f14d86b58e9b6c73c2c6b6ff
         fi
         git -C "$root" archive "$sha" | tar -xf - -C "$src"
         "$py" -m pip wheel -q --no-deps --no-index --no-build-isolation -w "$wheel" "$src"
