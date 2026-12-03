@@ -17,3 +17,7 @@ gh workflow run check.yml --repo steliosx/alerta-fastpath --ref bench/three-hour
 gh workflow run check.yml --repo steliosx/alerta-fastpath --ref bench/three-hour-ha-shift -f ha_shift=three-hour
 python bench/audit_ha_shift_long.py ha-shift.json ha-shift.jsonl.gz
 ```
+
+## Rehearsal
+
+The exact long-run fixture completed 150.000653 monotonic seconds on PostgreSQL 16.16. Its two planned promotions moved WAL timelines from 1 to 2 to 3. Both members contained all 158 accepted operator acknowledgements and 122 accepted provider copies, including 25 duplicates. The final independent row audit found zero discrepancies. Across the two transitions, a new-writer ACK plus readback was observed at each desk 2.18–2.85 seconds after the switch request. The highest sampled total across the two databases was four application connections. [Run](https://github.com/steliosx/alerta-fastpath/actions/runs/47045962820) · [Summary](../bench/results/2026-12-03-ha-shift-rehearsal.json) · [Raw JSONL, gzip](../bench/results/2026-12-03-ha-shift-rehearsal.jsonl.gz) · [Independent audit](../bench/results/2026-12-03-ha-shift-rehearsal.audit.json)
