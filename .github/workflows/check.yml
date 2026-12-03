@@ -6,6 +6,10 @@ on:
         description: Run the operator shift and essential receiver experiments
         type: boolean
         default: false
+      ack_qualification:
+        description: Compare ACK writes with direct database connections and inspect large-table plans
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -54,7 +58,7 @@ jobs:
           FASTPATH_PG_BINDIR: /usr/lib/postgresql/16/bin
         run: .venv/bin/python -I -m unittest discover -v -s fastpath_tests -p test_pool_postgres.py
       - name: Compare database connection modes on matched 100,000-row databases
-        if: ${{ !inputs.operator_suite }}
+        if: ${{ !inputs.operator_suite && !inputs.ack_qualification }}
         env:
           FASTPATH_PG_BINDIR: /usr/lib/postgresql/16/bin
         run: |
@@ -72,3 +76,16 @@ jobs:
           for profile in shift receivers; do
             gzip -c "$RUNNER_TEMP/$profile.json" | base64 -w 512 | sed "s/^/FASTPATH_${profile}_GZIP /"
           done
+      - name: Measure direct-connected ACKs and inspect PostgreSQL guard plans
+        if: ${{ inputs.ack_qualification }}
+        env:
+          FASTPATH_PG_BINDIR: /usr/lib/postgresql/16/bin
+        run: |
+          set -euo pipefail
+          sudo locale-gen en_US.UTF-8
+          .venv/bin/python -m pip install --only-binary=:all: --require-hashes -r locks/bench-worker.txt
+          .venv/bin/python bench/desk_ack_writes.py --disposable-local --api-pool-size 0 > "$RUNNER_TEMP/ack-direct.json"
+          gzip -c "$RUNNER_TEMP/ack-direct.json" | base64 -w 512 | sed 's/^/FASTPATH_ACK_DIRECT_GZIP /'
+          .venv/bin/python bench/ack_metadata_scale.py --disposable-local --rows 100000 \
+            --source-commit 5e46c282454fe7c6e38c047de27ca3cc8287c90a > "$RUNNER_TEMP/ack-plans.json"
+          gzip -c "$RUNNER_TEMP/ack-plans.json" | base64 -w 512 | sed 's/^/FASTPATH_ACK_PLANS_GZIP /'
