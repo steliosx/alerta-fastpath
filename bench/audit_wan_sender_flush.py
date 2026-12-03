@@ -13,6 +13,7 @@ WHEEL = '3f25e70e97e88f47aa4113f71740570a67441f78adc3bec09492fe81e848a0ef'
 SOURCE = 'bfdeeb817ded5052e2b246566ad5eb8a1aa3f95c'
 RATES = {'quiet': 125, 'busy': 6}
 POLICIES = {'single': [1, 0], 'short': [4, 24], 'long': [12, 96]}
+AVAILABLE = {'single': [1, 0], 'short': [4, 24], 'available': [4, None]}
 N = 36
 GENERIC_WORKERS = {'a-app1', 'a-app2'}
 
@@ -30,6 +31,35 @@ def metrics(values):
     return dict(p50=round(median(values), 2), p95=p95(values), maximum=round(max(values), 2))
 
 
+def audit_reservations(events, batches):
+    """Replay the sender's linearized FIFO offers, slot reservations and completions."""
+    operations = [(e['offer_sequence'], 'offer', i) for i, e in enumerate(events)]
+    operations += [(b['submit_sequence'], 'submit', i) for i, b in enumerate(batches)]
+    operations += [(b['release_sequence'], 'release', i) for i, b in enumerate(batches)]
+    operations.sort()
+    require([seq for seq, _, _ in operations] == list(range(len(operations))), 'incomplete event order')
+    active, waiting = set(), []
+    for _, op, i in operations:
+        if op == 'offer':
+            require(not waiting or len(active) == 2, 'waited for another offer despite a free slot')
+            require(events[i]['reserved_at_arrival'] == len(active), 'wrong reservation count at offer')
+            waiting.append(i)
+        elif op == 'submit':
+            require(waiting and len(active) < 2, 'missing offer or free slot at dispatch')
+            expected = waiting[:4]
+            require(batches[i]['offered'] == expected, 'failed to drain pending FIFO up to four')
+            reason = 'slot_released' if events[expected[0]]['reserved_at_arrival'] == 2 else 'immediate'
+            require(batches[i]['reason'] == reason, 'wrong reason for slot dispatch')
+            if reason == 'immediate':
+                require(len(expected) == 1, 'held an uncongested event for batch fill')
+            del waiting[:len(expected)]
+            active.add(i)
+        else:
+            require(i in active and batches[i]['released_at'] + .02 >= batches[i]['finish'], 'premature release')
+            active.remove(i)
+    require(not active and not waiting, 'unresolved offer or slot')
+
+
 def check_arm(arm):
     site, rate, policy = (arm[k] for k in ('site', 'rate', 'policy'))
     prefix = f'flush-{site}-{rate}-{policy}'
@@ -37,8 +67,10 @@ def check_arm(arm):
         require(condition, (prefix, msg))
 
     every = RATES[rate]
-    size, timer = POLICIES[policy]
+    size, timer = (4, None) if policy == 'available' else POLICIES[policy]
     events, batches, urgent, db = (arm[k] for k in ('events', 'batches', 'urgent', 'rows'))
+    if policy == 'available':
+        audit_reservations(events, batches)
     check(len(events) == N and [x['i'] for x in events] == list(range(N)), 'source event ordinals')
     check([x['due'] for x in events] == [i * every for i in range(N)], 'schedule')
     check([i for b in batches for i in b['offered']] == list(range(N)), 'all source ordinals dispatched in order')
@@ -65,7 +97,8 @@ def check_arm(arm):
         else:
             check(b['prefix'] == str(ns) and b['response_fields'] == ['ids','status'], 'batch prefix and shape')
         batch_counts[ns] += 1
-        check(b['reason'] == ('size' if ns == size else 'timer'), 'flush trigger')
+        if policy != 'available':
+            check(b['reason'] == ('size' if ns == size else 'timer'), 'flush trigger')
         wait = b['ready'] - events[b['offered'][0]]['arrived']
         if b['reason'] == 'timer':
             check(wait + .05 >= timer, 'premature timer dispatch')
@@ -118,12 +151,12 @@ def check_arm(arm):
 
 def check_run(data):
     require(data['source'] == SOURCE and data['wheel'] == WHEEL and data['files'] > 100, 'installed wheel')
-    require(data['events'] == N and data['slots'] == 2 and data['rates'] == RATES and data['policies'] == POLICIES
+    require(data['events'] == N and data['slots'] == 2 and data['rates'] == RATES and data['policies'] in (POLICIES, AVAILABLE)
             and data['budget_ms'] == 250, 'experiment design')
     cal = data['calibration']
     require(abs(cal['remote'] - cal['local'] - 50) <= 15, 'unexpected WAN calibration')
     arms = [check_arm(a) for a in data['arms']]
-    order = list(itertools.product(('a','b'), RATES, POLICIES))
+    order = list(itertools.product(('a','b'), RATES, data['policies']))
     if data['order']=='reverse':
         order.reverse()
     require([(a['site'],a['rate'],a['policy']) for a in arms]==order, 'schedule order')

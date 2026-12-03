@@ -1,6 +1,6 @@
 """Run an open-loop sender against an installed Fastpath wheel in a disposable, two-site HA lab."""
 import argparse
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from contextlib import ExitStack, closing
 from hashlib import sha256
 from http.client import HTTPConnection
@@ -21,6 +21,8 @@ N = 36
 RATES_MS = {'quiet': 125, 'busy': 6}
 # (max per HTTP request, maximum first-item fill wait in milliseconds)
 POLICIES = {'single': (1, 0), 'short': (4, 24), 'long': (12, 96)}
+AVAILABLE_POLICY = 'available'
+AVAILABLE_CAP = 4
 SLOTS = 2
 BUDGET_MS = 250
 EVENT = 'ScheduledFlush'
@@ -104,7 +106,54 @@ def urgent(lab, site, prefix, origin, every_ms):
     return results
 
 
+def schedule_available(lab, site, prefix, rate):
+    """Reserve a free HTTP slot now, coalescing only FIFO offers already waiting for a slot."""
+    every = RATES_MS[rate]
+    origin = time.monotonic() + .08
+    events, waiting, batches = [], [], []
+    reservations = {}
+    order = itertools.count()
+    with ThreadPoolExecutor(SLOTS) as sender, ThreadPoolExecutor(1) as urgent_lane:
+        urgent_job = urgent_lane.submit(urgent, lab, site, prefix, origin, every)
+        while len(events) < N or waiting or reservations:
+            for job in tuple(reservations):
+                if job.done():
+                    ix = reservations.pop(job)
+                    # No mutation retry. A transport exception propagates from this call.
+                    batches[ix].update(job.result(), released_at=stamp(origin), release_sequence=next(order))
+            while waiting and len(reservations) < SLOTS:
+                ids = waiting[:AVAILABLE_CAP]
+                del waiting[:len(ids)]
+                reason = 'slot_released' if events[ids[0]]['reserved_at_arrival'] == SLOTS else 'immediate'
+                ready = stamp(origin)
+                ix = len(batches)
+                batches.append(dict(submit_sequence=next(order)))
+                job = sender.submit(send, lab, site, prefix, origin, ids, ready, reason)
+                reservations[job] = ix
+            if len(events) < N:
+                ix = len(events)
+                due = ix * every
+                until_offer = origin + due / 1000 - time.monotonic()
+                if until_offer <= 0:
+                    events.append(dict(i=ix, due=due, arrived=stamp(origin), offer_sequence=next(order),
+                                       reserved_at_arrival=len(reservations)))
+                    waiting.append(ix)
+                    continue
+            else:
+                until_offer = None
+            if reservations:
+                # A slot release wakes the dispatcher immediately even when no further offers arrive.
+                # The optional timeout is exclusively the next scheduled *arrival*, never a fill timer.
+                wait(reservations, timeout=until_offer, return_when=FIRST_COMPLETED)
+            elif until_offer is not None:
+                sleep_to(origin, due)
+        critical = urgent_job.result()
+    return events, batches, critical
+
+
 def schedule(lab, site, prefix, rate, policy):
+    if policy == AVAILABLE_POLICY:
+        return schedule_available(lab, site, prefix, rate)
     every = RATES_MS[rate]
     size, deadline_ms = POLICIES[policy]
     origin = time.monotonic() + .08
@@ -197,7 +246,9 @@ def run(path, args):
             until(lambda: (http(lab.ports[s,'desk'],'GET','/_lab_ready')[2] or '').startswith('a-'),
                   'writer-site ingress', 30, lab.procs)
         http_cal = http_path_samples(lab, 'a')
-        arms = list(itertools.product(SITES, RATES_MS, POLICIES))
+        policies = POLICIES if args.policy_set == 'timed' else {
+            'single': POLICIES['single'], 'short': POLICIES['short'], AVAILABLE_POLICY: (AVAILABLE_CAP, None)}
+        arms = list(itertools.product(SITES, RATES_MS, policies))
         if args.order == 'reverse':
             arms.reverse()
         output = []
@@ -210,7 +261,7 @@ def run(path, args):
         assert wait_pair(lab, 'a') == '00000001' and lab.voters() == list(VOTERS)
         return dict(source=SOURCE, wheel=WHEEL, files=files, harness=subprocess.check_output(
             ['git','-C',ROOT,'rev-parse','HEAD'],text=True).strip(), order=args.order, pg=lab.sql('a','SHOW server_version')[0][0],
-            rates=RATES_MS, policies=POLICIES, slots=SLOTS, events=N, budget_ms=BUDGET_MS,
+            rates=RATES_MS, policies=policies, slots=SLOTS, events=N, budget_ms=BUDGET_MS,
             calibration=calibration, http_calibration=http_cal, arms=output)
 
 
@@ -218,6 +269,7 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     add_lab_options(parser)
     parser.add_argument('--wheel', type=Path, required=True)
+    parser.add_argument('--policy-set', choices=('timed', 'available'), default='timed')
     parser.add_argument('--partial', type=Path, help='Preserve each completed arm if another one fails')
     parser.add_argument('--order', choices=('forward', 'reverse'), required=True)
     args = parser.parse_args()
