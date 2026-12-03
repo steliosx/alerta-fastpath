@@ -13,10 +13,10 @@ from run import FASTPATH, LANES, STOCK, matrix, phase, seed
 
 
 RATES = {
-    'stock_index': (16, 32, 48, 64, 80, 96, 128),
-    'fastpath_native': (64, 96, 128, 160, 192, 256, 320),
+    'stock_index': (24, 32, 36, 40, 44, 48, 56),
+    'fastpath_native': (192, 224, 240, 256, 272, 288, 320),
 }
-LAYOUTS = ((1, 8), (2, 4), (4, 2))
+LAYOUTS = ((2, 4),)
 
 
 def score(lanes, deadline_ms):
@@ -34,6 +34,11 @@ def score(lanes, deadline_ms):
 
 def compare(args, lab, env, unused_key, cmd, sql, stock, driver):
     keys, expected, targets = seed(lab, env, cmd, sql, args.rig)
+    slots = max(max(values) for values in RATES.values()) * args.seconds // len(LANES)
+    if len(targets) < slots and not args.smoke:
+        targets = sql('seed', f"SELECT id FROM alerts WHERE customer='ops' ORDER BY id LIMIT {slots}").splitlines()
+    if len(targets) < slots and not args.smoke:
+        raise ValueError('Insufficient distinct synthetic targets for the ACK lane')
     with (lab / 'conf.py').open('a') as config:
         config.write("\nFASTPATH_PAIRED_COUNTS = os.environ.get('PAIR_COUNTS') == 'on'\n")
     os.environ['CHECK_LEGACY_TOTALS'] = str(args.rows)
@@ -49,6 +54,11 @@ def compare(args, lab, env, unused_key, cmd, sql, stock, driver):
                 schedule.append((arm, workers, threads, rate))
     if args.order == 'reverse':
         schedule.reverse()
+    # Each runner exercises both orders. This separates machine differences
+    # from a possible advantage of executing after other phases.
+    per_cycle = len(schedule)
+    if not args.smoke:
+        schedule += list(reversed(schedule))
     for rep, (arm, workers, threads, rate) in enumerate(schedule):
         current = phase(arm, rate, args.seconds, rep, lab,
                         dict(env, PAIR_COUNTS='on' if arm == 'fastpath_native' else 'off'),
@@ -59,7 +69,7 @@ def compare(args, lab, env, unused_key, cmd, sql, stock, driver):
                 or current['verified_sender_receipts'] != sum(lanes[k]['completed'] for k in LANES if k.startswith('sender'))
                 or sum(lane['offered'] for lane in lanes.values()) != rate * args.seconds):
             raise ValueError('The HTTP or database reconciliation did not account for all scheduled lanes')
-        current.update(workers=workers, threads=threads,
+        current.update(cycle=rep // per_cycle + 1, workers=workers, threads=threads,
                        within_deadline={str(ms):score(lanes,ms) for ms in (50, 100, 250, 500)})
         runs.append(current)
         print(f'Checked {arm} {workers}x{threads} at {rate} offers/s', file=sys.stderr, flush=True)
@@ -79,7 +89,7 @@ if __name__ == '__main__':
     parser.add_argument('--order', choices=('forward', 'reverse'), required=True)
     parser.add_argument('--smoke', action='store_true')
     args = parser.parse_args()
-    args.rows, args.seconds = (1000, 4) if args.smoke else (100000, 25)
+    args.rows, args.seconds = (1000, 4) if args.smoke else (100000, 60)
     with TemporaryDirectory(prefix='fp-deadline-') as tmp:
         print(json.dumps(matrix(Path(tmp), args, experiment=lambda *values:compare(args,*values),
                                 baseline=STOCK), separators=(',',':')))
