@@ -31,6 +31,7 @@ FORMS=('stock','narrow','lateral')
 INDEX={
     'tenant':'CREATE INDEX lab_per_tenant ON alerts(customer,severity,last_receive_time DESC,id)',
     'global':'CREATE INDEX lab_global ON alerts(severity,last_receive_time DESC,id)',
+    'open_customer':"CREATE INDEX lab_open_customer ON alerts(customer) WHERE status='open'",
     'open_tenant':"CREATE INDEX lab_open_tenant ON alerts(customer,severity,last_receive_time DESC,id) WHERE status='open'",
     'open_global':"CREATE INDEX lab_open_global ON alerts(severity,last_receive_time DESC,id) WHERE status='open'"}
 SORT=[('sort-by','severity'),('sort-by','lastReceiveTime')]
@@ -203,21 +204,28 @@ def layout(rig,uri,ddl):
         start=monotonic()
         query(uri,INDEX[k])
         elapsed=monotonic()-start
-        name={'tenant':'lab_per_tenant','global':'lab_global','open_tenant':'lab_open_tenant','open_global':'lab_open_global'}[k]
+        name={'tenant':'lab_per_tenant','global':'lab_global','open_tenant':'lab_open_tenant','open_global':'lab_open_global','open_customer':'lab_open_customer'}[k]
         entries[k]={'build_ms':round(elapsed*1000,2),'bytes':one(uri,'SELECT pg_relation_size(%s)',(name,))}
     query(uri,'ANALYZE alerts')
     return entries
 
 
-def write_cost(uri):
+def write_cost(uri, switch_status=False):
     query(uri,'CHECKPOINT')
+    sql_counters="SELECT n_tup_upd,n_tup_hot_upd FROM pg_stat_user_tables WHERE relname='alerts'"
+    old=query(uri,sql_counters)[0]
     begin=one(uri,'SELECT pg_current_wal_insert_lsn()')
     start=monotonic()
-    rows=query(uri,"""UPDATE alerts SET last_receive_time=last_receive_time+interval '2 seconds',
-        severity=CASE WHEN severity='normal' THEN 'ok' WHEN severity='ok' THEN 'cleared' ELSE severity END
+    change="""status=CASE WHEN status='open' THEN 'closed' ELSE 'open' END""" if switch_status else """
+        last_receive_time=last_receive_time+interval '0.001 second',
+        severity=CASE WHEN severity='normal' THEN 'ok' WHEN severity='ok' THEN 'cleared' ELSE severity END"""
+    rows=query(uri,'UPDATE alerts SET '+change+"""
         WHERE resource ~ '^host-[0-9]+$' AND substring(resource FROM 'host-(.*)')::int%83=0 RETURNING id""")
     elapsed=round(1000*(monotonic()-start),3)
-    return dict(rows=len(rows),elapsed_ms=elapsed,wal_bytes=one(uri,'SELECT pg_wal_lsn_diff(pg_current_wal_insert_lsn(),%s)::bigint',(begin,)))
+    written=one(uri,'SELECT pg_wal_lsn_diff(pg_current_wal_insert_lsn(),%s)::bigint',(begin,))
+    new=query(uri,sql_counters)[0]
+    check(new[0]-old[0]==len(rows),'Physical update counter differed from returned IDs')
+    return dict(rows=len(rows),elapsed_ms=elapsed,wal_bytes=written,hot_updates=new[1]-old[1])
 
 
 def main(rig,source):
@@ -237,7 +245,7 @@ def main(rig,source):
                   ELSE 'closed' END WHERE resource LIKE 'host-%'""")
         query(seed_uri,'VACUUM ANALYZE alerts')
         truths={c:oracle(seed_uri,CUSTOM,c) for c in cases}
-        for ddl in ((),('tenant','global'),('open_tenant','open_global')):
+        for ddl in ((),('open_customer',),('open_tenant',),('open_tenant','open_global')):
             query(catalog,'CREATE DATABASE sort_lab TEMPLATE seed STRATEGY FILE_COPY')
             uri=db_url('sort_lab',rig)
             indexes=layout(rig,uri,ddl)
@@ -280,6 +288,19 @@ def main(rig,source):
                     check(len(set(hashes))==1,'Changed site rank map disagreement')
                     item['qualification']['default-model']=hashes[0]
             item['write_control']=write_cost(uri)
+            item['membership_writes']=write_cost(uri,switch_status=True)
+            item['open_after_burst']=one(uri,"SELECT count(*) FROM alerts WHERE status='open'")
+            item['after_burst_http']={}
+            query(uri,'ANALYZE alerts')
+            with serve(rig,env,uri,CUSTOM) as port:
+                for case in cases[:3]:
+                    role=case[0]
+                    ref=oracle(uri,CUSTOM,case)
+                    times=[]
+                    for _ in range(10):
+                        _,ms,us,_=validate(http(port,tokens[role],'stock',case),case,ref,'stock')
+                        times.append([ms,us])
+                    item['after_burst_http'][role]=times
             query(catalog,'DROP DATABASE sort_lab')
             data.append(item)
             print('Qualified layout',ddl,file=sys.stderr,flush=True)
