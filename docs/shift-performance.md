@@ -24,6 +24,14 @@ A fenced, intentionally lagging primary returned and confirmed an operator ACK w
 
 One synthetic installed site plugin verified ordered Python hooks and post-commit audit across thirteen real HTTP operations. Three duplicate receipts kept the same action and tenant semantics. Protected replay refused the plugin-enabled and write-audit configurations as documented. Qualify your own plugins and external side effects before adopting the faster write paths. [Site plugin fixture and hosted evidence](https://github.com/steliosx/alerta-fastpath/blob/4b181bba99ce2a8e2899daf378b0b68b65d9659d/bench/site_hooks/README.md)
 
+## Sender receipts and worker CPU
+
+A sender that needs only the stored alert ID can request `Prefer: return=minimal` on a successful single-event generic or Zabbix request. On a 100-entry alert this reduced the body from 37–38 KB to 62 bytes. On a bandwidth-limited link the serial senders advanced from roughly five to 14–16 updates/s. Batch and error responses retain their details. [Complete receipt trial](https://github.com/steliosx/alerta-fastpath/pull/34)
+
+At a fixed mixed 40 requests/s on 100,000 alerts, the request-local link prefix and native timestamp formatter reduced serving-worker CPU by 26.5%. Admin and tenant history p99 fell from 66 and 69 ms to 57 and 60 ms. Zabbix and generic sender p99 fell from about 54 to 39 ms. Both arms completed all 6,400 offered requests and reconciled their stored effects. [Raw samples and four paired runs](https://github.com/steliosx/alerta-fastpath/blob/c5db504/bench/results/2026-12-03-sustained-render.md)
+
+The combined wheel at `ee0a36c` passed the installed PostgreSQL smoke, 12 query parser tests and three physical pool/promotion tests. Discovery ran 129 tests with nine skipped. Its 100k operator and essential-integration runs are available here. [Exact CI](https://github.com/steliosx/alerta-fastpath/actions/runs/47047228971) · [Operator results](../bench/results/2026-12-03-render-receipts-operator.json) · [Ingest results](../bench/results/2026-12-03-render-receipts-ingest.json)
+
 ## Integrated candidate
 
 On hosted Linux the integrated application completed the installed-wheel acceptance test, 12 query parser tests and three native pool/physical promotion tests. Its operator trial rotated three worker arrangements on 100,000 alerts. Across three runs of five cycles each, median ACK-to-readback was 48–51 ms on the legacy desk, 35–40 ms on the shared Fastpath desk and 14–15 ms with a reserved desk worker. Each arm reconciled its alerts, ACKs and background duplicates. The generic and Zabbix replay also reconciled 303 outbound notifications over four TLS connections, with zero foreign-tenant deliveries and zero writes from an invalid batch. The separate partial-batch test retained its one admitted write. [Hosted check](https://github.com/steliosx/alerta-fastpath/actions/runs/47038110420) · [Operator samples](../bench/results/2026-12-03-integrated-shift.json) · [Receiver samples](../bench/results/2026-12-03-integrated-receivers.json)
@@ -36,13 +44,15 @@ To reproduce this candidate on a disposable PostgreSQL database, clone the repos
 
 ```sh
 git fetch origin integration/shift-read-write
-git switch --detach b8bd741adaecc9a5a2874ee0d7c83933a8f73173
+git switch --detach ee0a36cfec03187bd0c9863d9de663c9b92561b7
 python3.12 -m venv .venv
 . .venv/bin/activate
 bash scripts/install-locked.sh
 ```
 
 Use the application factory and protected worker settings in the [run guide](run.md). Leave feature-specific options at their defaults for the first control measurement. The deployment guide includes a separately tested install, replica replay check and rollback for the optional history indexes. [Index migration](indexed-history-deployment.md)
+
+[Recommendations for all 30 service-desk ideas](performance-backlog.md)
 
 ## Repeat with your own agents
 
