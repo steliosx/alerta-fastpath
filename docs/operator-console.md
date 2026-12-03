@@ -6,6 +6,8 @@ The first screen shows the newest ten matching alerts. Choose an exact field to 
 
 Acknowledgement uses the existing action hooks. After a successful write the console makes a separate authenticated `GET /alert/<id>?view=operator-ack` on the API serving the writer. It reads the current alert ID, resource, status and update time for the confirmation. This view uses the same tenant lookup and site serialization as full detail and requires the returned ID to match the requested ID exactly. Deployments that route reads and writes separately must route this read to the writer for read-after-write consistency. If the response is lost, the desk keeps that alert’s button disabled while it checks the queue. A failed refresh leaves the button disabled. On an older page, select **Refresh** to check again. A fresh read that shows the alert acknowledged keeps the button disabled. A fresh read that shows it open enables the button, but the first request may still commit. Check alert history and confirm the earlier request has finished before retrying when duplicate actions would matter. Each accepted request can add an ACK history entry and run action hooks again. The console never retries a write automatically.
 
+With 100 history entries on a 50 ms emulated link, the projected readback cut median click-to-confirmation time from 208 to 111 ms. A two-entry alert remained around 111 ms in both arms. [Installed-wheel comparison](../bench/results/2026-12-03-operator-ack-readback.md)
+
 The request-timings panel shows response time, time through the following rendered frame, and the browser's HTTP transfer-size measurement.
 
 ## How changes reach a second desk
