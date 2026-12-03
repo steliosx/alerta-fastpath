@@ -183,6 +183,9 @@ class Topology:
             subprocess.run([str(self.args.pg_bin / "pg_ctl"), "-D", str(directory), "-w", "-t", "12",
                             "-m", "immediate", "stop"], capture_output=True, timeout=15, check=True)
 
+    def remote_path(self, stack, site, kind):
+        return stack.enter_context(delayed_tcp(self.ports[site, kind], self.args.rtt_ms))
+
     def start_cluster(self, stack):
         # PostgreSQL packagers may ship pg_isready in a separate client package.
         ready = self.args.pg_bin / "pg_isready"
@@ -190,7 +193,7 @@ class Topology:
             ready = shutil.which("pg_isready")
             if not ready:
                 raise RuntimeError("PostgreSQL's pg_isready client is required by Patroni")
-        remote = {(site, kind): stack.enter_context(delayed_tcp(self.ports[site, kind], self.args.rtt_ms))
+        remote = {(site, kind): self.remote_path(stack, site, kind)
                   for site in SITES for kind in ("pg", "rest", "app1", "app2")}
         peer = {site: stack.enter_context(delayed_tcp(self.ports[site, "peer"], self.args.rtt_ms))
                 for site in VOTERS}
