@@ -1,45 +1,35 @@
-name: Fastpath checks
+name: Measure sustained rendering and receiver tails
 on: workflow_dispatch
 permissions:
   contents: read
 jobs:
-  history-senders:
+  mixed:
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 22
+    env:
+      FASTPATH_PG_BINDIR: /usr/lib/postgresql/16/bin
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
-          persist-credentials: false
           fetch-depth: 0
+          persist-credentials: false
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
           python-version: '3.12'
-          cache: ''
-      - name: Install the locked Fastpath and PostgreSQL 18 tools
+      - name: Run four counterbalanced mixed traffic pairs
         run: |
           set -euo pipefail
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends ca-certificates postgresql-common
-          if ! apt-cache show postgresql-18 >/dev/null 2>&1; then
-            curl --fail --silent --show-error --location https://www.postgresql.org/media/keys/ACCC4CF8.asc -o "$RUNNER_TEMP/pgdg.asc"
-            test "$(gpg --batch --show-keys --with-colons "$RUNNER_TEMP/pgdg.asc" | awk -F: '$1 == "fpr" {print $10; exit}')" = B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8
-            sudo install -m 0644 "$RUNNER_TEMP/pgdg.asc" /usr/share/keyrings/fastpath-pgdg.asc
-            echo 'deb [signed-by=/usr/share/keyrings/fastpath-pgdg.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main' | sudo tee /etc/apt/sources.list.d/fastpath-pgdg.list >/dev/null
+          if ! test -x "$FASTPATH_PG_BINDIR/initdb"; then
             sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends postgresql-16
           fi
-          echo 'create_main_cluster = false' | sudo tee -a /etc/postgresql-common/createcluster.conf >/dev/null
-          sudo apt-get install -y --no-install-recommends postgresql-18
           python -m venv .venv
           . .venv/bin/activate
           bash scripts/install-locked.sh
-      - name: Compare externally held and released snapshots on authenticated mixed traffic
-        env:
-          FASTPATH_PG_BINDIR: /usr/lib/postgresql/18/bin
-          PRODUCT: b8bd741adaecc9a5a2874ee0d7c83933a8f73173
-        run: |
-          set -euo pipefail
-          for rows in 1000 100000; do
-            file="$RUNNER_TEMP/mixed-$rows.json"
-            .venv/bin/python bench/held_snapshot_history.py --disposable-local --product "$PRODUCT" --rows "$rows" > "$file"
-            gzip -nc "$file" | base64 -w 512 | sed "s/^/FASTPATH_SNAPSHOT_${rows}_GZIP /"
-          done
+          file="$RUNNER_TEMP/sustained.json"
+          rc=0
+          python bench/sustained_render.py --disposable-local > "$file" || rc=$?
+          if test -s "$file"; then
+            gzip -nc "$file" | base64 -w 512 | sed 's/^/FASTPATH_SUSTAINED_RENDER /'
+          fi
+          exit "$rc"
