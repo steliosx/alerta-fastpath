@@ -1,4 +1,4 @@
-name: Joint customer operator queue qualification
+name: Queue ordering indexes under mixed desk and receiver work
 on:
   workflow_dispatch:
 permissions:
@@ -8,7 +8,7 @@ jobs:
     runs-on: ubuntu-24.04
     strategy:
       matrix:
-        pg: [18, 19]
+        pg: [18]
     timeout-minutes: 25
     services:
       postgres:
@@ -69,6 +69,6 @@ jobs:
           for size in smoke full; do
             opts=()
             if [[ "$size" == smoke ]]; then opts+=(--smoke); fi
-            timeout 15m .venv/bin/python -I bench/multi_customer_queue.py --disposable-local "${opts[@]}" > "$RUNNER_TEMP/$size.json"
-            gzip -nc "$RUNNER_TEMP/$size.json" | base64 -w 512 | sed "s/^/FASTPATH_MULTICUSTOMER_${size^^}_GZIP /"
+            timeout 15m .venv/bin/python -I bench/multi_customer_load.py --disposable-local "${opts[@]}" > "$RUNNER_TEMP/$size.json"
+            gzip -nc "$RUNNER_TEMP/$size.json" | base64 -w 512 | sed "s/^/FASTPATH_LAYOUTS_${size^^}_GZIP /"
           done
