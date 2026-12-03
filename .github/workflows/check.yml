@@ -2,6 +2,11 @@ name: Fastpath checks
 on:
   workflow_dispatch:
     inputs:
+      blackout_index:
+        description: Run the finite retained blackout trial only
+        type: choice
+        options: ['off', smoke, full, wildcard, compound, pairs]
+        default: 'off'
       operator_suite:
         description: Run the operator shift and essential receiver experiments
         type: boolean
@@ -10,6 +15,7 @@ permissions:
   contents: read
 jobs:
   test:
+    if: ${{ inputs.blackout_index == 'off' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     services:
@@ -72,3 +78,38 @@ jobs:
           for profile in shift receivers; do
             gzip -c "$RUNNER_TEMP/$profile.json" | base64 -w 512 | sed "s/^/FASTPATH_${profile}_GZIP /"
           done
+
+  retained_blackouts:
+    if: ${{ inputs.blackout_index == 'smoke' || inputs.blackout_index == 'full' || inputs.blackout_index == 'wildcard' || inputs.blackout_index == 'compound' || inputs.blackout_index == 'pairs' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+          cache: ''
+      - name: Install lab dependencies
+        run: |
+          python -m venv .venv
+          . .venv/bin/activate
+          bash scripts/install-locked.sh
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends postgresql-16 pgbouncer
+          python -m unittest discover -s bench -p test_blackout_retention.py -v
+      - name: Run isolated authenticated intake and policy writes
+        env:
+          FASTPATH_PG_BINDIR: /usr/lib/postgresql/16/bin
+          PROFILE: ${{ inputs.blackout_index }}
+        run: |
+          set -euo pipefail
+          args=(--rules 1000 --samples 2 --repetitions 1)
+          if [[ "$PROFILE" == full ]]; then args=(--rules 100000 --samples 24 --repetitions 2); fi
+          if [[ "$PROFILE" == wildcard ]]; then args=(--rules 100000 --samples 24 --repetitions 2 --wildcard-overlap); fi
+          if [[ "$PROFILE" == compound ]]; then args=(--rules 100000 --samples 24 --repetitions 2 --compound); fi
+          if [[ "$PROFILE" == pairs ]]; then args=(--rules 100000 --samples 24 --repetitions 2 --array-lookup); fi
+          timeout 26m .venv/bin/python bench/blackout_retention.py --disposable-local "${args[@]}" > "$RUNNER_TEMP/blackout.json"
+          gzip -nc "$RUNNER_TEMP/blackout.json" | base64 -w 512 | sed 's/^/FASTPATH_BLACKOUT_GZIP /'
