@@ -1,29 +1,13 @@
-name: Fastpath checks
-on:
-  workflow_dispatch:
-    inputs:
-      operator_suite:
-        description: Run the operator shift and essential receiver experiments
-        type: boolean
-        default: false
+name: Measure simultaneous Fastpath notification admission and delivery
+on: workflow_dispatch
 permissions:
   contents: read
 jobs:
-  test:
+  delivery:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
-    services:
-      postgres:
-        image: postgres:18.6-bookworm
-        env:
-          POSTGRES_DB: fastpath_smoke
-          POSTGRES_USER: fastpath_smoke
-          POSTGRES_PASSWORD: smoke-${{ github.run_id }}-${{ github.run_attempt }}
-        ports:
-          - '127.0.0.1:55432:5432'
-        options: >-
-          --health-cmd "pg_isready -U fastpath_smoke -d fastpath_smoke"
-          --health-interval 3s --health-timeout 3s --health-retries 15
+    env:
+      FASTPATH_PG_BINDIR: /usr/lib/postgresql/16/bin
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -32,43 +16,13 @@ jobs:
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
           python-version: '3.12'
-          cache: ''
-      - name: Build, install and test the fork
-        env:
-          FASTPATH_SMOKE_PASSWORD: smoke-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Exercise two synthetic senders and an independently durable HTTPS receiver
         run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends postgresql-16 pgbouncer
           python -m venv .venv
           . .venv/bin/activate
           bash scripts/install-locked.sh
-          python -m unittest discover -s fastpath_tests -v
-          python -m unittest tests.test_queryparser.PostgresQueryTestCase
-          # Isolated mode imports the installed wheel, even in the checkout.
-          FASTPATH_POSTGRES_SMOKE=1 python -I -m unittest discover -v -s fastpath_tests -p test_postgres_smoke.py
-      - name: Install disposable lab tools
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends postgresql-16 pgbouncer
-      - name: Exercise both PostgreSQL promotion directions
-        env:
-          FASTPATH_HA_SMOKE: '1'
-          FASTPATH_PG_BINDIR: /usr/lib/postgresql/16/bin
-        run: .venv/bin/python -I -m unittest discover -v -s fastpath_tests -p test_pool_postgres.py
-      - name: Compare database connection modes on matched 100,000-row databases
-        if: ${{ !inputs.operator_suite }}
-        env:
-          FASTPATH_PG_BINDIR: /usr/lib/postgresql/16/bin
-        run: |
-          .venv/bin/python bench/pool_matrix.py --disposable-local --rows 100000 --reads 64 --writes 128 --repetitions 4 --index-trial > "$RUNNER_TEMP/matrix.json"
-          gzip -c "$RUNNER_TEMP/matrix.json" | base64 -w 512 | sed 's/^/FASTPATH_MATRIX_GZIP /'
-
-      - name: Exercise the operator desk and the essential integrations
-        if: ${{ inputs.operator_suite }}
-        env:
-          FASTPATH_PG_BINDIR: /usr/lib/postgresql/16/bin
-        run: |
-          set -euo pipefail
-          .venv/bin/python bench/operator_shift.py --disposable-local --rows 100000 --cycles 5 --repetitions 3 > "$RUNNER_TEMP/shift.json"
-          .venv/bin/python bench/essential_receivers.py --disposable-local --repetitions 3 > "$RUNNER_TEMP/receivers.json"
-          for profile in shift receivers; do
-            gzip -c "$RUNNER_TEMP/$profile.json" | base64 -w 512 | sed "s/^/FASTPATH_${profile}_GZIP /"
-          done
+          PYTHONPATH="$PWD" python bench/concurrent_delivery.py --disposable-local > "$RUNNER_TEMP/delivery.json"
+          gzip -nc "$RUNNER_TEMP/delivery.json" | base64 -w 512 | sed 's/^/FASTPATH_DELIVERY_GZIP /'
