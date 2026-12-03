@@ -487,11 +487,22 @@ def sample_loop(longest, clock, pause, stopped):
     return samples
 
 
+def inside(sample, first, last):
+    """True when the request lies fully in the interval. A request is in one interval at most.
+
+    The start limit is in the interval and the end limit is not, for the start of a request.
+    Thus a request with no duration at a limit is in the interval that starts there, and at
+    the last limit it is in no interval. A request with a duration that ends at a limit is
+    in the interval that ends there.
+    """
+    return first <= sample["start"] < last and sample["end"] <= last
+
+
 def interval_facts(load, watched, span, steps=None):
     """The desk's result for one interval. A request counts only when it lies fully inside."""
     first, last = span
     offers = [o for o in load["offers"] if first <= o["due"] < last]
-    samples = [x for x in load["samples"] if first <= x["start"] and x["end"] <= last]
+    samples = [x for x in load["samples"] if inside(x, first, last)]
     ages = [age for at, age in watched if first <= at <= last]
     facts = {
         "seconds": round(last - first, 3),
@@ -516,7 +527,7 @@ def interval_facts(load, watched, span, steps=None):
 def placement(sample, limits):
     """Where a request lies against the four limits (begin, start, end, finish) of the intervals."""
     begin, finish = limits[0], limits[-1]
-    if any(first <= sample["start"] and sample["end"] <= last for first, last in zip(limits, limits[1:])):
+    if any(inside(sample, first, last) for first, last in zip(limits, limits[1:])):
         return "interval"
     if sample["end"] <= begin:
         return "warm_up"

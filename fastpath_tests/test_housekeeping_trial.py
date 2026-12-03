@@ -546,6 +546,32 @@ class HousekeepingTrialTests(unittest.TestCase):
                      for span in zip(limits, limits[1:]))
         self.assertEqual(inside + sum(f["requests"] for f in facts.values()), len(samples))
 
+    def test_a_request_at_a_limit_is_in_one_class_only(self):
+        def sample(start, end):
+            return {"start": start, "middle": start, "end": end, "admitted": True, "confirmed": True,
+                    "read_status": 200}
+
+        limits = (10.0, 20.0, 30.0, 40.0)
+        spans = list(zip(limits, limits[1:]))
+        cases = [
+            (sample(10.0, 10.0), 0), (sample(20.0, 20.0), 1), (sample(30.0, 30.0), 2),  # no duration: next span
+            (sample(40.0, 40.0), "after"),
+            (sample(19.5, 20.0), 0), (sample(29.5, 30.0), 1), (sample(39.5, 40.0), 2),  # ends at a limit
+            (sample(9.5, 10.0), "warm_up"), (sample(10.0, 20.0), 0), (sample(20.0, 30.0), 1),
+            (sample(19.9, 20.1), "across"), (sample(39.9, 40.1), "across"), (sample(9.9, 10.1), "across"),
+        ]
+        samples = [x for x, _ in cases]
+        for x, where in cases:
+            homes = [i for i, span in enumerate(spans) if trial.inside(x, *span)]
+            self.assertEqual(homes, [where] if isinstance(where, int) else [], x)
+            self.assertEqual(trial.placement(x, limits), "interval" if isinstance(where, int) else where, x)
+        counted = [trial.interval_facts({"offers": [], "samples": samples}, [], span)["requests"] for span in spans]
+        self.assertEqual(counted, [3, 3, 2])
+        outside = trial.outside_facts(samples, limits)
+        self.assertEqual([outside[n]["requests"] for n in ("in_the_warm_up", "across_a_limit",
+                                                           "after_the_last_interval")], [1, 3, 1])
+        self.assertEqual(sum(counted) + sum(f["requests"] for f in outside.values()), len(samples))
+
     def test_the_table_must_agree_with_what_the_desk_was_told(self):
         seed = seed_rows(1, desk=3, control=1)
         state = copy.deepcopy(seed)
