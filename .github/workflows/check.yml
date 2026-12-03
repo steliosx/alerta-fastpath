@@ -5,7 +5,7 @@ on:
       ha_shift:
         description: Run an isolated, real-time two-site operator shift
         type: choice
-        options: [none, rehearsal, three-hour]
+        options: [none, rehearsal, three-hour, witness-quorum]
         default: none
       operator_suite:
         description: Run the operator shift and essential receiver experiments
@@ -80,9 +80,9 @@ jobs:
           done
 
   ha-shift:
-    if: ${{ inputs.ha_shift == 'rehearsal' || inputs.ha_shift == 'three-hour' }}
+    if: ${{ inputs.ha_shift == 'rehearsal' || inputs.ha_shift == 'three-hour' || inputs.ha_shift == 'witness-quorum' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 210
+    timeout-minutes: ${{ inputs.ha_shift == 'witness-quorum' && 20 || 210 }}
     env:
       FASTPATH_PG_BINDIR: /usr/lib/postgresql/16/bin
       LC_ALL: C.UTF-8
@@ -113,7 +113,27 @@ jobs:
           echo 'ccfd342f3724c2cd659574044d788f44e20b212467c6bd5edbbfc517a2775dca  haproxy-3.4.7.tar.gz' | (cd "$RUNNER_TEMP" && sha256sum -c -)
           tar -xzf "$RUNNER_TEMP/haproxy-3.4.7.tar.gz" -C "$RUNNER_TEMP"
           make -s -C "$RUNNER_TEMP/haproxy-3.4.7" -j2 TARGET=linux-glibc
+      - name: Run controlled loss and restoration of two disposable etcd voters
+        if: ${{ inputs.ha_shift == 'witness-quorum' }}
+        run: |
+          set -euo pipefail
+          umask 077
+          export PATH="/usr/lib/postgresql/16/bin:/usr/sbin:$PATH"
+          export TMPDIR="$RUNNER_TEMP/private-quorum"
+          mkdir -m 700 "$TMPDIR"
+          PYTHONPATH=bench .venv/bin/python -m unittest discover -s bench -p test_ha_witness_quorum.py
+          timeout --signal=INT --kill-after=35s 13m .venv/bin/python bench/ha_witness_quorum.py \
+            --disposable-local --pg-bin /usr/lib/postgresql/16/bin --haproxy "$RUNNER_TEMP/haproxy-3.4.7/haproxy" \
+            --rtt-ms 50 --desk-timeout 2 --journal "$RUNNER_TEMP/quorum.jsonl" --output "$RUNNER_TEMP/quorum.json"
+      - name: Preserve the voter experiment evidence
+        if: ${{ always() && inputs.ha_shift == 'witness-quorum' }}
+        run: |
+          for format in json jsonl; do
+            path="$RUNNER_TEMP/quorum.$format"
+            if [[ -s "$path" ]]; then gzip -nc "$path" | base64 -w 512 | sed "s/^/FASTPATH_QUORUM_${format^^}_GZIP /"; fi
+          done
       - name: Run monotonic operator shift and reconcile both PostgreSQL members
+        if: ${{ inputs.ha_shift != 'witness-quorum' }}
         run: |
           set -euo pipefail
           umask 077
@@ -130,6 +150,7 @@ jobs:
             --haproxy "$RUNNER_TEMP/haproxy-3.4.7/haproxy" --rtt-ms 50 --app-probe keep-alive \
             --journal "$RUNNER_TEMP/ha-shift.jsonl" --summary "$RUNNER_TEMP/ha-shift.json"
       - name: Independently reconcile the captured database rows and operator ledger
+        if: ${{ inputs.ha_shift != 'witness-quorum' }}
         run: |
           .venv/bin/python bench/audit_ha_shift_long.py "$RUNNER_TEMP/ha-shift.json" "$RUNNER_TEMP/ha-shift.jsonl" > "$RUNNER_TEMP/ha-audit.json"
       - name: Preserve sanitized final or partial evidence
