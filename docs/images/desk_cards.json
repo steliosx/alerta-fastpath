@@ -1,0 +1,196 @@
+[
+  {
+    "slug": "open-alert",
+    "title": "Open one alert by ID",
+    "kind": "latency",
+    "axis_max": 300,
+    "ticks": [
+      0,
+      100,
+      200,
+      300
+    ],
+    "unit": "ms",
+    "rows": [
+      {
+        "label": "Alerta ran first",
+        "left": 255.9,
+        "right": 9.0
+      },
+      {
+        "label": "Fastpath ran first",
+        "left": 245.9,
+        "right": 12.7
+      }
+    ],
+    "statistic": "p95 of completed lookups",
+    "setup": "200,000 alerts · 96 mixed operations/s offered",
+    "question": "How long does an operator wait to open a single alert on a busy desk?",
+    "interpretation": "In both run orders, 95% of completed detail reads returned the alert in under 13 ms on Fastpath.",
+    "caveat": "The lookup used a known alert ID in one tenant. Timing starts at the scheduled offer. Missed offers are counted in the completion chart.",
+    "left_title": "Tuned Alerta",
+    "right_title": "Fastpath",
+    "source": "https://github.com/steliosx/alerta-fastpath/blob/1dbcf5e454ca5a986977bb13463dffb37db4c117/bench/results/2026-12-03-sustained-stock-desk.md",
+    "raw": [
+      "https://github.com/steliosx/alerta-fastpath/blob/1dbcf5e454ca5a986977bb13463dffb37db4c117/bench/results/sustained-2026-12-03/stock-first/summary.json",
+      "https://github.com/steliosx/alerta-fastpath/blob/1dbcf5e454ca5a986977bb13463dffb37db4c117/bench/results/sustained-2026-12-03/fastpath-first/summary.json"
+    ]
+  },
+  {
+    "slug": "refresh-list",
+    "title": "Refresh the list with exact counts",
+    "kind": "latency",
+    "axis_max": 250,
+    "ticks": [
+      0,
+      50,
+      100,
+      150,
+      200,
+      250
+    ],
+    "unit": "ms",
+    "rows": [
+      {
+        "label": "Alerta ran first",
+        "left": 220.4,
+        "right": 39.9
+      },
+      {
+        "label": "Fastpath ran first",
+        "left": 210.4,
+        "right": 49.0
+      }
+    ],
+    "statistic": "p95 of completed list reads",
+    "setup": "200,000 alerts · full list payload and exact counts",
+    "question": "How long does a desk refresh take when it must include exact severity and status counts?",
+    "interpretation": "Both returned the full alert-list payload. Stock issued two count queries per list. Fastpath produced both counts in one query.",
+    "caveat": "Both builds used the same indexes and eight database connections. The difference includes connection management and the count query.",
+    "left_title": "Tuned Alerta",
+    "right_title": "Fastpath",
+    "source": "https://github.com/steliosx/alerta-fastpath/blob/1dbcf5e454ca5a986977bb13463dffb37db4c117/bench/results/2026-12-03-sustained-stock-desk.md",
+    "raw": [
+      "https://github.com/steliosx/alerta-fastpath/blob/1dbcf5e454ca5a986977bb13463dffb37db4c117/bench/results/sustained-2026-12-03/stock-first/summary.json",
+      "https://github.com/steliosx/alerta-fastpath/blob/1dbcf5e454ca5a986977bb13463dffb37db4c117/bench/results/sustained-2026-12-03/fastpath-first/summary.json"
+    ]
+  },
+  {
+    "slug": "duplicate-receipt",
+    "title": "Receive a full duplicate receipt",
+    "kind": "latency",
+    "axis_max": 200,
+    "ticks": [
+      0,
+      50,
+      100,
+      150,
+      200
+    ],
+    "unit": "ms",
+    "rows": [
+      {
+        "label": "Alerta ran first",
+        "left": 169.7,
+        "right": 4.0
+      },
+      {
+        "label": "Fastpath ran first",
+        "left": 146.3,
+        "right": 10.0
+      }
+    ],
+    "statistic": "p95 of completed submissions",
+    "setup": "4 direct API senders · 96 mixed operations/s offered",
+    "question": "How long does a sender wait for the complete API response after repeating an alert?",
+    "interpretation": "The harness checked each accepted response for the expected receipt ID, parent, tenant and duplicate count. It reconciled each sender’s final receipt with PostgreSQL.",
+    "caveat": "The metric pools four direct POST /alert streams. Each stream repeated its own alert. Zabbix and mapped webhooks have separate receiver tests.",
+    "left_title": "Tuned Alerta",
+    "right_title": "Fastpath",
+    "source": "https://github.com/steliosx/alerta-fastpath/blob/1dbcf5e454ca5a986977bb13463dffb37db4c117/bench/results/2026-12-03-sustained-stock-desk.md",
+    "raw": [
+      "https://github.com/steliosx/alerta-fastpath/blob/1dbcf5e454ca5a986977bb13463dffb37db4c117/bench/results/sustained-2026-12-03/stock-first/summary.json",
+      "https://github.com/steliosx/alerta-fastpath/blob/1dbcf5e454ca5a986977bb13463dffb37db4c117/bench/results/sustained-2026-12-03/fastpath-first/summary.json"
+    ]
+  },
+  {
+    "slug": "desk-completion",
+    "title": "Finish scheduled desk work",
+    "kind": "completion",
+    "axis_max": 100,
+    "ticks": [
+      0,
+      25,
+      50,
+      75,
+      100
+    ],
+    "unit": "%",
+    "rows": [
+      {
+        "label": "Alerta ran first",
+        "left": 74.51289682539682,
+        "right": 100.0,
+        "left_count": 150218,
+        "right_count": 201600,
+        "denominator": 201600,
+        "left_bins": [
+          21697,
+          21346,
+          21339,
+          21529,
+          21088,
+          21497,
+          21722
+        ],
+        "right_bins": [
+          28800,
+          28800,
+          28800,
+          28800,
+          28800,
+          28800,
+          28800
+        ]
+      },
+      {
+        "label": "Fastpath ran first",
+        "left": 78.08234126984127,
+        "right": 99.93253968253968,
+        "left_count": 157414,
+        "right_count": 201464,
+        "denominator": 201600,
+        "right_bins": [
+          28792,
+          28800,
+          28740,
+          28757,
+          28797,
+          28800,
+          28778
+        ],
+        "left_bins": [
+          23053,
+          22295,
+          22140,
+          23217,
+          22252,
+          22376,
+          22081
+        ]
+      }
+    ],
+    "statistic": "Share of scheduled operations completed",
+    "setup": "201,600 offers per build per run · 35 minutes at 96/s",
+    "question": "How much scheduled work actually finishes when new requests keep arriving?",
+    "interpretation": "Across both runs, tuned Alerta completed 307,632 of 403,200 offers (76.30%). Fastpath completed 403,064 (99.97%).",
+    "caveat": "Missed offers stay in the denominator. Fastpath missed 136 on the second runner. The offered rate was fixed, so maximum sustainable throughput remains unmeasured.",
+    "left_title": "Tuned Alerta",
+    "right_title": "Fastpath",
+    "source": "https://github.com/steliosx/alerta-fastpath/blob/1dbcf5e454ca5a986977bb13463dffb37db4c117/bench/results/2026-12-03-sustained-stock-desk.md",
+    "raw": [
+      "https://github.com/steliosx/alerta-fastpath/blob/1dbcf5e454ca5a986977bb13463dffb37db4c117/bench/results/sustained-2026-12-03/stock-first/summary.json",
+      "https://github.com/steliosx/alerta-fastpath/blob/1dbcf5e454ca5a986977bb13463dffb37db4c117/bench/results/sustained-2026-12-03/fastpath-first/summary.json"
+    ]
+  }
+]

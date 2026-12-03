@@ -13,6 +13,8 @@ Fastpath is an independently maintained Python fork of Alerta 9.1.0 for teams th
 
 All four bars start together and stop at their measured p95. Playback runs 20× slower than real time so you can see when each finishes. [Watch the side-by-side comparison](docs/images/confirmed-ack-whiteboard.gif?raw=1) · [Still image](docs/images/confirmed-ack-whiteboard.png) · [Benchmark report](https://github.com/steliosx/alerta-fastpath/blob/1dbcf5e454ca5a986977bb13463dffb37db4c117/bench/results/2026-12-03-sustained-stock-desk.md)
 
+[Explore ten more animated benchmarks covering desk response times, history over a WAN, receipt lookups and PostgreSQL ingestion.](docs/benchmark-gallery.md)
+
 ### Four actions on the same busy desk
 
 Each cell shows the stock-first runner followed by the Fastpath-first runner. The p95 is the time by which 95% of completed operations had returned a result.
