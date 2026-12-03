@@ -19,3 +19,17 @@ python bench/adaptive_history_trial.py --disposable-local --rows 100000 --sample
 ```
 
 The report contains rotated EXPLAIN ANALYZE samples, first full plans, parent and seed event counts, buffer activity, per-index sizes and WAL per commit. The WAL method uses the established local settings with full-page writes and autovacuum disabled. These are warm sequential SQL timings, excluding HTTP transfer, Python response conversion, lock contention and production checkpoint traffic. Compare the admin 1,000-event page with small and tenant-scoped pages. Check whether fewer expanded parents save end-to-end time after index and write costs. Statistical ties, shallow histories and narrow predicates may give the adaptive step little work to eliminate.
+
+## End-to-end history HTTP comparison
+
+The HTTP trial exports the combined Fastpath product at `5e6c99290b54c6cfe1d78c49a392026fd789bf09` twice. Only the PostgreSQL history query and its pagination differ in the second disposable export. Both arms run the real `alerta.fastpath.create_app` factory in a synchronous Gunicorn worker and share one direct PostgreSQL database with the optional parent indexes. The planner output for each query is included in the result. Keep the exact product commit available in the local Git object database.
+
+Run with the project's Python, privately installed PostgreSQL binaries on the documented paths and a disk-backed temporary directory large enough for the fixture.
+
+```sh
+python -m unittest bench.test_adaptive_history_http bench.test_adaptive_history_trial
+python bench/adaptive_history_http.py --disposable-local --rows 1000 --pairs 3 > adaptive-http-1k.json
+python bench/adaptive_history_http.py --disposable-local --rows 100000 --pairs 6 > adaptive-http-100k.json
+```
+
+Each run compares complete response bytes for admin and tenant reads at page sizes 10, 100 and 1000. Sample duration includes the HTTP transfer and ends before client-side decoding. The first fixture gives every finite timestamp a distinct value and preserves the NULL timestamp. The untimed fixture adds repeated occurrence IDs at one timestamp across four parents. It checks two page boundaries against the complete tie group, accepts any legal equal-time order for the shipped query and requires the adaptive parent-ID and ordinal order. Use the separate SQL trial above for index storage and write costs. The HTTP comparison measures one warm, sequential client.
