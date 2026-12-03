@@ -63,7 +63,8 @@ def tls_sink(lab, token):
             handler.join()
 
 
-def run(args, lab, env, key, cmd, sql, baseline, source):
+def run(args, lab, env, key, cmd, sql, baseline, source, *, serving_package=None):
+    package = serving_package if serving_package is not None else lab/'candidate'
     if not __debug__:
         raise RuntimeError('Run with Python assertions enabled to check benchmark outcomes.')
     results = []
@@ -72,7 +73,7 @@ def run(args, lab, env, key, cmd, sql, baseline, source):
         tenant_key = command([str(Path(sys.executable).parent / 'alertad'), 'key', '--force', '--username',
                                'bench@example.invalid', '--scope', 'write:webhooks', '--scope', 'read:alerts',
                                '--customer', tenant, '--duration', '3600'],
-                              dict(env, DATABASE_URL=db_url('shift', lab), PYTHONPATH=str(lab/'candidate')), lab)
+                              dict(env, DATABASE_URL=db_url('shift', lab), PYTHONPATH=str(package)), lab)
         if tenant == 'east':
             east = tenant_key
         else:
@@ -81,7 +82,7 @@ def run(args, lab, env, key, cmd, sql, baseline, source):
     with tls_sink(lab, token) as (destination, received):
         opts = (f'FASTPATH_INBOUND_PROFILES = {PROFILE!r}\n'
                 f'FASTPATH_OUTBOUND_TARGETS = {dict(east=destination)!r}\nCUSTOMER_VIEWS = True')
-        with worker(lab, env, lab/'candidate', key, 'receivers', opts) as port:
+        with worker(lab, env, package, key, 'receivers', opts) as port:
             def send(tenant_key, path, body):
                 return checked(port, tenant_key, 'POST', '/webhooks/' + path, body)
             packet = dict(host='node-critical', trigger_id='7', event_id='100', event_value=1, event_nseverity=5,
