@@ -188,6 +188,20 @@ def main():
                             require(cur.fetchall()==[('open',)],'The actual alert was missing in a timing arm')
                         samples.append(dict(rep=rep, delay_ms=delay, method=variant, elapsed_ms=round(elapsed,3),
                                             position_round_trips=commands))
+        # A position sampled before COMMIT is another way to release too early.
+        with closing(lab.connect('a')) as writer:
+            with writer.cursor() as cur:
+                cur.execute('CREATE TABLE pool_test.precommit_probe (id integer)')
+                writer.commit()
+                cur.execute('INSERT INTO pool_test.precommit_probe VALUES (42)')
+                cur.execute('SELECT pg_current_wal_insert_lsn()')
+                premature = cur.fetchone()[0]
+                post('precommit-flush-control')
+                with closing(lab.connect('b')) as reader, reader.cursor() as check:
+                    premature_wait = wait(check,premature,3000)
+                    check.execute('SELECT count(*) FROM pool_test.precommit_probe')
+                    require(premature_wait=='success' and check.fetchone()[0]==0, 'Premature fence became visible')
+                writer.rollback()
         # Stop B before the write; A is fenced before promotion so no dual writers exist.
         lab.wait_replay('a','b')
         lab.stop('b')
@@ -205,10 +219,13 @@ def main():
                 and one(lab,'b','SELECT %s::pg_lsn < %s::pg_lsn',(fork,lost_fence)), 'Branch point was not before old receipt')
         with closing(lab.connect('b')) as conn, conn.cursor() as cur:
             require(wait(cur,lost_fence)=='not in recovery','Expected promotion guard on new primary')
-        fresh = post('surviving-writer-control')
         # A fresh physical copy (separate data directory) follows B's new lineage.
         lab.standby('b','a')
+        fresh = post('surviving-writer-control')
         fresh_position=writer_fence(lab,'b')
+        # Generate a later committed record. In a quiescent cluster an insert
+        # pointer after segment padding can otherwise stay beyond the replay LSN.
+        post('flush-control-for-fresh-fence')
         require(one(lab,'b','SELECT %s::pg_lsn >= %s::pg_lsn',(fresh_position,lost_fence)), 'New lineage did not cross the old LSN')
         with closing(lab.connect('a')) as conn, conn.cursor() as cur:
             wrong_lineage = wait(cur,lost_fence,3000)
@@ -221,6 +238,7 @@ def main():
                 'ack_replay':{'standby_flush':flushed,'paused_wait':stopped,'timeout_ms_observed':timeout_elapsed,
                               'visible_while_paused':old_status[0][0],'replayed_wait':resumed,'visible_after':'ack',
                               'foreign_rows':0},
+                'before_commit':{'standby_wait':premature_wait,'visible_rows':0,'writer_rolled_back':True},
                 'revoked_key':{'old_fence':old_wait,'writer_http':401,'stale_key_rows':1,'caught_up_key_rows':0},
                 'divergence':{'before_timeline':initial['timeline'],'after_timeline':promoted['timeline'],
                               'same_system_identifier':True,'fork_lsn':fork,'old_acknowledged_fence':lost_fence,
