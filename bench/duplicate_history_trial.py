@@ -12,6 +12,7 @@ import sys
 import tempfile
 from time import monotonic, perf_counter_ns, sleep
 from types import SimpleNamespace
+from typing import NamedTuple
 
 import psycopg2
 
@@ -45,7 +46,7 @@ def capture(source):
     from flask import Flask
     import alerta
     from alerta.database.backends.postgres import Backend
-    if Path(alerta.__file__).resolve().parent != source/'alerta':
+    if Path(alerta.__file__).resolve().parent != source / 'alerta':
         raise RuntimeError('Unexpected application provenance')
     app = Flask('dedup-history')
     backend = Backend()
@@ -67,7 +68,7 @@ def capture(source):
 
 def expressions(lab):
     return {arm: json.loads(subprocess.check_output([sys.executable, '-IB', __file__, '--capture',
-                str(lab/arm)], text=True)) for arm in ARMS}
+                str(lab / arm)], text=True)) for arm in ARMS}
 
 
 def connect(db, lab, env):
@@ -145,13 +146,13 @@ def seeded_history(depth):
 
 
 def prepare(lab, env, key, cmd, sql):
-    tenant = command([str(Path(sys.executable).parent/'alertad'), 'key', '--force', '--username',
+    tenant = command([str(Path(sys.executable).parent / 'alertad'), 'key', '--force', '--username',
                       'bench@example.invalid', '--scope', 'write:webhooks', '--scope', 'read:alerts',
                       '--customer', 'east', '--duration', '3600'],
-                     dict(env, DATABASE_URL=db_url('seed', lab), PYTHONPATH=str(lab/'baseline')), lab)
+                     dict(env, DATABASE_URL=db_url('seed', lab), PYTHONPATH=str(lab / 'baseline')), lab)
     if not re.fullmatch(r'[A-Za-z0-9_-]{40}', tenant):
         raise ValueError('Could not create the disposable tenant key')
-    with worker(lab, env, lab/'baseline', key, 'dedup-setup', CONF, database='seed') as port:
+    with worker(lab, env, lab / 'baseline', key, 'dedup-setup', CONF, database='seed') as port:
         for route, depth in CASES:
             path, packet = route_packet(route, depth, 0)
             alert = checked(port, tenant, 'POST', path, packet)['alert']
@@ -174,9 +175,9 @@ def wire(port, key, path, packet):
         start = perf_counter_ns()
         conn.request('POST', path, body=body, headers=headers)
         response = conn.getresponse()
-        raw = response.read(2*1024*1024 + 1)
-        ms = (perf_counter_ns() - start)/1e6
-        if response.status != 201 or len(raw) > 2*1024*1024 or response.getheader('Content-Encoding', 'identity') != 'identity':
+        raw = response.read(2 * 1024 * 1024 + 1)
+        ms = (perf_counter_ns() - start) / 1e6
+        if response.status != 201 or len(raw) > 2 * 1024 * 1024 or response.getheader('Content-Encoding', 'identity') != 'identity':
             raise ValueError(f'Unexpected receiver reply {response.status}')
     finally:
         conn.close()
@@ -186,6 +187,15 @@ def wire(port, key, path, packet):
     return parsed, ms, len(raw)
 
 
+class StoredHistory(NamedTuple):
+    duplicate_count: int
+    receipt: str
+    depth: int
+    stored_bytes: int
+    toast_id: int | None
+    digest: str
+
+
 def snapshot(cur, resource):
     cur.execute("""SELECT duplicate_count,last_receive_id,cardinality(history),pg_column_size(history),
                    pg_column_toast_chunk_id(history)::bigint,encode(sha256(array_send(history)),'hex')
@@ -193,12 +203,12 @@ def snapshot(cur, resource):
     rows = cur.fetchall()
     if len(rows) != 1:
         raise AssertionError('Missing or ambiguous test alert')
-    return rows[0]
+    return StoredHistory(*rows[0])
 
 
 def normalized(alert):
     # Both receiver implementations generate these fresh on each accepted HTTP request.
-    return {k:v for k, v in alert.items() if k not in ('lastReceiveId', 'lastReceiveTime')}
+    return {k: v for k, v in alert.items() if k not in ('lastReceiveId', 'lastReceiveTime')}
 
 
 def sample(cur, toast, port, key, route, depth, n):
@@ -212,20 +222,20 @@ def sample(cur, toast, port, key, route, depth, n):
     wal = cur.fetchone()[0]
     new = snapshot(cur, resource)
     alert = reply['alert']
-    if (new[0] != old[0]+1 or new[1] == old[1] or new[1] != alert['lastReceiveId'] or
-            new[2] != depth or new[5] != old[5] or alert['duplicateCount'] != new[0] or
+    if (new.duplicate_count != old.duplicate_count + 1 or new.receipt == old.receipt or new.receipt != alert['lastReceiveId'] or
+            new.depth != depth or new.digest != old.digest or alert['duplicateCount'] != new.duplicate_count or
             len(alert['history']) != depth or not alert['repeat'] or alert['customer'] != 'east' or
             alert['resource'] != resource):
         raise AssertionError(f'Duplicate or history mismatch in {route}/{depth}')
     chunks = 0
-    if new[4] is not None:
-        cur.execute(f'SELECT count(*) FROM pg_toast.pg_toast_{toast:d} WHERE chunk_id=%s::oid', (new[4],))
+    if new.toast_id is not None:
+        cur.execute(f'SELECT count(*) FROM pg_toast.pg_toast_{toast:d} WHERE chunk_id=%s::oid', (new.toast_id,))
         chunks = cur.fetchone()[0]
         if chunks < 1:
             raise AssertionError('Unresolved external TOAST locator')
-    return normalized(alert), dict(ms=round(ms, 4), http_bytes=size, wal_bytes=wal, history_bytes=new[3],
-                                   toast_chunks=chunks, toast_rewritten=old[4]!=new[4],
-                                   history_sha256=new[5])
+    return normalized(alert), dict(ms=round(ms, 4), http_bytes=size, wal_bytes=wal, history_bytes=new.stored_bytes,
+                                   toast_chunks=chunks, toast_rewritten=old.toast_id != new.toast_id,
+                                   history_sha256=new.digest)
 
 
 def trigger_check(cur, port, key):
@@ -257,7 +267,7 @@ def trigger_check(cur, port, key):
     return {'unchanged_trigger': True, 'new_event_trigger': True, 'real_value_change_truncated_correctly': True}
 
 
-def trial(lab, env, key, cmd, sql, baseline, source, pairs):
+def trial(lab, env, key, cmd, sql, baseline, source, pairs, reverse):
     changed = subprocess.check_output(['git', '-C', str(ROOT), 'diff', '--name-only', baseline, source, '--', 'alerta'], text=True).splitlines()
     if changed != [BACKEND]:
         raise ValueError('Only the PostgreSQL backend may differ between the application exports')
@@ -267,10 +277,13 @@ def trial(lab, env, key, cmd, sql, baseline, source, pairs):
         shapes = shape_checks(db, forms)
     concurrency = contention(lab, env, forms)
     tenant = prepare(lab, env, key, cmd, sql)
-    results = {f'{r}/{d}':{arm:[] for arm in ARMS} for r, d in CASES}
+    results = {f'{r}/{d}': {arm: [] for arm in ARMS} for r, d in CASES}
     triggers = {}
     with ExitStack() as stack:
-        ports = {arm:stack.enter_context(worker(lab, env, lab/arm, key, 'trial-'+arm, CONF, database=arm)) for arm in ARMS}
+        ports = {}
+        for arm in ARMS:
+            process = worker(lab, env, lab / arm, key, 'trial-' + arm, CONF, database=arm)
+            ports[arm] = stack.enter_context(process)
         cursors = {}
         toast = {}
         for arm in ARMS:
@@ -281,26 +294,27 @@ def trial(lab, env, key, cmd, sql, baseline, source, pairs):
             cur.execute("SELECT 'alerts'::regclass::oid::bigint")
             toast[arm] = cur.fetchone()[0]
         sql('seed', 'CHECKPOINT')
-        for n in range(pairs+2):
+        for n in range(pairs + 2):
             offset = n % len(CASES)
-            for r, d in CASES[offset:]+CASES[:offset]:
+            for r, d in CASES[offset:] + CASES[:offset]:
                 answers = []
-                for arm in (ARMS if (n+CASES.index((r, d)))%2 == 0 else ARMS[::-1]):
-                    answer, observation = sample(cursors[arm], toast[arm], ports[arm], tenant, r, d, n+1)
+                baseline_first = (n + CASES.index((r, d)) + int(reverse)) % 2 == 0
+                for arm in (ARMS if baseline_first else ARMS[::-1]):
+                    answer, observation = sample(cursors[arm], toast[arm], ports[arm], tenant, r, d, n + 1)
                     answers.append(answer)
-                    if n>=2:
+                    if n >= 2:
                         results[f'{r}/{d}'][arm].append(observation)
-                if answers[0]!=answers[1]:
-                    different = [k for k in set(answers[0]) | set(answers[1]) if answers[0].get(k)!=answers[1].get(k)]
+                if answers[0] != answers[1]:
+                    different = [k for k in set(answers[0]) | set(answers[1]) if answers[0].get(k) != answers[1].get(k)]
                     raise AssertionError(f'Receiver output differs in {r}/{d}: {different}')
         for arm in ARMS:
             triggers[arm] = trigger_check(cursors[arm], ports[arm], tenant)
-    for case, arms in results.items():
+    for arms in results.values():
         for arm, samples in list(arms.items()):
-            arms[arm] = {'median_ms':median(s['ms'] for s in samples), 'wal_bytes':sum(s['wal_bytes'] for s in samples),
-                       'toast_rewrites':sum(s['toast_rewritten'] for s in samples), 'samples':samples}
+            arms[arm] = {'median_ms': median(s['ms'] for s in samples), 'wal_bytes': sum(s['wal_bytes'] for s in samples),
+                       'toast_rewrites': sum(s['toast_rewritten'] for s in samples), 'samples': samples}
     return dict(schema=1, base=baseline, candidate=source, postgres=cmd('postgres', '--version'), python=sys.version.split()[0],
-                pairs=pairs, warmup=2, fixture_rows=1000, depths=DEPTHS, shapes=shapes, writer_lock_observed=concurrency,
+                pairs=pairs, reverse_arm_order=reverse, warmup=2, fixture_rows=1000, depths=DEPTHS, shapes=shapes, writer_lock_observed=concurrency,
                 history_column_trigger=triggers, results=results, method='Two private clone databases, real tenant key, '
                     'two independent single Gunicorn workers, four threads each. One sequential raw HTTP client; '
                     'arm order alternates. WAL insertion LSN covers the entire authenticated request. '
@@ -309,18 +323,19 @@ def trial(lab, env, key, cmd, sql, baseline, source, pairs):
 
 
 def main():
-    if len(sys.argv)==3 and sys.argv[1]=='--capture':
+    if len(sys.argv) == 3 and sys.argv[1] == '--capture':
         print(json.dumps(capture(Path(sys.argv[2]).resolve())))
         return
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--disposable-local', required=True, action='store_true')
     p.add_argument('--pairs', type=int, choices=(3, 12, 24), default=12)
+    p.add_argument('--reverse', action='store_true', help='Reverse which arm goes first in every pair')
     args = p.parse_args()
     with tempfile.TemporaryDirectory(prefix='fp-dh-') as directory:
         result = matrix(Path(directory), SimpleNamespace(rows=1000), baseline=BASE,
-                      experiment=lambda *call:trial(*call, pairs=args.pairs))
+                      experiment=lambda *call: trial(*call, pairs=args.pairs, reverse=args.reverse))
     print(json.dumps(result, indent=2))
 
 
-if __name__=='__main__':
+if __name__ == '__main__':
     main()
