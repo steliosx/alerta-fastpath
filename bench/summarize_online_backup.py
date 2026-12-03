@@ -23,6 +23,42 @@ def quantiles(values):
     return [round(values[math.ceil(len(values)*q)-1],3) for q in (.5,.95,.99)]
 
 
+def verify_receipts(phase):
+    fence=phase['fence']
+    first=fence['source_at_fence']
+    later=fence['source_after_fence']
+    require(first['ack_receipts']=={'completed':1} and later['ack_receipts']=={'completed':2}
+            and first['desks']['keep'][0]=='ack' and first['desks']['keep'][-1]==1
+            and first['desks']['exclude'][0]=='open' and first['desks']['exclude'][-1]==0
+            and later['desks']['exclude'][0]=='ack' and later['desks']['exclude'][-1]==1,'Wrong durable ACK receipt cutoff')
+    require(phase['wal_lsn_bytes']==lsn(phase['metrics_after']['lsn'])-lsn(phase['metrics_before']['lsn']),
+            'Wrong physical WAL interval')
+    for route in ('generic','zabbix'):
+        earlier=first['senders'][route]
+        post=later['senders'][route]
+        n=phase['confirmed_counts_including_warm'][route]
+        require(earlier[0]==post[0] and earlier[1]==n+1 and post[1]==n+2
+                and earlier[2]==fence['positive_identities']['keep'][route]
+                and post[2]==fence['positive_identities']['exclude'][route]
+                and earlier[2]!=post[2] and earlier[3:]==post[3:] and earlier[3]==100,
+                'Sender parent, count, exact receipt or immutable history mismatch')
+
+
+def verify_restore(phase):
+    backup=phase['backup']
+    restore=phase['restore']
+    fence=phase['fence']
+    first=fence['source_at_fence']
+    later=fence['source_after_fence']
+    require(lsn(backup['base_wal_ranges'][-1]['End-LSN'])<lsn(fence['restore_point_lsn']),
+            'Target does not need WAL beyond the base')
+    require(restore['pg_verifybackup']=='passed' and restore['server_reported_named_stop']
+            and restore['restored_state']==first and restore['restored_state']!=later
+            and restore['restored_timeline']>restore['source_timeline']
+            and restore['restored_http_verified'] and restore['foreign_read_http']==404
+            and restore['retained_ack_replay_created_no_write_to_target_or_receipt'], 'Restore/PITR verification failure')
+
+
 def verify(raw):
     require(raw['application']=='a6de776d6173f978aba4dbc19b61c40fce87549d' and raw['rows']==100000
             and raw['checkpoint_option']=='fast' and raw['maximum_backup_KiB_per_second']==12288,'Wrong scope')
@@ -30,24 +66,7 @@ def verify(raw):
     expected = ['mixed_control','mixed_backup','quiet_backup','quiet_backup','mixed_backup','mixed_control']
     require(modes == (['mixed_backup'] if raw['smoke'] else expected), 'Wrong comparison order')
     for phase in raw['phases']:
-        fence=phase['fence']
-        first=fence['source_at_fence']
-        later=fence['source_after_fence']
-        require(first['ack_receipts']=={'completed':1} and later['ack_receipts']=={'completed':2}
-                and first['desks']['keep'][0]=='ack' and first['desks']['keep'][-1]==1
-                and first['desks']['exclude'][0]=='open' and first['desks']['exclude'][-1]==0
-                and later['desks']['exclude'][0]=='ack' and later['desks']['exclude'][-1]==1,'Wrong durable ACK receipt cutoff')
-        require(phase['wal_lsn_bytes']==lsn(phase['metrics_after']['lsn'])-lsn(phase['metrics_before']['lsn']),
-                'Wrong physical WAL interval')
-        for route in ('generic','zabbix'):
-            earlier=first['senders'][route]
-            post=later['senders'][route]
-            n=phase['confirmed_counts_including_warm'][route]
-            require(earlier[0]==post[0] and earlier[1]==n+1 and post[1]==n+2
-                    and earlier[2]==fence['positive_identities']['keep'][route]
-                    and post[2]==fence['positive_identities']['exclude'][route]
-                    and earlier[2]!=post[2] and earlier[3:]==post[3:] and earlier[3]==100,
-                    'Sender parent, count, exact receipt or immutable history mismatch')
+        verify_receipts(phase)
         if phase['mode']=='quiet_backup':
             require(not phase['lanes'],'Unexpected workload in quiet backup')
         else:
@@ -63,13 +82,7 @@ def verify(raw):
         else:
             require(backup['end_ms']>backup['begin_ms']>=raw['backup_launch_second']*1000
                     and backup['file_count']>0 and backup['manifest_file_bytes']>0,'Missing physical backup')
-            require(lsn(backup['base_wal_ranges'][-1]['End-LSN'])<lsn(fence['restore_point_lsn']),
-                    'Target does not need WAL beyond the base')
-            require(restore['pg_verifybackup']=='passed' and restore['server_reported_named_stop']
-                    and restore['restored_state']==first and restore['restored_state']!=later
-                    and restore['restored_timeline']>restore['source_timeline']
-                    and restore['restored_http_verified'] and restore['foreign_read_http']==404
-                    and restore['retained_ack_replay_created_no_write_to_target_or_receipt'], 'Restore/PITR verification failure')
+            verify_restore(phase)
 
 
 def summarize(raw):

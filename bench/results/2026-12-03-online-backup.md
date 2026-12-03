@@ -1,6 +1,6 @@
 # Online physical backup and recovery to an acknowledged Fastpath write
 
-PostgreSQL 18.7 verified and restored all four physical backups to the exact requested receipt cutoff. The two active backup phases and their no-backup controls completed **6,400 of 6,400 offered HTTP requests**, including 3,840 sender duplicates. During the actual backup intervals the largest difference in pooled p99 was +0.33 ms on the generic receiver. Each 176.6 MB backup took about 14.07 seconds on this runner. This fixture's backup checkpoint wrote only two or three dirty buffers; a busy deployment with many more dirty pages needs its own measurement. [Six-phase hosted run](https://github.com/steliosx/alerta-fastpath/actions/runs/47052386282)
+PostgreSQL 18.7 verified and restored all four physical backups to the exact requested receipt cutoff. The two active backup phases and their no-backup controls completed **6,400 of 6,400 offered HTTP requests**, including 3,840 sender duplicates. During the actual backup intervals the largest difference in pooled p99 was +0.33 ms on the generic receiver. Each 176.6 MB backup took about 14.07 seconds on this runner. This fixture's backup checkpoint wrote only two or three dirty buffers. A [separate controlled run starting at 10,733 dirty buffers](2026-12-03-dirty-backup.md) measured substantially larger delays and missed offers under both fast and spread checkpoint modes. [Six-phase hosted run](https://github.com/steliosx/alerta-fastpath/actions/runs/47052386282)
 
 ## During backup
 
