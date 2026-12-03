@@ -198,6 +198,7 @@ def run(args, lab, env, admin, cmd, sql, unused, driver):
     output=[]
     signatures={}
     sites={}
+    physical={}
     for repeat in range(1 if args.smoke else 2):
         for indexed in ((False,True) if repeat==0 else (True,False)):
             cmd('createdb','-T','seed','sample')
@@ -209,6 +210,8 @@ def run(args, lab, env, admin, cmd, sql, unused, driver):
                 with closing(psycopg2.connect(uri,user=env['PGUSER'],password=env['PGPASSWORD'])) as conn:
                     conn.autocommit=True
                     with conn.cursor() as cur:
+                        cur.execute("SELECT pg_database_size(current_database()),pg_total_relation_size('alerts'),current_setting('shared_buffers'),current_setting('work_mem'),current_setting('max_parallel_workers_per_gather')")
+                        physical[str(indexed)]=list(cur.fetchone())
                         if not sites:
                             sites=verify_site_loaders(lab,product,env,admin,uri,tokens['large'],cur)
                         for rtt in ((0,) if args.smoke else (0,50)):
@@ -222,8 +225,14 @@ def run(args, lab, env, admin, cmd, sql, unused, driver):
                                             cur.execute('SELECT pg_stat_statements_reset()')
                                             timings={}
                                             for role in CASES:
-                                                cur.execute('SELECT id,customer,severity,status FROM alerts WHERE customer=ANY(%s) AND last_receive_time<=%s::timestamp ORDER BY last_receive_time DESC',
-                                                            (SCOPES[role],joint.CUTOFF))
+                                                binds=(SCOPES[role],joint.CUTOFF)
+                                                cur.execute('SELECT severity,status,count(*) FROM alerts WHERE customer=ANY(%s) AND last_receive_time<=%s::timestamp GROUP BY 1,2',binds)
+                                                severities, statuses = {}, {}
+                                                for severity, status, number in cur.fetchall():
+                                                    severities[severity]=severities.get(severity,0)+number
+                                                    statuses[status]=statuses.get(status,0)+number
+                                                total = sum(statuses.values())
+                                                cur.execute('SELECT id,customer FROM alerts WHERE customer=ANY(%s) AND last_receive_time<=%s::timestamp ORDER BY last_receive_time DESC LIMIT 100',binds)
                                                 rows=cur.fetchall()
                                                 for n in ((10,) if args.smoke else (10,100)):
                                                     key=f'{role}/{n}'
@@ -232,8 +241,8 @@ def run(args, lab, env, admin, cmd, sql, unused, driver):
                                                     for _ in range(1 if args.smoke else 4):
                                                         data,ms=public_page(port,tokens[role],params)
                                                         if ([(a['id'],a['customer']) for a in data['alerts']] != [r[:2] for r in rows[:n]] or
-                                                                data['total']!=len(rows) or sum(data['statusCounts'].values())!=len(rows) or
-                                                                sum(data['severityCounts'].values())!=len(rows)):
+                                                                data['total']!=total or data['statusCounts']!=statuses or
+                                                                data['severityCounts']!=severities):
                                                             raise ValueError('Incorrect public list, scope, or counts')
                                                         if not rows and not data.pop('lastTime',None):
                                                             raise ValueError('Missing request-time timestamp on empty page')
@@ -258,7 +267,7 @@ def run(args, lab, env, admin, cmd, sql, unused, driver):
             finally:
                 cmd('dropdb','sample')
     return dict(driver=driver,application=source,variant=args.variant,paired=args.paired,wheel_sha256=wheel,postgres=cmd('postgres','--version'),
-                rows=args.rows,http_digests=signatures,site_loaders=sites,runs=output)
+                rows=args.rows,physical_size_and_limits=physical,http_digests=signatures,site_loaders=sites,runs=output)
 
 
 if __name__=='__main__':
@@ -267,7 +276,9 @@ if __name__=='__main__':
     parser.add_argument('--paired',action='store_true')
     parser.add_argument('--variant',choices=SOURCES,default='lateral')
     parser.add_argument('--smoke',action='store_true')
+    parser.add_argument('--rows',type=int,choices=(100000,1000000),default=100000)
     args=parser.parse_args()
-    args.rows=1000 if args.smoke else 100000
+    if args.smoke:
+        args.rows=1000
     with TemporaryDirectory(prefix='fp-page-') as lab:
         print(json.dumps(matrix(Path(lab),args,experiment=lambda *a:run(args,*a)),separators=(',',':')))

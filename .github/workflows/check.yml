@@ -1,16 +1,15 @@
-name: Coherent counts and rows on the public first page
+name: Qualify the chosen snapshot on PostgreSQL 18 and 19 through one million alerts
 on:
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   test:
-    strategy:
-      fail-fast: false
-      matrix:
-        counts: [ordinary, paired]
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    strategy:
+      matrix:
+        pg: [18, 19]
+    timeout-minutes: 40
     services:
       postgres:
         image: postgres:18.6-bookworm
@@ -45,19 +44,30 @@ jobs:
           FASTPATH_POSTGRES_SMOKE=1 python -I -m unittest discover -v -s fastpath_tests -p test_postgres_smoke.py
       - name: Install disposable lab tools
         run: |
+          # Official PostgreSQL Ubuntu repository, restricted to this disposable runner.
+          # https://www.postgresql.org/download/linux/ubuntu/
+          pg_key="$RUNNER_TEMP/pgdg-key.asc"
+          curl --fail --silent --show-error --location --proto '=https' \
+            https://www.postgresql.org/media/keys/ACCC4CF8.asc --output "$pg_key"
+          pg_fingerprint=$(gpg --batch --with-colons --show-keys "$pg_key" | awk -F: '$1=="pub"{p=1} $1=="fpr"&&p{print $10;p=0}')
+          test "$pg_fingerprint" = B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8
+          sudo install -m 0644 "$pg_key" /usr/share/keyrings/fastpath-pgdg.asc
+          echo 'deb [arch=amd64 signed-by=/usr/share/keyrings/fastpath-pgdg.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main' \
+            | sudo tee /etc/apt/sources.list.d/fastpath-pgdg.list >/dev/null
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends postgresql-16 pgbouncer
-      - name: Check coherent first pages across concurrent status updates
+          sudo apt-get install -y --no-install-recommends postgresql-${{ matrix.pg }} pgbouncer
+      - name: Exercise both PostgreSQL promotion directions
         env:
-          FASTPATH_PG_BINDIR: /usr/lib/postgresql/16/bin
-          COUNT_METHOD: ${{ matrix.counts }}
+          FASTPATH_HA_SMOKE: '1'
+          FASTPATH_PG_BINDIR: /usr/lib/postgresql/${{ matrix.pg }}/bin
+        run: .venv/bin/python -I -m unittest discover -v -s fastpath_tests -p test_pool_postgres.py
+      - name: Compare exact scalar snapshot and ordinary public pages at two cardinalities
+        env:
+          FASTPATH_PG_BINDIR: /usr/lib/postgresql/${{ matrix.pg }}/bin
           SOURCE_DATE_EPOCH: 1796256000
         run: |
           set -euo pipefail
-          for size in smoke full; do
-            opts=()
-            if [[ "$COUNT_METHOD" == paired ]]; then opts+=(--paired); fi
-            if [[ "$size" == smoke ]]; then opts+=(--smoke); fi
-            .venv/bin/python -I bench/count_page_snapshot.py --disposable-local --variant narrow "${opts[@]}" > "$RUNNER_TEMP/$size.json"
-            gzip -nc "$RUNNER_TEMP/$size.json" | base64 -w 512 | sed "s/^/FASTPATH_PAGE_${size^^}_GZIP /"
+          for rows in 100000 1000000; do
+            timeout 25m .venv/bin/python -I bench/count_page_snapshot.py --disposable-local --variant scalar --rows "$rows" > "$RUNNER_TEMP/$rows.json"
+            gzip -nc "$RUNNER_TEMP/$rows.json" | base64 -w 512 | sed "s/^/FASTPATH_SCALE_${rows}_GZIP /"
           done
