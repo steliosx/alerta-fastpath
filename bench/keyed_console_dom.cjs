@@ -2,6 +2,7 @@
 const assert = require('node:assert/strict');
 const cp = require('node:child_process');
 const fs = require('node:fs');
+const {createHash} = require('node:crypto');
 const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
@@ -63,6 +64,13 @@ async function browserTrial() {
         check(JSON.stringify([...tbody.rows].map(tr => tr.dataset.id)) === JSON.stringify(reordered), 'reorder/add/remove');
         check(button(newRow.id).disabled && !button(ids[4]).disabled, 'new status');
         result[size].focusAfterMove = document.activeElement === active && button(ids[4]) === active;
+        const changed = {...records[4], resource:'renamed-node', event:'different-alarm', severity:'critical'};
+        apply(reordered,[changed]);
+        const rendered = button(changed.id).closest('tr');
+        check(rendered.cells[0].dataset.severity === 'critical' && rendered.cells[0].textContent === 'critical' &&
+              rendered.cells[1].textContent === 'renamed-node' &&
+              button(changed.id).getAttribute('aria-label') === 'Acknowledge renamed-node different-alarm',
+              'severity styling or accessible button name');
         result[size].final = signature();
         apply(reordered, []);
         observer.takeRecords();
@@ -107,6 +115,8 @@ async function browserTrial() {
     await late;
     check(tbody.rows.length === 0 && document.getElementById('action-message').textContent==='' &&
           !authorization && writesSent === 2, 'previous-session response');
+    result.guards = {malformedOrderRejected:true, pendingBlocksSecondWrite:true, ambiguousBlocksSecondWrite:true,
+                     current204Unlocks:true, previousSessionResultDiscarded:true, signoutRetainedRows:tbody.rows.length};
     return result;
 }
 
@@ -128,7 +138,9 @@ async function main() {
     await new Promise(done => server.listen(0,'127.0.0.1',done));
     const temp = fs.mkdtempSync(path.join(os.tmpdir(),'keyed-desk-'));
     try {
-        const report = {base, browser:cp.execFileSync(chrome,['--version'],{encoding:'utf8'}).trim()};
+        const report = {base, browser:cp.execFileSync(chrome,['--version'],{encoding:'utf8'}).trim(),
+                        source_sha256:Object.fromEntries(Object.entries(js).map(([arm,buf]) =>
+                            [arm,createHash('sha256').update(buf).digest('hex')]))};
         for (const arm of Object.keys(js)) {
             const {stdout} = await run(chrome,['--headless','--disable-gpu','--disable-background-networking',
                 '--no-first-run','--disable-dev-shm-usage','--user-data-dir='+path.join(temp,arm),
