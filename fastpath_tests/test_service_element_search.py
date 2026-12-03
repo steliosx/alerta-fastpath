@@ -36,10 +36,12 @@ class ServiceSearchTests(unittest.TestCase):
             path = source_export / "alerta" / "views" / "queue.py"
             path.parent.mkdir(parents=True)
             path.write_text(original)
+            (source_export / 'alerta/app.wsgi').symlink_to('../deploy/app.wsgi')
             candidate = Path(tmp) / "candidate"
             trial.candidate_export(source_export, candidate)
             modified = (candidate / "alerta" / "views" / "queue.py").read_text()
             ast.parse(modified)
+            self.assertTrue((candidate / "alerta/app.wsgi").is_symlink())
             self.assertEqual(path.read_text(), original)
             self.assertEqual(modified.count("parts.append(SERVICE_SUBSTRING_SQL)"), 1)
             self.assertIn("public.trial_service_text(service) ILIKE", modified)

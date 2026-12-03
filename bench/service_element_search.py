@@ -203,7 +203,7 @@ def assert_original(views):
 
 def candidate_export(source, out):
     # Modify only the ephemeral export served by the candidate's actual HTTP handlers.
-    shutil.copytree(source, out)
+    shutil.copytree(source, out, symlinks=True)
     path = out / "alerta/views/queue.py"
     data = path.read_text()
     assert_original(data)
