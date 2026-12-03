@@ -1,8 +1,9 @@
-// Exercise two authenticated desks against a committed write whose response is lost.
+// Exercise two authenticated desks across distinct uncertain-write outcomes.
 const {chromium} = require(process.env.PLAYWRIGHT_CORE || 'playwright-core');
-const {readFileSync} = require('node:fs');
+const {existsSync, readFileSync} = require('node:fs');
+const {setTimeout: delay} = require('node:timers/promises');
 const assert = require('node:assert/strict');
-const {port, key, colleagueKey, rows, targetId, decoyId} = JSON.parse(readFileSync(0, 'utf8'));
+const {port, key, colleagueKey, rows, targetId, decoyId, lateWaitFile} = JSON.parse(readFileSync(0, 'utf8'));
 assert(Number.isInteger(port) && port > 0 && port < 65536);
 assert(key && colleagueKey && key !== colleagueKey);
 assert(targetId && decoyId && targetId !== decoyId);
@@ -43,6 +44,88 @@ function showsOnlyTarget({resource, id, status}) {
         displayed[0].children[1].textContent === resource && displayed[0].children[4].textContent === status;
 }
 
+async function holdFreshRead(page) {
+    // Buffer a real, complete response before pausing delivery to refresh().
+    // An AbortController cannot retract data already received by an adapter.
+    await page.evaluate(resource => {
+        const fetch = window.fetch;
+        window.fetch = async (input, init) => {
+            const url = new URL(input, location.href);
+            if (!url.pathname.endsWith('/queue/changes') || url.searchParams.get('resource') !== resource ||
+                    init?.method !== 'POST' || JSON.parse(init.body).snapshot !== null) {
+                return fetch(input, init);
+            }
+            window.fetch = fetch;
+            const response = await fetch(input, init);
+            const value = await response.json();
+            if (!response.ok || !value.reset || value.upserts?.length !== 1 || value.upserts[0].status !== 'open') {
+                throw new Error('Expected a successful open-row snapshot before the action');
+            }
+            const held = new Promise(resolve => { window.releaseOldDeskRead = resolve; });
+            response.json = async () => { await held; return value; };
+            return response;
+        };
+    }, currentResource);
+    await page.locator('#refresh').click();
+    await page.waitForFunction(() => typeof window.releaseOldDeskRead === 'function');
+}
+
+async function lateCommit(first, colleague, openTarget, ackTarget) {
+    stage = 'hold original ACK inside PostgreSQL until an explicit retry reaches the same row lock';
+    const {page} = first;
+    await page.locator('#query').fill(currentResource);
+    await page.waitForFunction(showsOnlyTarget, openTarget);
+    const path = '/alert/' + targetId + '/action';
+    let upstreamStatus;
+    await page.route('**/action', async route => {
+        if (upstreamStatus) return route.continue();
+        // Model a gateway timeout: the real upstream request outlives its client response.
+        upstreamStatus = route.fetch({timeout: 45_000}).then(response => response.status(), () => 0);
+        const deadline = Date.now() + 15_000;
+        while (!existsSync(lateWaitFile) && Date.now() < deadline) await delay(25);
+        assert(existsSync(lateWaitFile), 'Original UPDATE did not block inside PostgreSQL');
+        await route.fulfill({status: 504, body: ''});
+    });
+    const button = page.locator('#rows button');
+    await button.click();
+    await page.waitForFunction(() => document.querySelector('#action-message').textContent.includes('requires confirmation'));
+    await page.waitForFunction(() => document.querySelector('#rows button')?.disabled === false);
+    assert(await page.evaluate(showsOnlyTarget, openTarget));
+    assert(await colleague.page.evaluate(showsOnlyTarget, openTarget));
+    assert.deepEqual(first.writes, [path]);
+
+    stage = 'explicit retry after fresh open read while the first ACK can still commit';
+    const retry = page.waitForResponse(r => r.request().method() === 'PUT' && new URL(r.url()).pathname === path);
+    await button.click();
+    assert.equal((await retry).status(), 200);
+    assert.equal(await upstreamStatus, 200);
+    await page.waitForFunction(showsOnlyTarget, ackTarget);
+    await colleague.page.waitForFunction(showsOnlyTarget, ackTarget);
+    assert.deepEqual(first.writes, [path, path]);
+    assert.deepEqual(colleague.writes, []);
+    return {original_blocked_before_504: true, fresh_read_while_original_blocked: 'open',
+        explicit_retry_after_open_read: true, target_writers_blocked_before_release: 2,
+        upstream_success_responses: 2, total_action_requests: first.writes.length, colleague_reconciled: true};
+}
+
+async function checkOlderRefresh(page) {
+    stage = 'fail a refresh on an older page and recover on the same cursor';
+    await page.locator('#query').fill('');
+    await page.locator('#rows tr').nth(9).waitFor();
+    await page.locator('#older').click();
+    await page.waitForFunction(() => document.querySelector('#notice').textContent.startsWith('Older alerts'));
+    const rowIds = () => page.locator('#rows tr').evaluateAll(rows => rows.map(row => row.dataset.id));
+    const expected = await rowIds();
+    assert.equal(expected.length, 10);
+    const olderPattern = '**/alerts/queue?*';
+    await page.route(olderPattern, route => route.abort('failed'), {times: 1});
+    await page.locator('#refresh').click();
+    await page.waitForFunction(() => document.querySelector('#notice').textContent.includes('Select Refresh'));
+    await page.locator('#refresh').click();
+    await page.waitForFunction(() => document.querySelector('#notice').textContent.startsWith('Older alerts'));
+    assert.deepEqual(await rowIds(), expected);
+}
+
 async function run() {
     const browser = await chromium.launch({executablePath: process.env.CHROMIUM_PATH, chromiumSandbox: true,
         headless: true, args: ['--disable-background-networking', '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1']});
@@ -58,6 +141,7 @@ async function run() {
         const ackTarget = {...openTarget, status: 'ack'};
         await colleague.page.locator('#query').fill(currentResource);
         await colleague.page.waitForFunction(showsOnlyTarget, openTarget);
+        if (lateWaitFile) return {chromium: browser.version(), ...await lateCommit(first, colleague, openTarget, ackTarget)};
 
         const oldFetched = gate();
         const deliveredOld = gate();
@@ -124,12 +208,29 @@ async function run() {
         });
         const ackButton = page.locator('#rows button');
         const actionPath = '/alert/' + targetId + '/action';
+        await holdFreshRead(page);
         await ackButton.click();
         await page.waitForFunction(() => document.querySelector('#notice').textContent.includes('Queue refresh failed'));
         assert(failedRead);
         assert(await page.evaluate(showsOnlyTarget, openTarget));
         stage = 'keep acknowledgement disabled on the stale open row after a failed refresh';
         assert(await ackButton.isDisabled());
+        stage = 'deliver buffered pre-action response after reconciliation failed';
+        await page.evaluate(async () => {
+            window.releaseOldDeskRead();
+            delete window.releaseOldDeskRead;
+            await new Promise(done => setTimeout(done, 0));
+        });
+        assert(await ackButton.isDisabled());
+        // The stale handler could clear the underlying write guard without
+        // repainting. Simulate a queued click after bypassing the DOM guard.
+        const ignored = await ackButton.evaluate(button => {
+            button.disabled = false;
+            button.click();
+            button.disabled = true;
+            return button.isConnected; // an accepted click immediately renders a new button
+        });
+        assert(ignored, 'A read started before the failed action cleared its retry guard');
         releaseRetryRead.open();
         await page.waitForFunction(() => document.querySelector('#rows button')?.disabled === false);
         assert(await page.evaluate(showsOnlyTarget, openTarget));
@@ -163,12 +264,15 @@ async function run() {
         assert.deepEqual(forwarded, [200]);
         await page.unroute(actionPattern);
         await page.unroute(queuePattern);
+        await checkOlderRefresh(page);
         return {chromium: browser.version(), superseded_search_overwrites: 0,
             ambiguous_action_requests: forwarded.length, dropped_before_forward_requests: droppedBeforeForward,
             total_action_requests: first.writes.length + colleague.writes.length,
-            failed_reconciliation_kept_ack_disabled: true, explicit_retry_after_open_read: true,
+            failed_reconciliation_kept_ack_disabled: true, pre_action_response_preserved_retry_guard: true,
+            explicit_retry_after_open_read: true,
             reconciled_status: 'ack', observed_subsequent_unchanged_poll: true,
-            blocked_duplicate_while_reconciling: true, colleague_reconciled: true};
+            blocked_duplicate_while_reconciling: true, colleague_reconciled: true,
+            older_page_recovered_on_manual_refresh: true};
     } finally {
         releaseOld.open();
         releaseRetryRead.open();
