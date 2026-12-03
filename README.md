@@ -8,10 +8,10 @@ Fastpath is an independently maintained Python fork of Alerta 9.1.0 for teams th
 
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="./docs/images/confirmed-ack-whiteboard.png">
-  <img src="./docs/images/confirmed-ack-whiteboard.gif" alt="A whiteboard marker draws confirmed ACK p95 on a 0–450 ms ruler. Tuned Alerta took 418.5 and 407.1 ms. Fastpath took 13.5 and 24.8 ms." width="800">
+  <img src="./docs/images/confirmed-ack-whiteboard.gif" alt="Side-by-side p95 times to confirm an ACK. In run A, tuned Alerta took 418.5 ms and Fastpath took 13.5 ms. In run B, they took 407.1 and 24.8 ms respectively." width="800">
 </picture>
 
-The marker sketches each result in turn. Read the bars against the same millisecond scale in both runs. [Play the looping whiteboard GIF](docs/images/confirmed-ack-whiteboard.gif?raw=1) · [Still image](docs/images/confirmed-ack-whiteboard.png) · [Benchmark report](https://github.com/steliosx/alerta-fastpath/blob/1dbcf5e454ca5a986977bb13463dffb37db4c117/bench/results/2026-12-03-sustained-stock-desk.md)
+All four bars start together and stop at their measured p95. Playback runs 20× slower than real time so you can see when each finishes. [Watch the side-by-side comparison](docs/images/confirmed-ack-whiteboard.gif?raw=1) · [Still image](docs/images/confirmed-ack-whiteboard.png) · [Benchmark report](https://github.com/steliosx/alerta-fastpath/blob/1dbcf5e454ca5a986977bb13463dffb37db4c117/bench/results/2026-12-03-sustained-stock-desk.md)
 
 ### Four actions on the same busy desk
 
