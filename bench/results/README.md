@@ -2,6 +2,8 @@
 
 [Service-desk, WAN placement and essential integration benchmarks](2026-12-02-operator-shift.md)
 
+[Bulk acknowledgements on PostgreSQL](../../docs/operator-queue.md#following-a-bulk-action-to-completion) covers worker completion, API-key revocation, crash recovery and foreground latency during a 640-alert job.
+
 The [pooling and request-flow report](2026-12-02-pooling.md) compares eight authenticated operations on a capped laptop and a standard public GitHub runner. It includes query plans and the WAL cost of optional dashboard indexes.
 
 ## Bootstrap verification, 2 December 2026
