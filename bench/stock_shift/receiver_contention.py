@@ -89,10 +89,18 @@ def ack(start,seconds,port,credential,parent):
     begin=monotonic()
     try:
         code,doc=request(port,credential,'PUT',f'/alert/{parent}/action',{'action':'ack','text':ACK_TEXT})
-        row=doc.get('alert',{})
+        accepted=doc.get('status')=='ok'
     except (OSError,ValueError) as exc:
-        code,row=type(exc).__name__,{}
-    return {'http':code,'begin_ms':round(1000*(begin-start),3),'end_ms':round(1000*(monotonic()-start),3),
+        code,accepted=type(exc).__name__,False
+    finished=monotonic()
+    try:
+        read_code,readback=request(port,credential,'GET',f'/alert/{parent}')
+        row=readback.get('alert',{})
+    except (OSError,ValueError) as exc:
+        read_code,row=type(exc).__name__,{}
+    return {'http':code,'accepted':accepted,'begin_ms':round(1000*(begin-start),3),
+            'end_ms':round(1000*(finished-start),3),'read_http':read_code,
+            'confirmed_ms':round(1000*(monotonic()-start),3),
             'status':row.get('status'),'history':histories(row),'target_ok':row.get('id')==parent}
 
 
@@ -162,7 +170,8 @@ def reconcile(rows, streams, keys, ack_result, seeds, target, route):
                 completions[keys[c]].append((count,end,begin,receipt,c,seq,status,nack))
             if keys[c]==target and begin>ack_result['end_ms']:
                 check(status=='ack' and nack==1,'later submitted duplicate lost ACK')
-    check(ack_result['http']==200 and ack_result['target_ok'] and ack_result['status']=='ack' and ack_result['history']==1,
+    check(ack_result['http']==200 and ack_result['accepted'] and ack_result['read_http']==200
+          and ack_result['target_ok'] and ack_result['status']=='ack' and ack_result['history']==1,
           'operator ACK response or history')
     reordering={}
     for resource, parent in seeds.items():
