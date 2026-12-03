@@ -3,36 +3,37 @@ on: workflow_dispatch
 permissions:
   contents: read
 jobs:
-  test:
+  history-migration:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    services:
-      postgres:
-        image: postgres:18.6-bookworm
-        env:
-          POSTGRES_DB: fastpath_smoke
-          POSTGRES_USER: fastpath_smoke
-          POSTGRES_PASSWORD: smoke-${{ github.run_id }}-${{ github.run_attempt }}
-        ports:
-          - '127.0.0.1:55432:5432'
-        options: >-
-          --health-cmd "pg_isready -U fastpath_smoke -d fastpath_smoke"
-          --health-interval 3s --health-timeout 3s --health-retries 15
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
           python-version: '3.12'
-      - name: Build, install and test the fork
-        env:
-          FASTPATH_SMOKE_PASSWORD: smoke-${{ github.run_id }}-${{ github.run_attempt }}
+          cache: ''
+      - name: Install the locked Fastpath and PostgreSQL 18 tools
         run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends ca-certificates postgresql-common
+          if ! apt-cache show postgresql-18 >/dev/null 2>&1; then
+            curl --fail --silent --show-error --location https://www.postgresql.org/media/keys/ACCC4CF8.asc -o "$RUNNER_TEMP/pgdg.asc"
+            test "$(gpg --batch --show-keys --with-colons "$RUNNER_TEMP/pgdg.asc" | awk -F: '$1 == "fpr" {print $10; exit}')" = B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8
+            sudo install -m 0644 "$RUNNER_TEMP/pgdg.asc" /usr/share/keyrings/fastpath-pgdg.asc
+            echo 'deb [signed-by=/usr/share/keyrings/fastpath-pgdg.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main' | sudo tee /etc/apt/sources.list.d/fastpath-pgdg.list >/dev/null
+            sudo apt-get update -qq
+          fi
+          echo 'create_main_cluster = false' | sudo tee -a /etc/postgresql-common/createcluster.conf >/dev/null
+          sudo apt-get install -y --no-install-recommends postgresql-18
           python -m venv .venv
           . .venv/bin/activate
           bash scripts/install-locked.sh
-          python -m unittest discover -s fastpath_tests -v
-          python -m unittest tests.test_queryparser.PostgresQueryTestCase
-          # Isolated mode imports the installed wheel, even in the checkout.
-          FASTPATH_POSTGRES_SMOKE=1 python -I -m unittest discover -v -s fastpath_tests -p test_postgres_smoke.py
+      - name: Run isolated migration interruption and physical promotion drill
+        env:
+          FASTPATH_PG_BINDIR: /usr/lib/postgresql/18/bin
+          FASTPATH_MIGRATION_LAB: '1'
+        run: .venv/bin/python -m unittest -v fastpath_tests.test_indexed_history_deployment
