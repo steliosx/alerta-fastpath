@@ -51,6 +51,13 @@ def summarize(arm):
     def next_empty(at):
         return 0 if not at_time(outstanding, at) else round(next(t for t, n in outstanding if t > at and n == 0) - at, 2)
 
+    def interval(start, end):
+        finished = [b for b in arm['batches'] if start <= b['finish'] < end]
+        busy_slot_ms = sum(max(0, min(end, b['finish']) - max(start, b['dispatch'])) for b in arm['batches'])
+        return dict(acknowledged=sum(len(b['ids']) for b in finished),
+                    receipts_per_s=round(sum(len(b['ids']) for b in finished) * 1000 / (end - start), 2),
+                    occupied_slot_time_pct=round(100 * busy_slot_ms / (2 * (end - start)), 2))
+
     ranges = {'quiet_start': (0, 10000), 'busy': (10000, 22000), 'quiet_return': (22000, 32000),
               'quiet_last5': (27000, 32000), 'all': (0, 32000)}
     phases = {}
@@ -62,7 +69,8 @@ def summarize(arm):
                 urgent_n=len(arm['urgent']), overlap_stall=sum(z['dispatch'] < released and z['finish'] > acquired for z in arm['urgent']),
                 pause=pause, generic_deadline_misses=old['deadline_over_250'],
                 peak_outstanding=max(v for _, v in outstanding), peak_not_dispatched=max(v for _, v in waiting),
-                outstanding_on_release=at_time(outstanding, released), outstanding_at_quiet=at_time(outstanding, 22000),
+                outstanding_on_lock=at_time(outstanding, acquired), outstanding_on_release=at_time(outstanding, released),
+                window_12_to_15s=interval(12000,15000), window_19_to_22s=interval(19000,22000), outstanding_at_quiet=at_time(outstanding, 22000),
                 clear_pre_release_offers_ms=drain(released), clear_busy_offers_after_quiet_ms=round(max(0, max(ends[80:2080]) - 22000), 2),
                 next_empty_after_release_ms=next_empty(released), final_drain_ms=round(max(ends)-OFFERS[-1],2),
                 producer_jitter=old['generic_latencies']['jitter'],
