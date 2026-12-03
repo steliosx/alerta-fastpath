@@ -34,13 +34,14 @@ CREATE INDEX lab_parent_peak_tenant ON alerts (customer, {PEAK} DESC, id) WHERE 
 # NULL-time, genuine infinities, repeated occurrence IDs and wide ties include
 # offsets starting within a timestamp tie and pages past the end of a group.
 EDGES = f"""
-UPDATE alerts SET resource = 'wide-tie',
+UPDATE alerts SET resource = 'wide-tie', event = 'TieParent-' || id,
   history = ARRAY(SELECT ROW('repeat', 'Tie', 'major', 'open', j::text, 'tie', 'status',
                       CASE WHEN j < 61 THEN NULL WHEN j < 71 THEN 'infinity'::timestamp
                            WHEN j < 81 THEN '-infinity'::timestamp ELSE timestamp '2025-01-01' END,
                       NULL, NULL)::history FROM generate_series(1,101) j ORDER BY j)
  WHERE resource IN (SELECT 'node-' || i FROM generate_series(1,30) i);
-UPDATE alerts SET resource = 'equal-bound', history = ARRAY[ROW('repeat','Tie','major','open','one','tie','status',
+UPDATE alerts SET resource = 'equal-bound', event = 'BoundParent-' || id,
+  history = ARRAY[ROW('repeat','Tie','major','open','one','tie','status',
                                   'infinity'::timestamp,NULL,NULL)::history]
  WHERE resource IN (SELECT 'node-' || i FROM generate_series(31,90) i);
 UPDATE alerts SET history = ARRAY[NULL::history] WHERE resource = 'node-93';
