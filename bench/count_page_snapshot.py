@@ -23,7 +23,7 @@ from site_placement import delayed_pg_socket
 
 SCOPES = {'large': ['large'], 'quiet': ['quiet'], 'missing': ['absent']}
 CASES = ('large', 'quiet', 'missing')
-APP = '35e7ec99d3492b19b68e4f32ed45a3fa8d856f30'
+APP = '995739cf79ef7fc148889c4601f63e59f647cdb8'
 
 
 def public_page(port, token, params, marker=None):
@@ -56,7 +56,7 @@ def pause_after_query(lab):
         marker = request.headers.get('X-Disposable-Step') if has_request_context() else None
         if marker in ('open-to-closed','closed-to-open') and (
                 sql.lstrip().startswith('SELECT severity, status, GROUPING') or
-                sql.lstrip().startswith('WITH summary AS MATERIALIZED')):
+                sql.lstrip().startswith('WITH first_page_counts AS')):
             directory=Path(os.environ['LAB_PAUSES'])
             (directory/(marker+'.read')).touch(exist_ok=False)
             deadline=time.monotonic()+8
@@ -65,6 +65,32 @@ def pause_after_query(lab):
                 time.sleep(.01)
         return rows
     Backend._fetchall = read
+    from alerta.models.alert import Alert
+    mode = os.getenv('LAB_SITE_OVERRIDE')
+    if mode == 'model':
+        load = Alert.find_all
+        def site_load(*args, **kwargs):
+            result = load(*args, **kwargs)
+            for alert in result:
+                alert.tags = list(alert.tags or []) + ['site-list-loader']
+            return result
+        Alert.find_all = staticmethod(site_load)
+    elif mode == 'record':
+        convert = Alert.from_record
+        def site_convert(cls, row):
+            if 'ordinal' in row._fields:
+                raise ValueError('Site row converter received additional fields')
+            result = convert(row)
+            result.tags = list(result.tags or []) + ['site-row-converter']
+            return result
+        Alert.from_record = classmethod(site_convert)
+    elif mode == 'backend':
+        concrete = type(app.extensions['alerta.postgres'])
+        get_alerts = concrete.get_alerts
+        def site_get(db, *args, **kwargs):
+            records = get_alerts(db, *args, **kwargs)
+            return [r._replace(tags=list(r.tags or []) + ['site-backend']) for r in records]
+        concrete.get_alerts = site_get
 """
     entry.write_text(entry.read_text().replace('    return app', hook+'    return app'))
 
@@ -107,11 +133,25 @@ def summaries(cur):
                     WHERE dbid=(SELECT oid FROM pg_database WHERE datname=current_database())""")
     keys={'ordinary_counts':0,'combined':0}
     for query,calls in cur:
-        if query.lstrip().startswith('WITH summary AS MATERIALIZED'):
+        if query.lstrip().startswith('WITH first_page_counts AS'):
             keys['combined']+=calls
         elif query.lstrip().startswith('SELECT severity, status, GROUPING'):
             keys['ordinary_counts']+=calls
     return keys
+
+
+def verify_site_loaders(lab, product, env, admin, uri, token, cur):
+    profiles = {}
+    for mode, tag in [('model','site-list-loader'),('record','site-row-converter'),('backend','site-backend')]:
+        with lab_api(product, lab, dict(env, ONE_PAGE='on', LAB_SITE_OVERRIDE=mode), admin, uri) as port:
+            cur.execute('SELECT pg_stat_statements_reset()')
+            doc, _ = public_page(port, token, {'page-size':10, 'sort-by':'lastReceiveTime', 'to-date':joint.CUTOFF})
+            observed = summaries(cur)
+            if (len(doc['alerts']) != 10 or any(tag not in row['tags'] for row in doc['alerts'])
+                    or observed != {'ordinary_counts':1, 'combined':0}):
+                raise ValueError(f'Site loader {mode} did not retain the ordinary request path: {observed}')
+            profiles[mode] = observed
+    return profiles
 
 
 def run(args, lab, env, admin, cmd, sql, unused, driver):
@@ -131,6 +171,7 @@ def run(args, lab, env, admin, cmd, sql, unused, driver):
     tokens={k:joint.token(env,k) for k in SCOPES}
     output=[]
     signatures={}
+    sites={}
     for repeat in range(1 if args.smoke else 2):
         for indexed in ((False,True) if repeat==0 else (True,False)):
             cmd('createdb','-T','seed','sample')
@@ -142,6 +183,8 @@ def run(args, lab, env, admin, cmd, sql, unused, driver):
                 with closing(psycopg2.connect(uri,user=env['PGUSER'],password=env['PGPASSWORD'])) as conn:
                     conn.autocommit=True
                     with conn.cursor() as cur:
+                        if not sites:
+                            sites=verify_site_loaders(lab,product,env,admin,uri,tokens['large'],cur)
                         for rtt in ((0,) if args.smoke else (0,50)):
                             relay=delayed_pg_socket(lab/f'.s.PGSQL.{DB_PORT}',rtt) if rtt else nullcontext(None)
                             with relay as relay_port:
@@ -183,7 +226,7 @@ def run(args, lab, env, admin, cmd, sql, unused, driver):
             finally:
                 cmd('dropdb','sample')
     return dict(driver=driver,application=APP,wheel_sha256=wheel,postgres=cmd('postgres','--version'),
-                rows=args.rows,http_digests=signatures,runs=output)
+                rows=args.rows,http_digests=signatures,site_loaders=sites,runs=output)
 
 
 if __name__=='__main__':
