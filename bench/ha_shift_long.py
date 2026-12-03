@@ -583,8 +583,7 @@ def main():
                 configured_seconds=args.seconds,
                 application=APP,
             )
-        result["cleanup_status"] = "PASS"
-    args.summary.write_text(json.dumps(result, indent=2) + "\n")
+        args.summary.write_text(json.dumps(result, indent=2) + "\n")
         raise
     finally:
         journal.close()
