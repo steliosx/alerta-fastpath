@@ -629,6 +629,18 @@ class Backend(Database):
             return super().get_recent_alert_history(alert)
         return self._read_alert_history(alert, 1, 100, first_two=True)
 
+    def _transition_history_rows(self, select, bindings):
+        if type(self)._select_rows is Backend._select_rows and '_select_rows' not in vars(self):
+            # An ordinary psycopg2 cursor receives the whole SQL result before
+            # fetchmany(2). Three rows suffice to detect a tie at either boundary.
+            leading = self._select_rows(select + ' LIMIT 3 OFFSET 0', bindings)
+            if all(newer.update_time != older.update_time for newer, older in zip(leading, leading[1:])):
+                return leading[:2]
+
+        # A different PostgreSQL top-N sort can reorder tied entries. Keep the
+        # original statement and its fetch size when that changes the transition.
+        return self._select_rows(select + ' LIMIT 100 OFFSET 0', bindings, fetch_size=2)
+
     def _read_alert_history(self, alert, page, page_size, first_two=False):
         select = """
             SELECT resource, environment, service, "group", tags, attributes, origin, customer, h.*
@@ -642,9 +654,7 @@ class Backend(Database):
             limit=current_app.config['HISTORY_LIMIT']
         )
         if first_two:
-            # Keep the original SQL limit. A different top-N sort can reorder
-            # entries with equal update_time and alter the alarm transition.
-            rows = self._select_rows(select + ' LIMIT 100 OFFSET 0', vars(alert), fetch_size=2)
+            rows = self._transition_history_rows(select, vars(alert))
         else:
             rows = self._fetchall(select, vars(alert), limit=page_size, offset=(page - 1) * page_size)
         return [
