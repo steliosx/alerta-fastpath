@@ -60,7 +60,13 @@ def serve(product,lab,env,uri):
         cmd=[Path(sys.executable).parent/'gunicorn','--workers','1','--threads','4','--bind',f'fd://{sock.fileno()}','lab_app:create_app()']
         with daemon(cmd,api_env,lab,lab/'api.log',(sock.fileno(),)) as proc:
             port=sock.getsockname()[1]
-            wait_ready(proc,lambda:get(port,None,{'page-size':1})[0]==401)
+            try:
+                wait_ready(proc,lambda:get(port,None,{'page-size':1})[0]==401)
+            except RuntimeError:
+                messages=(lab/'pg.log').read_text().splitlines()
+                for line in [v for v in messages if 'FATAL:' in v or 'ERROR:' in v][-3:]:
+                    print(line.split('LOG:')[-1],file=sys.stderr)
+                raise
             yield port
 
 
@@ -175,6 +181,7 @@ def run(args,lab,env,admin,cmd,sql,_,driver):
     matrix_rows=[]
     exploratory=[]
     heldout=[]
+    schema={}
     for indexed in (False,True):
         cmd('createdb','-T','seed','sample')
         uri=db_url('sample',lab)
@@ -210,13 +217,28 @@ def run(args,lab,env,admin,cmd,sql,_,driver):
                         for rep,order in enumerate(((True,False),(False,True))):
                             for combined in order:
                                 active=dict(env,ONE_PAGE='on' if combined else 'off')
-                                with serve(product,lab,active,uri+'&'+urlencode({'options':f'-c statement_timeout={deadline}ms'})) as port:
+                                with serve(product,lab,active,uri+'&'+urlencode({'options':f'-cstatement_timeout={deadline}ms'})) as port:
                                     result=measure(port,tokens['busy'],cur,chosen,oracle[chosen],hashes,combined,timeout=deadline,n=12)
                                 heldout.append(dict(repeat=rep,combined=combined,case=chosen,timeout_ms=deadline,**result))
+                    else:
+                        sql('sample', """CREATE TYPE lab_import_severity AS ENUM ('critical','normal');
+                            ALTER TABLE alerts ALTER COLUMN severity TYPE lab_import_severity USING severity::lab_import_severity;
+                            ANALYZE alerts;""")
+                        case='wide-stable'
+                        oracle=truth(cur,case)
+                        _,limit,sort,params=CASES[case]
+                        for flag in (False,True):
+                            with serve(product,lab,dict(env,ONE_PAGE='on' if flag else 'off'),uri) as port:
+                                status,body,_,_=get(port,tokens['wide'],dict(params,**{'to-date':joint.CUTOFF,'sort-by':sort,'page-size':limit}))
+                            require(status==200 and len(body['alerts'])==100,'Custom enum smoke failed')
+                            if not flag:
+                                verify(body,case,oracle)
+                            schema['on' if flag else 'off']=dict(expected=oracle['sev'],actual=body['severityCounts'],
+                                expected_total=oracle['total'],actual_total=body['total'],names_match=body['severityCounts']==oracle['sev'])
         finally:
             cmd('dropdb','sample')
     return dict(harness=driver,application=APP,wheel_sha256=wheel,postgres=cmd('postgres','--version'),
-                rows=args.rows,cpus=len(os.sched_getaffinity(0)),digests=hashes,runs=matrix_rows,calibration=exploratory,deadlines=heldout)
+                rows=args.rows,cpus=len(os.sched_getaffinity(0)),digests=hashes,runs=matrix_rows,calibration=exploratory,deadlines=heldout,site_enum=schema)
 
 
 if __name__=='__main__':
