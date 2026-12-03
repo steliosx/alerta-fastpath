@@ -38,6 +38,24 @@ COMPOUND_INDEXES = {
     "coalesced_btree": "(environment,(coalesce(event,'')),(coalesce(resource,'')),end_time,start_time)",
 }
 COMPOUND_FILTER = "coalesce(event,'') IN ('',%(event)s) AND coalesce(resource,'') IN ('',%(resource)s)"
+PAIR = "ARRAY[event,resource]"
+PAIR_INDEXES = {
+    "stock": None,
+    "event_btree": INDEXES["event_btree"],
+    "array_index_only": f"(environment,({PAIR}),end_time,start_time)",
+    "array_lookup": f"(environment,({PAIR}),end_time,start_time)",
+}
+# An indexed pair has statistics on the combination itself. Independent per-column estimates
+# can be large even when no rule has both fields unqualified. Null array elements are supported.
+PAIR_FILTER = (
+    "("
+    + " OR ".join(
+        f"{PAIR} = ARRAY[{event}::text,{resource}::text]"
+        for event in ("NULL", "%(event)s")
+        for resource in ("NULL", "%(resource)s")
+    )
+    + ")"
+)
 START = datetime(2026, 1, 15, 12)
 HISTORICAL = datetime(2024, 2, 10, 12)
 HOUR = timedelta(hours=1)
@@ -108,12 +126,13 @@ def optimized_export(original, variant="interval"):
         "        if type(alert.create_time) is datetime and alert.create_time.tzinfo is None:\n"
         f'            select += " AND {SPAN} @> %(create_time)s::timestamp"\n'
     )
-    if variant == "coalesced":
-        # A legacy empty string shares the wildcard bucket. Its original equality predicate
-        # still decides whether it matches. Custom non-scalar objects use the shipped query.
+    if variant in ("coalesced", "array_lookup"):
+        # With the coalesced key an empty string shares the wildcard bucket; the original
+        # equality still decides the match. The array key distinguishes NULL from empty text.
+        prefilter = COMPOUND_FILTER if variant == "coalesced" else PAIR_FILTER
         extra = (
             "        if type(alert.event) in (str, type(None)) and type(alert.resource) in (str, type(None)):\n"
-            f'            select += " AND {COMPOUND_FILTER}"\n'
+            f'            select += " AND {prefilter}"\n'
         )
     elif variant != "interval":
         raise ValueError("Unknown disposable source variant")
@@ -388,22 +407,15 @@ def experiment(args, lab, env, admin, cmd, sql, baseline, driver):
         return closing(conn)
 
     ordinary = lab / "baseline"
-    ranged = lab / "interval"
-    shutil.copytree(ordinary, ranged, symlinks=True)
+    variant = {"compound": "coalesced", "pairs": "array_lookup"}.get(args.profile, "interval")
+    folder = lab / variant
+    shutil.copytree(ordinary, folder, symlinks=True)
     old = (ordinary / RELATIVE_BACKEND).read_text()
-    new = optimized_export(old)
-    (ranged / RELATIVE_BACKEND).write_text(new)
-    scopes = {"stock": lookup_callable(old), "interval": lookup_callable(new)}
-    sources = {"stock": ordinary, "interval": ranged}
-    texts = {"stock": old, "interval": new}
-    if args.compound:
-        folder = lab / "coalesced"
-        shutil.copytree(ordinary, folder, symlinks=True)
-        text = optimized_export(old, "coalesced")
-        (folder / RELATIVE_BACKEND).write_text(text)
-        scopes["coalesced"] = lookup_callable(text)
-        sources["coalesced"] = folder
-        texts["coalesced"] = text
+    modified = optimized_export(old, variant)
+    (folder / RELATIVE_BACKEND).write_text(modified)
+    texts = {"stock": old, variant: modified}
+    scopes = {name: lookup_callable(source) for name, source in texts.items()}
+    sources = {"stock": ordinary, variant: folder}
     keys = {}
     for tenant in ("west", "east"):
         keys[tenant] = command(
@@ -426,21 +438,19 @@ def experiment(args, lab, env, admin, cmd, sql, baseline, driver):
             lab,
         )
     phases = []
-    shapes = (
-        ("wildcard_overlap",) if (args.wildcard_overlap or args.compound) else ("retained", "overlapping")
-    )
-    cases = WILDCARD_CASES if (args.wildcard_overlap or args.compound) else CASES
-    rule_total = args.rules + (7 if (args.wildcard_overlap or args.compound) else 6)
-    indexes = COMPOUND_INDEXES if args.compound else INDEXES
-    sql_cases = cases + SQL_EDGE_CASES if args.compound else cases
-    if args.compound:
-        rule_total += 4
+    wildcard = args.profile != "retained"
+    field_controls = args.profile in ("compound", "pairs")
+    shapes = ("wildcard_overlap",) if wildcard else ("retained", "overlapping")
+    cases = WILDCARD_CASES if wildcard else CASES
+    indexes = {"compound": COMPOUND_INDEXES, "pairs": PAIR_INDEXES}.get(args.profile, INDEXES)
+    sql_cases = cases + SQL_EDGE_CASES if field_controls else cases
+    rule_total = args.rules + 6 + int(wildcard) + (4 if field_controls else 0)
     distributions = {}
     for shape in shapes:
         cmd("createdb", "-T", "seed", "rules")
         try:
             with connect("rules") as conn, conn.cursor() as cur:
-                install(shape, args.rules, cur, args.compound)
+                install(shape, args.rules, cur, field_controls)
                 cur.execute("SELECT count(*),count(*) FILTER (WHERE start_time>=end_time) FROM blackouts")
                 counts = cur.fetchone()
                 cur.execute(
@@ -459,7 +469,11 @@ def experiment(args, lab, env, admin, cmd, sql, baseline, driver):
                 for arm in arm_order(rep, indexes):
                     cmd("createdb", "-T", "rules", "shift")
                     try:
-                        mode = {"interval_gist": "interval", "coalesced_btree": "coalesced"}.get(arm, "stock")
+                        mode = {
+                            "interval_gist": "interval",
+                            "coalesced_btree": "coalesced",
+                            "array_lookup": "array_lookup",
+                        }.get(arm, "stock")
                         source = sources[mode]
                         with connect("shift") as conn, conn.cursor() as cur:
                             build = ddl(cur, indexes[arm])
@@ -512,16 +526,29 @@ def main():
     p.add_argument("--rules", type=int, choices=(1000, 100000), default=100000)
     p.add_argument("--samples", type=int, choices=(2, 24), default=24)
     p.add_argument("--repetitions", type=int, choices=(1, 2), default=2)
-    p.add_argument(
+    profiles = p.add_mutually_exclusive_group()
+    profiles.add_argument(
         "--wildcard-overlap",
-        action="store_true",
-        help="Run only the 40% wildcard-event overlapping distribution",
+        dest="profile",
+        action="store_const",
+        const="wildcard",
+        help="Use the 40% wildcard-event overlapping distribution",
     )
-    p.add_argument(
+    profiles.add_argument(
         "--compound",
-        action="store_true",
-        help="Compare compound event/resource B-trees on wildcard-heavy rules",
+        dest="profile",
+        action="store_const",
+        const="compound",
+        help="Compare compound event and resource B-trees on wildcard-heavy rules",
     )
+    profiles.add_argument(
+        "--array-lookup",
+        dest="profile",
+        action="store_const",
+        const="pairs",
+        help="Test nullable event/resource pairs on the same wildcard control",
+    )
+    p.set_defaults(profile="retained")
     args = p.parse_args()
     args.rows = 1000
     with TemporaryDirectory(prefix="fp-blackout-") as d:

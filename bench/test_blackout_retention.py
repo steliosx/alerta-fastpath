@@ -7,6 +7,7 @@ from blackout_retention import (
     arm_order,
     CASES,
     COMPOUND_FILTER,
+    PAIR_FILTER,
     SQL_EDGE_CASES,
     WILDCARD_CASES,
     emitted,
@@ -25,6 +26,7 @@ class BlackoutTest(unittest.TestCase):
         cls.stock = lookup_callable(text)
         cls.ranged = lookup_callable(optimized_export(text))
         cls.compound = lookup_callable(optimized_export(text, "coalesced"))
+        cls.pairs = lookup_callable(optimized_export(text, "array_lookup"))
 
     def test_additive_scope_and_time_predicate(self):
         for views in (False, True):
@@ -45,6 +47,13 @@ class BlackoutTest(unittest.TestCase):
                 self.assertEqual(params, candidate)
         custom = replace(CASES[0], event=object())
         self.assertEqual(emitted(self.stock, custom, True), emitted(self.compound, custom, True))
+
+    def test_joint_pair_predicate_keeps_all_wildcard_combinations(self):
+        self.assertEqual(PAIR_FILTER.count("ARRAY[event,resource] = ARRAY["), 4)
+        for c in WILDCARD_CASES + SQL_EDGE_CASES:
+            before, _ = emitted(self.stock, c, True)
+            query, _ = emitted(self.pairs, c, True)
+            self.assertEqual(before, query.replace(" AND " + PAIR_FILTER, ""))
 
     def test_plugin_aware_datetime_keeps_original(self):
         c = CASES[0]
