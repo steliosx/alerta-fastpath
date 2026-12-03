@@ -1,0 +1,53 @@
+{
+  "verdict": "PASS",
+  "profiles": [
+    {
+      "layout": "simultaneous",
+      "repetition": 1,
+      "verdict": "PASS",
+      "reconciled_provider_ids": 51,
+      "returned_201_effects": 50,
+      "withheld_201_effects": 1,
+      "replayed_pending": 48,
+      "confirmed_desk_actions": 267,
+      "uncertain_desk_actions_applied": 1,
+      "issues": []
+    },
+    {
+      "layout": "staggered",
+      "repetition": 1,
+      "verdict": "PASS",
+      "reconciled_provider_ids": 51,
+      "returned_201_effects": 50,
+      "withheld_201_effects": 1,
+      "replayed_pending": 48,
+      "confirmed_desk_actions": 284,
+      "uncertain_desk_actions_applied": 1,
+      "issues": []
+    },
+    {
+      "layout": "staggered",
+      "repetition": 2,
+      "verdict": "PASS",
+      "reconciled_provider_ids": 51,
+      "returned_201_effects": 50,
+      "withheld_201_effects": 1,
+      "replayed_pending": 48,
+      "confirmed_desk_actions": 282,
+      "uncertain_desk_actions_applied": 2,
+      "issues": []
+    },
+    {
+      "layout": "simultaneous",
+      "repetition": 2,
+      "verdict": "PASS",
+      "reconciled_provider_ids": 51,
+      "returned_201_effects": 50,
+      "withheld_201_effects": 1,
+      "replayed_pending": 48,
+      "confirmed_desk_actions": 257,
+      "uncertain_desk_actions_applied": 1,
+      "issues": []
+    }
+  ]
+}

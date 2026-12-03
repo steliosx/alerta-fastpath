@@ -1,8 +1,13 @@
+from copy import deepcopy
+import gzip
+import json
+from pathlib import Path
 from socket import SHUT_RDWR
 import unittest
 from unittest.mock import Mock, patch
 from contextlib import ExitStack
 from app_path_fault import Fault
+from audit_ha_app_link import audit
 from ha_app_link import EdgeLab, phase
 from ha_topology import Topology
 
@@ -60,3 +65,39 @@ class LinkTest(unittest.TestCase):
         self.assertEqual(phase(31, 35, 10, 20, 30, 40, 50), "sender_reconnect")
         self.assertEqual(phase(41, 46, 10, 20, 30, 40, 50), "desk_recovery")
         self.assertEqual(phase(51, 52, 10, 20, 30, 40, 50), "after")
+
+
+class EvidenceTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        file = (
+            Path(__file__).with_name("results")
+            / "2026-12-03-ha-app-link-rehearsal.json.gz"
+        )
+        with gzip.open(file, "rt") as stream:
+            cls.first, cls.second = json.load(stream)["profiles"]
+
+    def test_original_rehearsal_retains_its_failed_readiness_verdict(self):
+        self.assertEqual(audit(self.first)["issues"], ["failed driver gate"])
+        self.assertEqual(audit(self.second)["verdict"], "PASS")
+
+    def test_validator_detects_equal_but_duplicated_two_member_rows(self):
+        forged = deepcopy(self.second)
+        for site in ("a", "b"):
+            forged["member_sender_rows"][site][0][5] += 1
+        self.assertIn(
+            "provider row does not contain exactly one aligned effect",
+            audit(forged)["issues"],
+        )
+
+    def test_validator_rejects_reissued_ambiguous_sender(self):
+        forged = deepcopy(self.second)
+        first = next(
+            r
+            for r in forged["raw_deliveries"]
+            if r["receipt"]["provider_id"] == forged["withheld_sender_provider_id"]
+        )
+        forged["raw_deliveries"].append(deepcopy(first))
+        self.assertIn(
+            "withheld 201 repeated or reported to client", audit(forged)["issues"]
+        )
