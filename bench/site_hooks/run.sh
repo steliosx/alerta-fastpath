@@ -28,8 +28,9 @@ for arm in control candidate; do
   "$rig/build/bin/python" -m pip wheel --quiet --no-index --no-deps --no-build-isolation -w "$destination" "$src"
   wheel=("$destination"/alerta_fastpath-*.whl)
   python -m venv "$venv"
+  "$venv/bin/python" -m pip install --quiet --no-deps --require-hashes -r "$src/locks/build.txt"
   "$venv/bin/python" -m pip install --quiet --no-deps --require-hashes --no-build-isolation \
-    -r "$src/locks/build.txt" -r "$src/locks/runtime.txt" -r "$src/locks/server.txt"
+    -r "$src/locks/runtime.txt" -r "$src/locks/server.txt"
   "$venv/bin/python" -m pip install --quiet --no-deps --no-index "${wheel[0]}" "${plugin[0]}"
   "$venv/bin/python" -m pip check
   (cd "$rig" && "$venv/bin/python" -I "$repo/bench/site_hooks/trial.py" --disposable-local \

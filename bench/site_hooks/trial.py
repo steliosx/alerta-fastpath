@@ -1,7 +1,6 @@
 """Qualify installed application and site wheels over Gunicorn and private PostgreSQL."""
 
 import argparse
-from collections import Counter
 from contextlib import contextmanager
 import hashlib
 from http.client import HTTPConnection
@@ -132,7 +131,6 @@ FASTPATH_OPERATOR_REPLAY_ACK = True
 FASTPATH_SKIP_UNCHANGED_ACTION_METADATA = {skip!r}
 FASTPATH_POOL_SIZE = 2
 """)
-    # Distinct mtime for file-based configuration is unnecessary; each WSGI process starts fresh.
 
 
 def check_trace(records, step, stages, event, actor, tenant, ident_, committed_status):
@@ -150,7 +148,6 @@ def check_trace(records, step, stages, event, actor, tenant, ident_, committed_s
 def exercise(lab, env, candidate):
     url = env['DATABASE_URL']
     log = Path(env['SITE_TRACE'])
-    configs = [(PLUGINS, True, candidate)]
     keys = {}
     for tenant, who in (('west', WEST), ('east', EAST)):
         keys[tenant] = run([str(Path(sys.executable).with_name('alertad')), 'key', '--force', '--username', who,
