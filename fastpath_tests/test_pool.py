@@ -172,6 +172,19 @@ class PoolTest(unittest.TestCase):
                         else:
                             self.assertNotIn('target_session_attrs', call.kwargs)
 
+    def test_history_tokenizer_registration_is_explicit_and_schema_local(self):
+        from alerta.database.backends.postgres.history_cast import HistoryCaster
+
+        for setting in (False, 'true', True):
+            with self.subTest(setting=setting):
+                connection = fake_connection()
+                with patch('psycopg2.connect', return_value=connection), patch(
+                    'alerta.database.backends.postgres.base.register_composite'
+                ) as register:
+                    self.app(FASTPATH_POOL_SIZE=0, FASTPATH_HISTORY_TOKENIZER=setting, DATABASE_SCHEMA='west')
+                    kwargs = {'factory': HistoryCaster} if setting is True else {}
+                    register.assert_called_once_with('west.history', connection, **kwargs)
+
     def test_context_free_direct_calls_require_an_unambiguous_destination(self):
         backend = Backend()
         first = Flask('alerta')
