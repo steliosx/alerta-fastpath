@@ -5,6 +5,10 @@ permissions:
   contents: read
 jobs:
   test:
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [lateral, scalar]
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     services:
@@ -46,11 +50,13 @@ jobs:
       - name: Check coherent first pages across concurrent status updates
         env:
           FASTPATH_PG_BINDIR: /usr/lib/postgresql/16/bin
+          PAGE_VARIANT: ${{ matrix.variant }}
+          SOURCE_DATE_EPOCH: 1796256000
         run: |
           set -euo pipefail
           for size in smoke full; do
             opts=()
             if [[ "$size" == smoke ]]; then opts+=(--smoke); fi
-            .venv/bin/python -I bench/count_page_snapshot.py --disposable-local "${opts[@]}" > "$RUNNER_TEMP/$size.json"
+            .venv/bin/python -I bench/count_page_snapshot.py --disposable-local --variant "$PAGE_VARIANT" "${opts[@]}" > "$RUNNER_TEMP/$size.json"
             gzip -nc "$RUNNER_TEMP/$size.json" | base64 -w 512 | sed "s/^/FASTPATH_PAGE_${size^^}_GZIP /"
           done

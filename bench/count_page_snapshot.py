@@ -23,7 +23,8 @@ from site_placement import delayed_pg_socket
 
 SCOPES = {'large': ['large'], 'quiet': ['quiet'], 'missing': ['absent']}
 CASES = ('large', 'quiet', 'missing')
-APP = '995739cf79ef7fc148889c4601f63e59f647cdb8'
+SOURCES = {'lateral':'981d79156a5aa6af3fffa62d455322ab1194c180',
+           'scalar':'8a3dc6ee93218a8cb7a207516fdb227d637d58c6'}
 
 
 def public_page(port, token, params, marker=None):
@@ -54,6 +55,27 @@ def pause_after_query(lab):
     def read(db, sql, bindings, *args, **kwargs):
         rows = original(db, sql, bindings, *args, **kwargs)
         marker = request.headers.get('X-Disposable-Step') if has_request_context() else None
+        if marker in ('plan-large','plan-quiet','plan-missing'):
+            import json
+            stmt=sql.lstrip()
+            if stmt.startswith('SELECT severity, status, GROUPING'):
+                kind='counts'
+            elif stmt.startswith('WITH first_page_counts AS'):
+                kind='combined'
+            elif stmt.startswith('SELECT id, resource, event, environment'):
+                kind='list'
+            else:
+                return rows
+            explain = 'EXPLAIN (ANALYZE, BUFFERS, TIMING OFF, FORMAT JSON) '+sql
+            plan = original(db, explain, bindings, *args, **kwargs)[0][0][0]
+            def describe(node):
+                keys=('Node Type','Parent Relationship','Subplan Name','Actual Rows','Actual Loops',
+                      'Workers Planned','Workers Launched','Shared Hit Blocks','Shared Read Blocks',
+                      'Temp Read Blocks','Temp Written Blocks','Sort Method','Index Name','Plan Width')
+                return {**{k:node[k] for k in keys if k in node},
+                        'children':[describe(n) for n in node.get('Plans',[])]}
+            output=Path(os.environ['LAB_PAUSES'])/(marker+'-'+kind+'.json')
+            output.write_text(json.dumps({'ms':plan['Execution Time'],'plan':describe(plan['Plan'])}))
         if marker in ('open-to-closed','closed-to-open') and (
                 sql.lstrip().startswith('SELECT severity, status, GROUPING') or
                 sql.lstrip().startswith('WITH first_page_counts AS')):
@@ -156,7 +178,8 @@ def verify_site_loaders(lab, product, env, admin, uri, token, cur):
 
 
 def run(args, lab, env, admin, cmd, sql, unused, driver):
-    product, wheel = install(lab, APP)
+    source = SOURCES[args.variant]
+    product, wheel = install(lab, source)
     sql('seed', "ALTER SYSTEM SET shared_preload_libraries='pg_stat_statements'")
     cmd('pg_ctl','-D',lab/'pg','-l',lab/'pg.log','-w','restart')
     sql('seed', """CREATE EXTENSION pg_stat_statements;
@@ -220,19 +243,26 @@ def run(args, lab, env, admin, cmd, sql, unused, driver):
                                             observed=summaries(cur)
                                             if (observed['combined']>0) != combined or (observed['ordinary_counts']>0)==combined:
                                                 raise ValueError(f'Wrong recorded statements: {observed}')
+                                            plans={}
+                                            if rtt==0:
+                                                for role in CASES:
+                                                    public_page(port,tokens[role],{'page-size':10,'sort-by':'lastReceiveTime','to-date':joint.CUTOFF},'plan-'+role)
+                                                    types = ('combined',) if combined else ('counts','list')
+                                                    plans[role]={name:json.loads((Path(barrier)/f'plan-{role}-{name}.json').read_text()) for name in types}
                                             changed=synchronized_changes(port,tokens['large'],cur,Path(barrier),combined)
                                             cur.execute("UPDATE alerts SET status='open' WHERE resource='snapshot-canary'")
                                         output.append(dict(repeat=repeat+1,indexed=indexed,rtt_ms=rtt,combined=combined,
-                                                           samples_ms=timings,statements=observed,concurrent=changed))
+                                                           samples_ms=timings,statements=observed,concurrent=changed,plans=plans))
             finally:
                 cmd('dropdb','sample')
-    return dict(driver=driver,application=APP,wheel_sha256=wheel,postgres=cmd('postgres','--version'),
+    return dict(driver=driver,application=source,variant=args.variant,wheel_sha256=wheel,postgres=cmd('postgres','--version'),
                 rows=args.rows,http_digests=signatures,site_loaders=sites,runs=output)
 
 
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--disposable-local',required=True,action='store_true')
+    parser.add_argument('--variant',choices=SOURCES,default='lateral')
     parser.add_argument('--smoke',action='store_true')
     args=parser.parse_args()
     args.rows=1000 if args.smoke else 100000
