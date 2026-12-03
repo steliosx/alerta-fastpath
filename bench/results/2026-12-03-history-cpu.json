@@ -1,0 +1,288 @@
+{
+  "source": {
+    "before": "cb880710ed2f52d8bc55cb03495acf52d803f66c",
+    "after": "5e6c99290b54c6cfe1d78c49a392026fd789bf09"
+  },
+  "python": "3.12.16",
+  "bson_installed": false,
+  "rows": 1000,
+  "timing": "process CPU, warmed, three samples per isolated process in ABBA order; synthetic decoded rows, real PostgreSQL Record mapping, RichHistory, URL resolution and Flask AlertaJsonProvider. No HTTP, database, driver parsing or concurrency.",
+  "layouts": {
+    "request_prefix": {
+      "arms": {
+        "before": {
+          "samples": [
+            {
+              "db_record_to_model_ms": 4.971242,
+              "model_serialize_ms": 8.949797,
+              "jsonify_ms": 67.516982,
+              "total_ms": 81.438021
+            },
+            {
+              "db_record_to_model_ms": 5.954027,
+              "model_serialize_ms": 10.944338,
+              "jsonify_ms": 56.633369,
+              "total_ms": 73.531734
+            },
+            {
+              "db_record_to_model_ms": 4.959372,
+              "model_serialize_ms": 6.94928,
+              "jsonify_ms": 64.459258,
+              "total_ms": 76.36791
+            },
+            {
+              "db_record_to_model_ms": 4.967215,
+              "model_serialize_ms": 7.963011,
+              "jsonify_ms": 52.509047,
+              "total_ms": 65.439273
+            },
+            {
+              "db_record_to_model_ms": 4.969481,
+              "model_serialize_ms": 7.947692,
+              "jsonify_ms": 53.423245,
+              "total_ms": 66.340418
+            },
+            {
+              "db_record_to_model_ms": 4.959733,
+              "model_serialize_ms": 6.949462,
+              "jsonify_ms": 55.452023,
+              "total_ms": 67.361218
+            }
+          ],
+          "median_cpu_ms": {
+            "db_record_to_model_ms": 4.968348000000001,
+            "model_serialize_ms": 7.9553515,
+            "jsonify_ms": 56.042696,
+            "total_ms": 70.44647599999999
+          },
+          "profile_sites": {
+            "<frozen importlib._bootstrap>:_find_and_load_unlocked": {
+              "calls": 990,
+              "profiled_cumulative_ms": 216.284
+            },
+            "parse.py:urljoin": {
+              "calls": 1000,
+              "profiled_cumulative_ms": 52.764
+            },
+            "history.py:from_record": {
+              "calls": 1000,
+              "profiled_cumulative_ms": 25.887
+            },
+            "response.py:absolute_url": {
+              "calls": 1000,
+              "profiled_cumulative_ms": 75.617
+            },
+            "format.py:iso8601": {
+              "calls": 990,
+              "profiled_cumulative_ms": 7.946
+            }
+          }
+        },
+        "after": {
+          "samples": [
+            {
+              "db_record_to_model_ms": 4.975815,
+              "model_serialize_ms": 7.957965,
+              "jsonify_ms": 8.964472,
+              "total_ms": 21.898252
+            },
+            {
+              "db_record_to_model_ms": 5.965877,
+              "model_serialize_ms": 8.939595,
+              "jsonify_ms": 10.957937,
+              "total_ms": 25.863409
+            },
+            {
+              "db_record_to_model_ms": 4.980389,
+              "model_serialize_ms": 7.963537,
+              "jsonify_ms": 9.935459,
+              "total_ms": 22.879385
+            },
+            {
+              "db_record_to_model_ms": 4.965617,
+              "model_serialize_ms": 7.955895,
+              "jsonify_ms": 8.963892,
+              "total_ms": 21.885404
+            },
+            {
+              "db_record_to_model_ms": 4.975986,
+              "model_serialize_ms": 6.970211,
+              "jsonify_ms": 9.956998,
+              "total_ms": 21.903195
+            },
+            {
+              "db_record_to_model_ms": 4.968098,
+              "model_serialize_ms": 6.945879,
+              "jsonify_ms": 8.955339,
+              "total_ms": 20.869316
+            }
+          ],
+          "median_cpu_ms": {
+            "db_record_to_model_ms": 4.9759005,
+            "model_serialize_ms": 7.95693,
+            "jsonify_ms": 9.449965500000001,
+            "total_ms": 21.900723499999998
+          },
+          "profile_sites": {
+            "parse.py:urljoin": {
+              "calls": 1000,
+              "profiled_cumulative_ms": 59.727
+            },
+            "history.py:from_record": {
+              "calls": 1000,
+              "profiled_cumulative_ms": 23.886
+            },
+            "response.py:absolute_url": {
+              "calls": 1000,
+              "profiled_cumulative_ms": 73.674
+            },
+            "format.py:iso8601": {
+              "calls": 990,
+              "profiled_cumulative_ms": 8.936
+            }
+          }
+        }
+      },
+      "wire_sha256": "9e1ddfd2d335343d2c55425dc6719a5ac1dccff212a20f95ed55f027fedd36e9",
+      "wire_bytes": 566815
+    },
+    "custom_base": {
+      "arms": {
+        "before": {
+          "samples": [
+            {
+              "db_record_to_model_ms": 3.967502,
+              "model_serialize_ms": 6.972357,
+              "jsonify_ms": 54.474491,
+              "total_ms": 65.41435
+            },
+            {
+              "db_record_to_model_ms": 4.916753,
+              "model_serialize_ms": 6.935689,
+              "jsonify_ms": 53.648807,
+              "total_ms": 65.501249
+            },
+            {
+              "db_record_to_model_ms": 4.946012,
+              "model_serialize_ms": 6.9239,
+              "jsonify_ms": 53.518334,
+              "total_ms": 65.388246
+            },
+            {
+              "db_record_to_model_ms": 3.977146,
+              "model_serialize_ms": 6.963466,
+              "jsonify_ms": 55.478011,
+              "total_ms": 66.418623
+            },
+            {
+              "db_record_to_model_ms": 5.935769,
+              "model_serialize_ms": 6.916964,
+              "jsonify_ms": 55.411401,
+              "total_ms": 68.264134
+            },
+            {
+              "db_record_to_model_ms": 3.966758,
+              "model_serialize_ms": 6.930647,
+              "jsonify_ms": 55.510435,
+              "total_ms": 66.40784
+            }
+          ],
+          "median_cpu_ms": {
+            "db_record_to_model_ms": 4.4469495,
+            "model_serialize_ms": 6.933168,
+            "jsonify_ms": 54.942946,
+            "total_ms": 65.9545445
+          },
+          "profile_sites": {
+            "<frozen importlib._bootstrap>:_find_and_load_unlocked": {
+              "calls": 990,
+              "profiled_cumulative_ms": 221.029
+            },
+            "parse.py:urljoin": {
+              "calls": 1000,
+              "profiled_cumulative_ms": 52.598
+            },
+            "history.py:from_record": {
+              "calls": 1000,
+              "profiled_cumulative_ms": 25.886
+            },
+            "response.py:absolute_url": {
+              "calls": 1000,
+              "profiled_cumulative_ms": 58.559
+            },
+            "format.py:iso8601": {
+              "calls": 990,
+              "profiled_cumulative_ms": 11.834
+            }
+          }
+        },
+        "after": {
+          "samples": [
+            {
+              "db_record_to_model_ms": 4.953832,
+              "model_serialize_ms": 6.964644,
+              "jsonify_ms": 9.940819,
+              "total_ms": 21.859295
+            },
+            {
+              "db_record_to_model_ms": 4.957673,
+              "model_serialize_ms": 5.971197,
+              "jsonify_ms": 8.960187,
+              "total_ms": 19.889057
+            },
+            {
+              "db_record_to_model_ms": 3.976969,
+              "model_serialize_ms": 6.965513,
+              "jsonify_ms": 9.961526,
+              "total_ms": 20.904008
+            },
+            {
+              "db_record_to_model_ms": 3.982499,
+              "model_serialize_ms": 7.936513,
+              "jsonify_ms": 9.93682,
+              "total_ms": 21.855832
+            },
+            {
+              "db_record_to_model_ms": 4.976103,
+              "model_serialize_ms": 6.968208,
+              "jsonify_ms": 8.948732,
+              "total_ms": 20.893043
+            },
+            {
+              "db_record_to_model_ms": 3.984945,
+              "model_serialize_ms": 6.970912,
+              "jsonify_ms": 8.95867,
+              "total_ms": 19.914527
+            }
+          ],
+          "median_cpu_ms": {
+            "db_record_to_model_ms": 4.4693885,
+            "model_serialize_ms": 6.966860499999999,
+            "jsonify_ms": 9.448503500000001,
+            "total_ms": 20.898525499999998
+          },
+          "profile_sites": {
+            "parse.py:urljoin": {
+              "calls": 1000,
+              "profiled_cumulative_ms": 46.789
+            },
+            "history.py:from_record": {
+              "calls": 1000,
+              "profiled_cumulative_ms": 22.896
+            },
+            "response.py:absolute_url": {
+              "calls": 1000,
+              "profiled_cumulative_ms": 53.766
+            },
+            "format.py:iso8601": {
+              "calls": 990,
+              "profiled_cumulative_ms": 5.962
+            }
+          }
+        }
+      },
+      "wire_sha256": "aad106d3e7f091f25093a5ec6e38a793aebb0747256441f4db85fa347ca0270e",
+      "wire_bytes": 573815
+    }
+  }
+}

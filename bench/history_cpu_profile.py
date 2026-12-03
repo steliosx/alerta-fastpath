@@ -3,7 +3,6 @@
 import argparse
 import cProfile
 from datetime import datetime, timedelta, timezone
-from functools import partial
 from hashlib import sha256
 import importlib.util
 import json
