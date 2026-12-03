@@ -99,3 +99,19 @@ PostgreSQL chose the resource/event trigram indexes for the selective 3- and 9-c
 ## Continuing a bulk ACK after a row lock timeout
 
 A real PostgreSQL lock on the first of two west-site alerts reproduced the worker’s failure. The previous worker left both alerts open. With per-item rollback the worker acknowledged the second alert and reported one failure in the two-item task. The locked alert and both east-site controls stayed untouched in all four combinations of direct or pooled worker connections and full-row or ID selection. This exercises a recoverable SQL error on a live connection. [Five-arm PostgreSQL and Celery results](../bench/results/2026-12-03-bulk-lock-timeout-laptop.json)
+
+## Avoiding repeated metadata writes during ACK
+
+An operator ACK can pass through both an action hook and a status hook. With the built-in handlers, each can write back tags and attributes that already match PostgreSQL. `FASTPATH_SKIP_UNCHANGED_ACTION_METADATA` lets these hooks skip the write after checking the exact alert, tenant and current values. It defaults to false. The existing write path still handles custom routing, unknown plugins, attribute cleanup, multiple tags, or legacy IDs with matching prefixes. The flag affects observable UPDATE traffic, so installations with database triggers that act on every UPDATE need their own compatibility check.
+
+A PostgreSQL 18.6 laptop trial used a four-connection native API pool, one direct-connected Celery worker, 640 bulk alerts, and a foreground desk acknowledging its own alerts. The four arms alternated the setting off, on, on and off, and reversed the idle and loaded phases halfway through. Each arm verified status, history, operator identity, tags, attributes and tenant controls.
+
+| Measurement per arm | Off (two repetitions) | On (two repetitions) |
+| --- | ---: | ---: |
+| Alert row updates | 5,300 / 5,300 | 2,820 / 2,820 |
+| Idle desk ACK median | 70.7 / 69.3 ms | 34.4 / 35.6 ms |
+| Desk ACK median during bulk work | 125.4 / 126.7 ms | 56.5 / 58.2 ms |
+| Desk ACK p95 during bulk work | 161.7 / 147.2 ms | 132.3 / 139.3 ms |
+| Bulk completion, observed | 53.26 / 53.56 s | 29.97 / 31.40 s |
+
+One third of the fixture had two tags and exercised the fallback. Each loaded median and p95 uses 144 requests known to overlap worker progress. The desk and bulk worker touched distinct alerts. Whole-cluster WAL ranged from 3.05 to 4.50 MB and varied substantially between control repetitions. These runs support trying the flag on similar workloads. Measure your own shared-alert contention, table size and tag distribution before enabling it. [Machine-readable samples and persisted row counts](../bench/results/2026-12-03-ack-metadata-native.json)
