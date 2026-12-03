@@ -55,10 +55,14 @@ def find_receipt(db, identifier, customers, scope):
         WITH detail_capability AS ({CAPABILITY}), hits AS (
             SELECT id FROM ({bounded}) AS eligible
              WHERE (SELECT ok FROM detail_capability) LIMIT 2
+        ), resolution AS (
+            SELECT min(id) AS id, count(*) AS matches FROM hits
         )
-        SELECT a.* FROM hits JOIN alerts a ON a.id=hits.id WHERE {scope}
+        SELECT a.* FROM resolution r JOIN alerts a ON a.id=r.id
+         WHERE r.matches=1 AND {scope}
         UNION ALL
-        SELECT (NULL::alerts).* WHERE NOT (SELECT ok FROM detail_capability)
+        SELECT (NULL::alerts).* FROM resolution
+         WHERE matches>1 OR NOT (SELECT ok FROM detail_capability)
     """
     rows = db._fetchall(query, {'normalized': identifier.lower(), 'pattern': '^' + identifier,
                                 'customers': customers})
@@ -66,6 +70,6 @@ def find_receipt(db, identifier, customers, scope):
         return None
     if len(rows) == 1 and getattr(rows[0], 'id', None) is not None:
         return rows[0]
-    # The ordinary unrestricted query supplies the installation's answer for
-    # ambiguous regex matches. The NULL row signals an ineligible schema.
+    # A NULL row signals ambiguity or an ineligible schema. Only the ordinary
+    # scoped lookup loads the actual alert body when several parents match.
     return NotImplemented
