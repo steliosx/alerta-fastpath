@@ -126,24 +126,24 @@ def emitted(scope, case, views):
 def install(shape, size, cur):
     historical_start = "timestamp '2023-01-01' + i * interval '13 minutes'"
     if shape == "overlapping":
-        start = f"CASE WHEN i%10 < 8 THEN timestamp '2023-01-01' ELSE {historical_start} END"
+        start = f"CASE WHEN mod(i,10) < 8 THEN timestamp '2023-01-01' ELSE {historical_start} END"
         end = (
-            f"CASE WHEN i%10 < 8 THEN timestamp '2028-01-01' ELSE {historical_start} + interval '3 hours' END"
+            f"CASE WHEN mod(i,10) < 8 THEN timestamp '2028-01-01' ELSE {historical_start} + interval '3 hours' END"
         )
     else:
         # Mostly completed windows, plus scheduled and currently active rules.
         start = (
-            f"CASE WHEN i%20=0 THEN timestamp '2026-01-20' + (i%400)*interval '1 hour' "
-            f"WHEN i%100=1 THEN timestamp '2026-01-15 11:30' ELSE {historical_start} END"
+            f"CASE WHEN mod(i,20)=0 THEN timestamp '2026-01-20' + (mod(i,400))*interval '1 hour' "
+            f"WHEN mod(i,100)=1 THEN timestamp '2026-01-15 11:30' ELSE {historical_start} END"
         )
         end = f"({start}) + interval '3 hours'"
     cur.execute(
         f"""
         INSERT INTO blackouts(id,priority,environment,resource,service,event,tags,customer,start_time,end_time)
-        SELECT md5('fill-'||i),4,CASE WHEN i%5=0 THEN 'Production' ELSE 'Development' END,
-               CASE WHEN i%401=0 THEN 'unrelated-resource' END,ARRAY['Desk'],
-               CASE WHEN i%401=0 THEN NULL WHEN i%17=0 THEN 'DeskFrequent' ELSE 'Noise-'||(i%10007) END,
-               ARRAY['policy'],CASE WHEN i%7=0 THEN NULL WHEN i%3=0 THEN 'east' ELSE 'west' END,
+        SELECT md5('fill-'||i),4,CASE WHEN mod(i,5)=0 THEN 'Production' ELSE 'Development' END,
+               CASE WHEN mod(i,401)=0 THEN 'unrelated-resource' END,ARRAY['Desk'],
+               CASE WHEN mod(i,401)=0 THEN NULL WHEN mod(i,17)=0 THEN 'DeskFrequent' ELSE 'Noise-'||(mod(i,10007)) END,
+               ARRAY['policy'],CASE WHEN mod(i,7)=0 THEN NULL WHEN mod(i,3)=0 THEN 'east' ELSE 'west' END,
                {start},{end} FROM generate_series(1,%s) AS i""",
         (size,),
     )
@@ -331,7 +331,7 @@ def experiment(args, lab, env, admin, cmd, sql, baseline, driver):
 
     ordinary = lab / "baseline"
     ranged = lab / "interval"
-    shutil.copytree(ordinary, ranged)
+    shutil.copytree(ordinary, ranged, symlinks=True)
     old = (ordinary / RELATIVE_BACKEND).read_text()
     new = optimized_export(old)
     (ranged / RELATIVE_BACKEND).write_text(new)
