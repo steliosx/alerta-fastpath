@@ -3,10 +3,12 @@ from importlib.util import find_spec, module_from_spec
 from types import SimpleNamespace
 from unittest.mock import Mock, call, patch
 
-from flask import Flask
+from flask import Flask, current_app
 
-from alerta.exceptions import RejectException
+from alerta.app import create_celery_app
+from alerta.exceptions import ForwardingLoop, RejectException
 from alerta.models.alert import Alert
+from alerta.plugins.forwarder import Forwarder
 
 
 class BulkWorkerTest(unittest.TestCase):
@@ -55,24 +57,76 @@ class BulkWorkerTest(unittest.TestCase):
         rejected = Mock(id='rejected', status='open')
         partial = Mock(id='partial', status='open')
         partial.from_action.return_value.status = 'ack'
+        vanished = Mock(id='vanished', status='open')
+        changed = vanished.from_action.return_value
+        changed.status = 'ack'
+        changed.from_status.return_value = None
         last = Mock(id='last', status='ack')
         last.from_action.return_value = last
         with (
-            patch.object(Alert, 'find_by_id', side_effect=[rejected, partial, last]),
+            patch.object(Alert, 'find_by_id', side_effect=[rejected, partial, vanished, last]),
             patch.object(self.worker, 'process_action', side_effect=[
                 RejectException('private action plugin detail'),
                 (partial, 'ack', 'operator text', None),
+                (vanished, 'ack', 'operator text', None),
                 (last, 'ack', 'operator text', None),
             ]),
-            patch.object(self.worker, 'process_status', side_effect=RuntimeError('private status plugin detail')),
+            patch.object(self.worker, 'process_status', side_effect=[
+                RuntimeError('private status plugin detail'),
+                (changed, 'ack', 'operator text'),
+            ]),
             self.assertRaises(RuntimeError) as raised,
         ):
             self.worker.action_alerts(
-                ['rejected', 'partial', 'last'], 'ack', 'operator text', None, 'operator', ['west'],
+                ['rejected', 'partial', 'vanished', 'last'], 'ack', 'operator text', None, 'operator', ['west'],
             )
 
-        self.assertIn('2 of 3', str(raised.exception))
+        self.assertIn('3 of 4', str(raised.exception))
         self.assertNotIn('private', str(raised.exception))
         rejected.from_action.assert_not_called()
         partial.from_action.assert_called_once_with('ack', 'operator text', None)
+        changed.from_status.assert_called_once_with('ack', 'operator text', None)
         last.from_action.assert_called_once_with('ack', 'operator text', None)
+
+
+class BulkWorkerContextTest(unittest.TestCase):
+    def test_cold_producer_reuses_the_active_flask_app(self):
+        producer = Flask(__name__)
+        producer.config.update(CELERY_RESULT_BACKEND='test-results', CELERY_BROKER_URL='test-broker')
+
+        class Task:
+            def __call__(self):
+                return current_app._get_current_object()
+
+        queue = SimpleNamespace(conf={}, Task=Task)
+        with (
+            producer.test_request_context('/_bulk/alerts/action'),
+            patch('alerta.app.create_app') as bootstrap,
+            patch('alerta.app.Celery', create=True, return_value=queue) as construct,
+            patch('alerta.utils.format.register_custom_serializer'),
+        ):
+            bound_queue = create_celery_app()
+
+        bootstrap.assert_not_called()
+        construct.assert_called_once_with(producer.name, backend='test-results', broker='test-broker')
+        # The task must retain the concrete app even after the producer request is gone.
+        self.assertIs(bound_queue.Task()(), producer)
+
+    def test_forwarder_with_no_destinations_accepts_a_worker_action(self):
+        app = Flask(__name__)
+        alert = Mock(id='queued')
+        forwarder = Forwarder()
+        with app.app_context(), patch.object(forwarder, 'get_config', return_value=[]):
+            self.assertIs(forwarder.take_action(alert, 'ack', 'operator text'), alert)
+
+    def test_http_action_with_own_loop_header_is_rejected_even_with_no_destinations(self):
+        app = Flask(__name__)
+        app.config['BASE_URL'] = 'https://local.example'
+        headers = {'X-Alerta-Loop': 'https://upstream.example,https://local.example'}
+        forwarder = Forwarder()
+        with (
+            app.test_request_context('/alert/id/action', headers=headers),
+            patch.object(forwarder, 'get_config', return_value=[]),
+            self.assertRaises(ForwardingLoop),
+        ):
+            forwarder.take_action(Mock(id='id'), 'ack', 'operator text')

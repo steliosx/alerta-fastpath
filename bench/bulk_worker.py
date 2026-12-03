@@ -54,9 +54,39 @@ def celery_worker(lab, env, source):
             '--pool=solo', '--concurrency=1', '--without-gossip', '--without-mingle',
             '--without-heartbeat', '--loglevel=INFO', '--hostname=bulk@localhost']
     log = lab / 'worker.log'
-    with daemon(args, env, source, log) as proc:
+    worker_env = dict(env, PGAPPNAME=env.get('PGAPPNAME', 'fastpath-bulk-worker'))
+    with daemon(args, worker_env, source, log) as proc:
         wait_ready(proc, lambda: 'bulk@localhost ready.' in log.read_text(errors='replace'))
-        yield
+        yield proc
+
+
+@contextmanager
+def worker_lab(lab, env, cmd, name, source, *, batches, atomic=False, without_forwarder=False,
+               lock_timeout_ms=2000):
+    jobs = name + '_jobs'
+    cmd('createdb', '-T', 'seed', name)
+    cmd('createdb', jobs)
+
+    # libpq obtains its private socket, user and password from matrix(). Keep
+    # credentials out of the broker URLs, command line and returned metrics.
+    driver = 'postgresql+psycopg2:///' + jobs
+    conf = lab / (name + '.py')
+    conf.write_text((lab / 'conf.py').read_text() + f"""
+CUSTOMER_VIEWS = True
+FASTPATH_BULK_ID_BATCHES = {batches}
+FASTPATH_ATOMIC_KEY_USAGE = {atomic}
+CELERY_BROKER_URL = {'sqla+' + driver!r}
+CELERY_RESULT_BACKEND = {'db+' + driver!r}
+""")
+    if without_forwarder:
+        with conf.open('a') as settings:
+            settings.write("PLUGINS = ['remote_ip', 'reject', 'heartbeat', 'blackout']\n")
+    url = db_url(name, lab)
+    app_env = dict(env, PYTHONPATH=str(source), DATABASE_URL=url, PGOPTIONS=f'-c lock_timeout={lock_timeout_ms}',
+                   ALERTA_SVR_CONF_FILE=str(conf))
+    key = issue_key(lab, app_env, LOGIN, ['read:alerts', 'write:alerts'], 'west')
+    with lab_api(source, lab, app_env, key, url) as port:
+        yield port, key, jobs, app_env
 
 
 def experiment(lab, env, seed_key, cmd, sql, baseline, head):
@@ -68,30 +98,9 @@ def experiment(lab, env, seed_key, cmd, sql, baseline, head):
         is_control = name.startswith('control')
         revocation = name.startswith('revoke_')
         source = lab / ('baseline' if is_control else 'candidate')
-        jobs = name + '_jobs'
-        cmd('createdb', '-T', 'seed', name)
-        cmd('createdb', jobs)
-        (prepare_revoke_fixture if revocation else prepare_fixture)(sql, name)
-
-        # libpq obtains its private socket, user and password from matrix(). Keep
-        # credentials out of the broker URLs, command line and returned metrics.
-        driver = 'postgresql+psycopg2:///' + jobs
-        conf = lab / (name + '.py')
-        conf.write_text((lab / 'conf.py').read_text() + f"""
-CUSTOMER_VIEWS = True
-FASTPATH_BULK_ID_BATCHES = {batches}
-FASTPATH_ATOMIC_KEY_USAGE = {atomic}
-CELERY_BROKER_URL = {'sqla+' + driver!r}
-CELERY_RESULT_BACKEND = {'db+' + driver!r}
-""")
-        if name == 'control_no_forwarder':
-            with conf.open('a') as settings:
-                settings.write("PLUGINS = ['remote_ip', 'reject', 'heartbeat', 'blackout']\n")
-        url = db_url(name, lab)
-        app_env = dict(env, PYTHONPATH=str(source), DATABASE_URL=url, PGOPTIONS='-c lock_timeout=2000',
-                       ALERTA_SVR_CONF_FILE=str(conf))
-        key = issue_key(lab, app_env, LOGIN, ['read:alerts', 'write:alerts'], 'west')
-        with lab_api(source, lab, app_env, key, url) as port:
+        with worker_lab(lab, env, cmd, name, source, batches=batches, atomic=atomic,
+                        without_forwarder=name == 'control_no_forwarder') as (port, key, jobs, app_env):
+            (prepare_revoke_fixture if revocation else prepare_fixture)(sql, name)
             if revocation:
                 admin = issue_key(lab, app_env, 'bench@example.invalid', ['read:alerts', 'admin:keys'])
                 ticket = queue_then_revoke(port, key, admin, sql, name, broker_dbname=jobs)
@@ -114,10 +123,37 @@ CELERY_RESULT_BACKEND = {'db+' + driver!r}
                 worker_pool='solo', worker_concurrency=1, results=results)
 
 
+def interruption_experiment(lab, env, seed_key, cmd, sql, baseline, head):
+    from bulk_worker_interruption import run_interruption
+    source = lab / 'candidate'
+    name = 'interrupted'
+    with worker_lab(lab, env, cmd, name, source, batches=True, lock_timeout_ms=25000) as (port, key, jobs, app_env):
+        prepare_fixture(sql, name)
+        outcome = run_interruption(lab, app_env, source, port, key, sql, name, jobs, celery_worker)
+    return dict(source=head, postgres=cmd('postgres', '--version'), observations=outcome)
+
+
+def desk_experiment(lab, env, seed_key, cmd, sql, baseline, head):
+    from bulk_worker_load import prepare_load_fixture, run_loaded_desk
+    source = lab / 'candidate'
+    results = []
+    for i, batches in enumerate((False, True, True, False)):
+        name = f'desk_{i}'
+        idle_first = i < 2
+        with worker_lab(lab, env, cmd, name, source, batches=batches) as (port, key, jobs, app_env):
+            prepare_load_fixture(sql, name)
+            with celery_worker(lab, app_env, source):
+                observations = run_loaded_desk(port, key, sql, name, idle_first=idle_first)
+        results.append(dict(id_batches=batches, idle_first=idle_first, observations=observations))
+    return dict(source=head, postgres=cmd('postgres', '--version'), results=results)
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--disposable-local', action='store_true', required=True)
+    scenarios = {'completion': experiment, 'interruption': interruption_experiment, 'desk-load': desk_experiment}
+    parser.add_argument('--scenario', choices=scenarios, default='completion')
     args = parser.parse_args()
     args.rows = 12
     with TemporaryDirectory(prefix='fp-bulk-') as directory:
-        print(json.dumps(matrix(Path(directory), args, experiment=experiment, baseline=CONTROL), indent=2))
+        print(json.dumps(matrix(Path(directory), args, experiment=scenarios[args.scenario], baseline=CONTROL), indent=2))

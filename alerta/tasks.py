@@ -25,7 +25,8 @@ def action_alerts(alerts: List[str], action: str, text: str, timeout: Optional[i
             alert = alert.from_action(item_action, item_text, item_timeout)
             if previous_status != alert.status:
                 alert, status, item_text = process_status(alert, alert.status, item_text)
-                alert.from_status(status, item_text, item_timeout)
+                if alert.from_status(status, item_text, item_timeout) is None:
+                    failures += 1
         except Exception:
             # Continue independent items. Committed changes must not be replayed
             # just because a later item or status hook failed.
