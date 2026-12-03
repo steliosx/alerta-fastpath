@@ -1,7 +1,7 @@
 from typing import Any, Dict, Optional
 
 import sentry_sdk
-from flask import Flask
+from flask import Flask, current_app, has_app_context
 from flask_compress import Compress
 from flask_cors import CORS
 from sentry_sdk.integrations.flask import FlaskIntegration
@@ -112,7 +112,10 @@ def create_celery_app(app: Flask = None) -> 'Celery':
     from alerta.utils.format import register_custom_serializer
     register_custom_serializer()
 
-    app = app or create_app()
+    if app is None:
+        # A producer can first import its tasks after selecting alerts. Building
+        # another app here runs schema DDL against that same open transaction.
+        app = current_app._get_current_object() if has_app_context() else create_app()
     celery = Celery(
         app.name,
         backend=app.config['CELERY_RESULT_BACKEND'],

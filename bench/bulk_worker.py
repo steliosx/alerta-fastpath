@@ -11,10 +11,26 @@ from tempfile import TemporaryDirectory
 from bulk_worker_probe import LOGIN, prepare_fixture, run_case
 from bulk_worker_revoke import prepare_revoke_fixture, queue_then_revoke, verify_after_restart
 from operator_browser import lab_api
+from operator_shift import request
 from pool_matrix import command, daemon, db_url, matrix, wait_ready
 
 
 CONTROL = 'f2caa7c2f9246040aea1c8f18960d3165227f2b6'
+
+
+def check_cold_control(lab, port, key):
+    # The first producer import on the old head runs schema setup while
+    # the request still has its row-selection transaction open.
+    status, _ = request(port, key, 'PUT', '/_bulk/alerts/action?event=BulkWorkerAck',
+                        {'action': 'ack'})
+    if status != 500 or 'canceling statement due to lock timeout' not in (lab / 'pg.log').read_text():
+        raise RuntimeError('The original cold producer did not exhibit the expected relation lock')
+    # Warm the same module via an authenticated status request, before any
+    # alert selection, to exercise the original worker's completion semantics.
+    status, body = request(port, key, 'GET', '/_bulk/task/00000000-0000-4000-8000-000000000001')
+    if status != 200 or body.get('status') != 'pending':
+        raise RuntimeError('Could not initialize the reference producer before selecting alerts')
+    return dict(first_dispatch_http=500, database_lock_timeout_ms=2000, warmup_status='pending')
 
 
 def issue_key(lab, env, username, scopes, customer=None):
@@ -66,7 +82,7 @@ CELERY_BROKER_URL = {'sqla+' + driver!r}
 CELERY_RESULT_BACKEND = {'db+' + driver!r}
 """)
         url = db_url(name, lab)
-        app_env = dict(env, PYTHONPATH=str(source), DATABASE_URL=url,
+        app_env = dict(env, PYTHONPATH=str(source), DATABASE_URL=url, PGOPTIONS='-c lock_timeout=2000',
                        ALERTA_SVR_CONF_FILE=str(conf))
         key = issue_key(lab, app_env, LOGIN, ['read:alerts', 'write:alerts'], 'west')
         with lab_api(source, lab, app_env, key, url) as port:
@@ -77,8 +93,11 @@ CELERY_RESULT_BACKEND = {'db+' + driver!r}
                     observations = verify_after_restart(port, admin, sql, name, ticket, broker_dbname=jobs)
             else:
                 with celery_worker(lab, app_env, source):
+                    cold = check_cold_control(lab, port, key) if is_control else None
                     observations = run_case(port, key, sql, name,
                                             expected_mixed_state='success' if is_control else 'failure')
+                    if cold:
+                        observations['cold_control'] = cold
         results.append(dict(case=name, source=baseline if is_control else head, id_batches=batches,
                             atomic_key_usage=atomic, observations=observations))
     return dict(control=baseline, source=head, postgres=cmd('postgres', '--version'),
