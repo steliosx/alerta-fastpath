@@ -1,12 +1,9 @@
 """Render Fastpath's looping whiteboard benchmark with Pillow and system Noto or DejaVu fonts.
 
 Run python3 docs/images/render_whiteboard.py to rebuild the GIF and its reduced-motion poster.
-The pen travels in drawing order; the horizontal ruler gives the measured latency in milliseconds.
+Each bar reveals the smaller of the shared elapsed time and its measured p95 latency.
 """
-from bisect import bisect_right
-from dataclasses import dataclass
 from functools import lru_cache
-from itertools import accumulate
 import math
 from pathlib import Path
 import random
@@ -19,11 +16,13 @@ SOURCE = ('https://github.com/steliosx/alerta-fastpath/blob/'
           '1dbcf5e454ca5a986977bb13463dffb37db4c117/'
           'bench/results/2026-12-03-sustained-stock-desk.md')
 WIDTH, HEIGHT, SCALE = 800, 480, 2
-LEFT, RIGHT, MAX_MS = 197, 648, 450
+COLUMN_STARTS = (35, 433)
+TRACK_WIDTH, MAX_MS = 318, 450
+SLOWDOWN, STEP_MS, HOLD_MS = 20, 2.5, 2450
 PAPER, INK = 255, 17
 RUNS = (
-    ('A', 'Alerta ran first', 418.5, 13.5, 228),
-    ('B', 'Fastpath ran first', 407.1, 24.8, 354),
+    ('A', 'Alerta ran first', 418.5, 13.5, 252),
+    ('B', 'Fastpath ran first', 407.1, 24.8, 360),
 )
 
 # Original marker lettering. Each pair is a point on a five-by-nine pen grid.
@@ -106,174 +105,100 @@ def text(draw, x, y, value, size, bold=False, anchor='lm'):
     draw.text(scale((x,y)), value, font=font(size,bold), fill=INK, anchor=anchor)
 
 
-def position(ms):
-    return LEFT + (RIGHT-LEFT)*ms/MAX_MS
+def span(ms):
+    return TRACK_WIDTH * ms / MAX_MS
 
 
 def blank_board():
-    board = Image.new('L', (WIDTH*SCALE, HEIGHT*SCALE), PAPER)
+    board = Image.new('L', (WIDTH * SCALE, HEIGHT * SCALE), PAPER)
     draw = ImageDraw.Draw(board)
     lettering(draw, 'TIME TO CONFIRM AN ALERT', 33, 27, 32, 3.7, .17, 5)
-    stroke(draw, rough([(33,68),(135,69),(237,66),(308,67)], 16), 2.2)
-    stroke(draw, rough([(39,72),(122,71),(174,71)], 22), .9, 80)
-    text(draw, 35, 93, 'Operator ACK write + authenticated readback', 22)
-    text(draw, LEFT, 125, 'Elapsed time (ms)', 17, True)
-    for tick in (0,100,200,300,400,450):
-        x = position(tick)
-        text(draw, x, 148, str(tick), 16, anchor='mm')
-        stroke(draw, [(x,158),(x,165)], 1.2)
-    stroke(draw, rough([(LEFT,162),(RIGHT,162)], 15), 1.7)
-    text(draw, 729, 148, 'p95 (ms)', 17, True, 'mm')
-    for run, (label, order, stock, fast, y) in enumerate(RUNS):
-        lettering(draw, 'RUN '+label, 35, y-43, 19, 2.6, .18, 7+run)
-        text(draw, 142, y-31, order, 18)
-        for i, (software, value) in enumerate((('Tuned Alerta', stock), ('Fastpath', fast))):
-            lane = y + i*37
-            text(draw, 50, lane, software, 21, bold=bool(i))
-            stroke(draw, rough([(LEFT,lane),(RIGHT,lane)], 27+i), .8, 168)
-            stroke(draw, [(LEFT,lane-6),(LEFT,lane+6)], 1, 99)
-            lettering(draw, f'{value:.1f}', 687, lane-10.5, 21, 2.3, .19, 72+i)
-    stroke(draw, rough([(34,411),(286,411),(598,410),(765,412)], 81), 1.25, 74)
+    stroke(draw, rough([(33, 68), (135, 69), (237, 66), (308, 67)], 16), 2.2)
+    stroke(draw, rough([(39, 72), (122, 71), (174, 71)], 22), .9, 80)
+    text(draw, 35, 94, 'Operator ACK write + authenticated readback', 20)
+    text(draw, 765, 36, 'Elapsed time', 16, anchor='rm')
+    stroke(draw, rough([(399, 127), (398, 256), (399, 392)], 11, .3), 1, 185)
+
+    for col, (x, name) in enumerate(zip(COLUMN_STARTS, ('TUNED ALERTA', 'FASTPATH'))):
+        lettering(draw, name, x, 125, 24, 2.8, .17, 30 + col)
+        for tick in (0, 100, 200, 300, 400, 450):
+            at = x + span(tick)
+            text(draw, at, 168, str(tick), 15, anchor='mm')
+            stroke(draw, [(at, 181), (at, 188)], 1.1)
+        stroke(draw, rough([(x, 185), (x + TRACK_WIDTH, 185)], 15), 1.5)
+        text(draw, x + TRACK_WIDTH + 17, 168, 'ms', 13)
+
+    for row, (label, order, _, _, y) in enumerate(RUNS):
+        lettering(draw, 'RUN ' + label, 35, y - 43, 19, 2.3, .15, 70 + row)
+        text(draw, 110, y - 32, order, 16)
+        for x in COLUMN_STARTS:
+            stroke(draw, rough([(x, y), (x + TRACK_WIDTH, y)], row, .25), .85, 172)
+            stroke(draw, [(x, y - 8), (x, y + 8)], 1, 128)
+    stroke(draw, rough([(34, 411), (286, 411), (598, 410), (765, 412)], 81), 1.25, 74)
     text(draw, 34, 435, '200,000 synthetic alerts   ·   96 operations/s offered', 19, True)
-    text(draw, 34, 462, '95th percentile of completed operations. Shorter is faster.', 17)
+    text(draw, 34, 462, 'p95 of completed ACKs   ·   Shared clock at 20× slow motion', 17)
     return board
 
 
-@dataclass
-class Mark:
-    points: list
-    width: float
-    frames: int
-    elapsed: list
-
-    @classmethod
-    def make(cls, points, width, frames):
-        lengths = [math.dist(a, b) for a, b in zip(points, points[1:])]
-        return cls(points, width, frames, [0., *accumulate(lengths)])
-
-    def portion(self, fraction):
-        if fraction >= 1:
-            return self.points
-        distance = self.elapsed[-1] * fraction
-        i = min(bisect_right(self.elapsed,distance)-1, len(self.points)-2)
-        a, b = self.points[i:i+2]
-        segment = self.elapsed[i+1]-self.elapsed[i]
-        t = (distance-self.elapsed[i])/segment if segment else 0.
-        return self.points[:i+1] + [(a[0]+(b[0]-a[0])*t, a[1]+(b[1]-a[1])*t)]
-
-
-def hatched_marks(y, value, seed):
-    right = position(value)
-    h = 6.4
-    outline = rough([(LEFT,y-h),(right,y-h),(right,y+h),(LEFT,y+h),(LEFT,y-h)], seed, .35)
-    # Alternate the direction of parallel hatch marks, joining successive marks along an edge.
-    # Following this continuous line makes the nib touch the actual ink throughout the fill.
-    hatch = [(LEFT,y-h)]
-    rising = True
-    for bottom in range(LEFT-12, math.ceil(right), 9):
-        x0, x1 = max(LEFT, bottom), min(right, bottom+12)
-        if x0 >= x1:
-            continue
-        a = (x0, y+h - (x0-bottom)*(h/6))
-        b = (x1, y+h - (x1-bottom)*(h/6))
-        hatch.extend([a,b] if rising else [b,a])
-        rising = not rising
-    return [Mark.make(outline, 1.9, 25), Mark.make(hatch, 1.65, 23)]
-
-
-def solid_mark(y, value):
-    right = position(value)
-    points = [(LEFT,y), ((LEFT+right)/2,y-.25), (right,y)]
-    return Mark.make(points, 11, 8)
-
-
-def draw_pen(draw, nib, lift=0.):
-    """The chisel tip is the origin of this angled barrel."""
-    x, y = nib
-    angle = math.radians(-35 - lift*12)
-    du, dv = math.cos(angle), math.sin(angle)
-
-    def at(u, v):
-        return (x+u*du-v*dv, y+u*dv+v*du)
-
-    def polygon(coords, fill):
-        pts = [at(*p) for p in coords]
-        draw.polygon([scale(p) for p in pts], fill=fill)
-        stroke(draw, [*pts,pts[0]], 1.9)
-
-    polygon([(0,0),(2,-3.5),(12,-4),(12,3),(5,3)],INK)
-    polygon([(9,-4),(15,-6.4),(20,-6.4),(20,6.4),(15,6.4),(9,4)],PAPER)
-    polygon([(18,-7),(48,-7.8),(56,-6),(58,-3),(58,5),(52,7.5),(18,7)],PAPER)
-    polygon([(44,-7.5),(50,-7.8),(56,-6),(58,-3),(58,5),(52,7.5),(45,7.2)],INK)
-    stroke(draw, [at(24,-3.5),at(40,-3.8)], 1.6)
-    stroke(draw, [at(26,3.8),at(41,3.5)], .9, 77)
-
-
-def timeline():
-    marks = []
-    for run, (_, _, stock, fast, y) in enumerate(RUNS):
-        marks.extend(hatched_marks(y, stock, 45+run))
-        marks.append(solid_mark(y+37, fast))
-    return marks
-
-
-def travel(a, b, fraction):
-    t = fraction*fraction*(3-2*fraction)
-    lift = math.sin(math.pi*fraction)
-    return (a[0]+(b[0]-a[0])*t, a[1]+(b[1]-a[1])*t-13*lift), lift
+def draw_bar(draw, x, y, value, hatched, seed):
+    end = x + span(value)
+    half = 6
+    if not hatched:
+        stroke(draw, [(x, y), (end, y)], 2 * half)
+        return
+    outline = [(x, y - half), (end, y - half), (end, y + half), (x, y + half), (x, y - half)]
+    stroke(draw, rough(outline, seed, .35), 1.7)
+    for offset in range(-2 * half, math.ceil(end - x), 8):
+        a = max(0, offset)
+        b = min(end - x, offset + 2 * half)
+        if a < b:
+            stroke(draw, [(x + a, y + half - (a - offset)),
+                          (x + b, y + half - (b - offset))], 1.4)
 
 
 def render():
     board = blank_board()
-    complete = board.copy()
-    palette = Image.new('P',(1,1))
-    palette.putpalette([round(k*255/63) for k in range(64) for _ in range(3)] + [255]*576)
+    ink = board.copy()
+    draw = ImageDraw.Draw(ink)
+    bars = []
+    for row, (_, _, stock, fast, y) in enumerate(RUNS):
+        for col, (x, value) in enumerate(zip(COLUMN_STARTS, (stock, fast))):
+            bars.append((x, y, value))
+            draw_bar(draw, x, y, value, hatched=(col == 0), seed=45 + row)
 
-    def indexed(im):
-        small = im.resize((WIDTH,HEIGHT), Image.Resampling.LANCZOS)
-        return small.convert('RGB').quantize(palette=palette, dither=Image.Dither.NONE)
+    values = {value for _, _, value in bars}
+    last = max(values)
+    # Preserve exact finishes and leave at least 20 ms between GIF frames in browsers.
+    regular = (i * STEP_MS for i in range(math.ceil(last / STEP_MS)))
+    times = sorted(values | {ms for ms in regular if all(abs(ms - v) >= 1 for v in values)})
+    palette = Image.new('P', (1, 1))
+    palette.putpalette([round(k * 255 / 63) for k in range(64) for _ in range(3)] + [255] * 576)
+    frames = []
+    for elapsed in times:
+        canvas = board.copy()
+        draw = ImageDraw.Draw(canvas)
+        text(draw, 765, 68, f'{elapsed:.1f} ms', 26, True, 'rm')
+        for x, y, value in bars:
+            # Reveal the finished ink with one clock so the hatching stays still behind the front.
+            if elapsed > 0:
+                width = span(min(elapsed, value))
+                box = (*scale((x - 1, y - 10)), *scale((x + width, y + 10)))
+                canvas.paste(ink.crop(box), box)
+            if elapsed >= value:
+                label = f'{value:.1f} ms'
+                text(draw, x + max(0, span(value) - 53), y + 23, label, 18, True)
+        small = canvas.resize((WIDTH, HEIGHT), Image.Resampling.LANCZOS)
+        frames.append(small.convert('RGB').quantize(palette=palette, dither=Image.Dither.NONE))
 
-    frames, durations = [], []
-    def capture(canvas, nib=None, lift=0., hold=50):
-        if nib is not None:
-            canvas = canvas.copy()
-            draw_pen(ImageDraw.Draw(canvas), nib, lift)
-        frames.append(indexed(canvas))
-        durations.append(hold)
-
-    marks = timeline()
-    for i, mark in enumerate(marks):
-        if i and math.dist(marks[i-1].points[-1],mark.points[0]) > 1:
-            a, b = marks[i-1].points[-1], mark.points[0]
-            for j in range(1,9):
-                point,lift = travel(a,b,j/8)
-                capture(complete, point, lift)
-        for j in range(mark.frames):
-            # Drawing starts in frame zero with visible pen motion from the very next frame.
-            fraction = (j+.25)/(mark.frames-.75)
-            line = mark.portion(fraction)
-            canvas = complete.copy()
-            stroke(ImageDraw.Draw(canvas), line, mark.width)
-            capture(canvas, line[-1])
-        stroke(ImageDraw.Draw(complete), mark.points, mark.width)
-
-    # Lift the marker off the last bar before leaving the full measurements on the board.
-    x, y = marks[-1].points[-1]
-    for j in range(1,7):
-        t = j/6
-        capture(complete, (x+22*t, y-19*t), t)
-    capture(complete, hold=2450)
-    # Only the ink on the four tracks clears; the table of p95s and labels remain readable.
-    for j in range(1,13):
-        capture(Image.blend(complete, board, j/12))
-
+    # GIF delays are in centiseconds; round the absolute times to avoid drift.
+    clock = [round(ms * SLOWDOWN / 10) * 10 for ms in times]
+    durations = [b - a for a, b in zip(clock, clock[1:])] + [HOLD_MS]
     info = PngImagePlugin.PngInfo()
     info.add_text('Source', SOURCE)
-    complete.resize((WIDTH,HEIGHT), Image.Resampling.LANCZOS).save(
-        OUTPUT/'confirmed-ack-whiteboard.png', pnginfo=info, optimize=True)
-    frames[0].save(OUTPUT/'confirmed-ack-whiteboard.gif', save_all=True, append_images=frames[1:],
+    small.save(OUTPUT / 'confirmed-ack-whiteboard.png', pnginfo=info, optimize=True)
+    frames[0].save(OUTPUT / 'confirmed-ack-whiteboard.gif', save_all=True, append_images=frames[1:],
                    duration=durations, loop=0, optimize=True, disposal=1, comment=SOURCE.encode())
 
 
-if __name__=='__main__':
+if __name__ == '__main__':
     render()
