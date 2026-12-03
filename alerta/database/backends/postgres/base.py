@@ -298,13 +298,21 @@ class Backend(Database):
         repeat=True, and keep track of last receive id and time but don't append to history unless status changes.
         """
         alert.history = history
+        limit = current_app.config['HISTORY_LIMIT']
+        history_update = f'(%(history)s || history)[1:{limit}]'
+        if history is None:
+            # Keep the original TOAST datum when the ordinary slice would be identical.
+            # PostgreSQL checks the current row inside UPDATE, including after a lock wait.
+            history_update = f"""CASE WHEN array_ndims(history)=1 AND array_lower(history,1)=1
+                                       AND array_upper(history,1)<={limit}
+                                      THEN history ELSE {history_update} END"""
         update = """
             UPDATE alerts
                SET status=%(status)s, service=%(service)s, value=%(value)s, text=%(text)s,
                    timeout=%(timeout)s, raw_data=%(raw_data)s, repeat=%(repeat)s,
                    last_receive_id=%(last_receive_id)s, last_receive_time=%(last_receive_time)s,
                    tags=ARRAY(SELECT DISTINCT UNNEST(tags || %(tags)s)), attributes=attributes || %(attributes)s,
-                   duplicate_count=duplicate_count + 1, {update_time}, history=(%(history)s || history)[1:{limit}]
+                   duplicate_count=duplicate_count + 1, {update_time}, history={history_update}
              WHERE environment=%(environment)s
                AND resource=%(resource)s
                AND event=%(event)s
@@ -312,7 +320,7 @@ class Backend(Database):
                AND {customer}
          RETURNING *
         """.format(
-            limit=current_app.config['HISTORY_LIMIT'],
+            history_update=history_update,
             update_time='update_time=%(update_time)s' if alert.update_time else 'update_time=update_time',
             customer='customer=%(customer)s' if alert.customer else 'customer IS NULL'
         )
