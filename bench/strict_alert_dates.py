@@ -25,6 +25,8 @@ NEW='79b60dbaf6b91b4df8c38478391f72e101c93290'
 AT='2025-01-01T00:00:40.123000Z'
 BEFORE='2025-01-01T00:00:40.122999Z'
 AFTER='2025-01-01T00:00:40.123001Z'
+LAST='2025-01-01T00:00:40.123999Z'
+NEXT_MS='2025-01-01T00:00:40.124000Z'
 BAD='2025-01-01T00:00:40Z'
 START='0001-01-01'
 PROFILES=[('upstream',BASE,None,False,''),('default',NEW,None,False,''),('off',NEW,False,False,''),
@@ -83,6 +85,7 @@ def search_calls(cur):
         prefix=sql.strip()
         if prefix.startswith('WITH first_page_counts'): kind='coherent'
         elif prefix.startswith('SELECT severity, status, GROUPING'): kind='counts'
+        elif ' AS "lastReceiveTime"' in prefix and prefix.startswith('SELECT id, resource, event, environment'): kind='queue'
         elif prefix.startswith('SELECT id, resource, event, environment'): kind='full'
         else: kind='other'
         out[kind]+=num
@@ -107,7 +110,10 @@ def cases(strict, custom):
     add('to-legacy',[('to-date','2025-1-1t0:0:40.123z')],'through')
     add('lower-exclusive',[('from-date',AT)],'recent')
     add('upper-inclusive',[('from-date',BEFORE),('to-date',AT)],'edge')
-    add('single-microsecond',[('from-date',AT),('to-date',AFTER)],'next')
+    add('single-microsecond',[('from-date',AT),('to-date',AFTER)],'empty')
+    add('cross-millisecond',[('from-date',LAST),('to-date',NEXT_MS)],'cross-legacy')
+    add('last-microsecond',[('to-date',LAST)],'through')
+    add('aligned-millisecond',[('to-date',NEXT_MS)],'through-aligned')
     add('equal-bounds',[('from-date',AT),('to-date',AT)],'empty')
     for name in ('from-date','to-date'):
         default='current'
@@ -121,6 +127,9 @@ def cases(strict, custom):
     add('wrong-scope',[('to-date',BAD)],403,subject='denied')
     add('foreign-bound',[('from-date',BEFORE),('to-date',AT),('resource','node-39')],'empty')
     add('queue-valid',[('as-of',AT)],'through','/alerts/queue')
+    add('queue-next-microsecond',[('as-of',AFTER)],'through-next','/alerts/queue')
+    add('queue-last-microsecond',[('as-of',LAST)],'through-last','/alerts/queue')
+    add('queue-aligned-millisecond',[('as-of',NEXT_MS)],'through-aligned','/alerts/queue')
     add('queue-invalid',[('as-of',BAD)],400,'/alerts/queue')
     add('queue-repeat',[('as-of',AT),('as-of',AT)],400,'/alerts/queue')
     add('site-defined',[('to-date','site-bound')],'through' if custom else 400 if strict else 'current')
@@ -135,8 +144,10 @@ def run(args,lab,env,admin,cmd,sql,unused,driver):
     sql('seed',"""CREATE EXTENSION pg_stat_statements;
       UPDATE alerts SET customer=CASE WHEN resource IN ('node-39','node-500') THEN 'other' ELSE 'desk01' END;
       UPDATE alerts SET last_receive_time=CASE resource WHEN 'node-41' THEN timestamp '2025-01-01 00:00:40.123001'
+          WHEN 'node-42' THEN timestamp '2025-01-01 00:00:40.123999'
+          WHEN 'node-43' THEN timestamp '2025-01-01 00:00:40.124000'
           WHEN 'node-999' THEN timestamp '9999-12-30 00:00:00' ELSE timestamp '2025-01-01 00:00:40.123000' END
-          WHERE resource IN ('node-39','node-40','node-41','node-999');
+          WHERE resource IN ('node-39','node-40','node-41','node-42','node-43','node-999');
       CREATE INDEX time_desk_order ON alerts(customer,last_receive_time DESC,id DESC); VACUUM ANALYZE alerts;""")
     with (lab/'conf.py').open('a') as f:
         f.write(f"\nCUSTOMER_VIEWS=True\nOAUTH2_CLIENT_ID={AUDIENCE!r}\nBASE_URL='https://desk.invalid'\n"
@@ -154,11 +165,15 @@ def run(args,lab,env,admin,cmd,sql,unused,driver):
         with conn.cursor() as cur:
             cur.execute('SELECT localtimestamp'); now=cur.fetchone()[0].isoformat()
             truth={k:sql_truth(cur,l,h) for k,l,h in [('current',START,now),('through',START,AT),('recent',AT,now),
-                  ('edge',BEFORE,AT),('next',AT,AFTER),('empty',AT,AT),('all',START,'9999-12-31')]}
+                  ('edge',BEFORE,AT),('next',AT,AFTER),('empty',AT,AT),('all',START,'9999-12-31'),
+                  ('cross-legacy',AT,NEXT_MS),('cross-exact',LAST,NEXT_MS),('through-next',START,AFTER),
+                  ('through-last',START,LAST),('through-aligned',START,NEXT_MS)]}
             if [truth[k]['total'] for k in ('current','through','recent','edge','next','empty')]!=[997,39,958,1,1,0]:
                 raise ValueError('Fixture membership/count differs')
             if truth['all']['total']!=998:raise ValueError('Future decoy missing from unbounded standalone count')
             if truth['edge']['ids']!=[row_id(40)] or truth['next']['ids']!=[row_id(41)]:raise ValueError('Incorrect microsecond decoys')
+            if truth['cross-exact']['ids']!=[row_id(43)] or truth['cross-legacy']['ids']!=[row_id(i) for i in (43,42,41)]:
+                raise ValueError('Missing opposite-side millisecond decoys')
             for name,source,setting,coherent,custom in PROFILES:
                 local=dict(env,LAB_DATE_SITE=custom,LAB_COHERENT='on' if coherent else 'off')
                 if setting is not None: local['LAB_DATE_SETTING']='on' if setting else 'off'
@@ -173,7 +188,9 @@ def run(args,lab,env,admin,cmd,sql,unused,driver):
                         record = dict(case=label, route=route, http=code, expected=expected, sql=observed,
                                       ms=ms, ids=[r['id'] for r in rows], customers=sorted({r.get('customer') for r in rows}),
                                       total=body.get('total'), severity=body.get('severityCounts'), status=body.get('statusCounts'),
-                                      error=body.get('message') if code!=200 else None)
+                                      error=body.get('message') if code!=200 else None,
+                                      physical_label={'single-microsecond':'next', 'cross-millisecond':'cross-exact',
+                                                      'last-microsecond':'through-last'}.get(label, expected) if code==200 else None)
                         try:
                             if code!=want:
                                 raise ValueError(f'HTTP {code} expected {want}')
