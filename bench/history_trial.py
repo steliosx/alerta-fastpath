@@ -341,15 +341,16 @@ def _capture(source_root):
     app = Flask("history-trial")
     app.config["HISTORY_LIMIT"] = settings.HISTORY_LIMIT
     capture = Capture()
-    cases = {}
+    cases, predicates = {}, {}
     with app.app_context():
         for name, (params, customers) in CASES.items():
             query = Alerts.from_params(MultiDict(params), customers=customers)
             capture.get_history(query, page=1, page_size=10)
-            forms = statements_for(render(query.where, query.vars), customers)
+            predicates[name] = render(query.where, query.vars)
+            forms = statements_for(predicates[name], customers)
             forms["shipped"] = capture.statement
             cases[name] = forms
-    return {"cases": cases}
+    return {"cases": cases, "predicates": predicates}
 
 
 def compare_exact(name, reference, rows):
@@ -652,7 +653,7 @@ def run_history_trial(sql, *, rows, samples, statements):
     }
 
 
-def lab(directory, args):
+def lab(directory, args, *, experiment=None):
     pgdir = Path(
         os.environ.get("FASTPATH_PG_BINDIR")
         or subprocess.check_output(["pg_config", "--bindir"], text=True).strip()
@@ -681,7 +682,8 @@ def lab(directory, args):
             subprocess.run(["git", "-C", str(ROOT), "archive", identity["commit"], "alerta"], stdout=archive, check=True)
         with tarfile.open(directory / "source.tar") as archive:
             archive.extractall(source_root, filter="data")
-    statements = compiled_statements(source_root)["cases"]
+    captured = compiled_statements(source_root)
+    statements = captured["cases"]
     init = ["--no-locale", "--encoding=UTF8", "--auth-local=peer", "--auth-host=reject", "-D", directory / "pg"]
     if os.environ.get("FASTPATH_PG_SHAREDIR"):
         init += ["-L", os.environ["FASTPATH_PG_SHAREDIR"]]
@@ -694,6 +696,8 @@ def lab(directory, args):
         sql("seed", fixture_sql(args.rows))
         sql("seed", LATEST)
         sql("seed", "VACUUM ANALYZE alerts")
+        if experiment is not None:
+            return experiment(cmd, sql, args, captured)
         for db in DATABASES:
             cmd("createdb", "-T", "seed", db)
         sql("indexed", LATEST_INDEXES)
