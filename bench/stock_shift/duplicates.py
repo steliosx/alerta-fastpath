@@ -71,6 +71,31 @@ def sql_costs(sql):
             for r in json.loads(raw) if r['stage'] != 'observer'}
 
 
+def cpu_limits():
+    # A cgroup-v2 root may omit cpu.max altogether. Inspect our actual path
+    # and all visible ancestors. Report visibility separately from affinity.
+    root = Path('/sys/fs/cgroup')
+    quotas = []
+    readable = 0
+    for line in Path('/proc/self/cgroup').read_text().splitlines():
+        _, controllers, relative = line.split(':', 2)
+        if controllers or '..' in Path(relative).parts:
+            continue
+        current = root / relative.lstrip('/')
+        while current.is_relative_to(root):
+            control = current / 'cpu.max'
+            if control.is_file():
+                value, period = control.read_text().split()
+                readable += 1
+                if value != 'max':
+                    quotas.append(int(value) / int(period))
+            if current == root:
+                break
+            current = current.parent
+    return {'affinity_cpus': len(os.sched_getaffinity(0)), 'visible_cpu_max_controls': readable,
+            'smallest_visible_finite_cpu_quota': min(quotas, default=None)}
+
+
 def worker_resources(pids):
     data = {}
     for pid in pids:
@@ -147,8 +172,7 @@ def experiment(args, lab, env, unused, cmd, sql, stock, driver):
     wheels={kind:sha256(next((args.rig/kind/'wheels').glob('*.whl')).read_bytes()).hexdigest() for kind in ('stock','fastpath')}
     return {'driver':driver,'stock':stock,'fastpath':FASTPATH,'wheel_sha256':wheels,'pg':cmd('postgres','--version'),
             'rows':args.rows,'duration_seconds':args.seconds,'clients':CLIENTS,'http_slots':8, 'native_total_slots':8,
-            'affinity_cpus':len(os.sched_getaffinity(0)),
-            'cgroup_cpu_max':Path('/sys/fs/cgroup/cpu.max').read_text().strip(), 'runs':runs}
+            'cpu_environment':cpu_limits(), 'runs':runs}
 
 
 if __name__=='__main__':
