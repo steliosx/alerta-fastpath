@@ -85,7 +85,7 @@ The sender trial compares two placements on the same healthy, asynchronous A-pri
 
 With native pooling each worker gets one server connection. Shared PgBouncer uses one database pool with two connections per site. Reserved PgBouncer uses two database aliases pointing at the same Fastpath database, with a limit of one server connection per alias and site. The runner reads the pool sizes from PgBouncer, checks the application role’s four-connection limit and samples actual sessions on the writer. An asynchronous standby and the etcd-only witness are present throughout. The trial measures healthy service. Use the separate switchover trial for restoration and replay behavior across a promotion.
 
-Run these commands in the same disposable environment as the switchover experiment. A smoke over both pooling methods and both layouts starts four independent clusters. The second invocation offers a longer burst with enough overlap to measure desk tails on many machines. Repeat in reverse layout order with `--layout-order reserved-first`.
+Run these commands in the same disposable environment as the switchover experiment. A smoke over both pooling methods and both layouts starts four independent clusters. The second invocation offers a longer burst with enough overlap to measure desk tails on many machines. Reverse the complete four-arm sequence with `--pool-order pgbouncer-first --layout-order reserved-first` on the second run.
 
 ```sh
 python bench/ha_sender_burst.py --disposable-local --pg-bin "$(pg_config --bindir)" \

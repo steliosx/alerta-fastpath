@@ -333,6 +333,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     add_lab_options(p)
     p.add_argument("--pool", choices=("native", "pgbouncer", "both"), default="both")
+    p.add_argument("--pool-order", choices=("native-first", "pgbouncer-first"), default="native-first")
     p.add_argument("--layout-order", choices=("shared-first", "reserved-first"), default="shared-first")
     p.add_argument("--bursts", type=int, default=12)
     p.add_argument("--events-per-burst", type=int, default=16, help="Logical provider receipts per burst before replays")
@@ -349,7 +350,9 @@ def main():
     if any(not lo <= value <= hi for value, lo, hi in bounds) or (args.bursts-1)*args.interval_ms >= 1000*args.deadline:
         p.error("parameters exceed the bounded local workload or the burst schedule exceeds its deadline")
     logs = prepare_lab(p, args, need_pgbouncer=args.pool != "native")
-    pools = ("native", "pgbouncer") if args.pool == "both" else (args.pool,)
+    pools = (("native", "pgbouncer") if args.pool_order == "native-first" else ("pgbouncer", "native"))
+    if args.pool != "both":
+        pools = (args.pool,)
     layouts = ("shared", "reserved") if args.layout_order == "shared-first" else ("reserved", "shared")
     version = lambda exe, flag: subprocess.check_output([str(exe), flag], text=True,
                                                         stderr=subprocess.STDOUT, timeout=10).splitlines()[0]
@@ -363,7 +366,7 @@ def main():
                   profile="healthy asynchronous pair, C witness, fixed four application backend slots",
                   parameters={name: getattr(args, name) for name in ("bursts", "events_per_burst", "interval_ms",
                       "queue_depth", "senders", "duplicate_every", "desk_pause_ms", "deadline", "app_check_ms",
-                      "desk_timeout", "app_probe", "layout_order")}, arms=[])
+                      "desk_timeout", "app_probe", "layout_order", "pool_order")}, arms=[])
     for pool in pools:
         for layout in layouts:
             with tempfile.TemporaryDirectory(prefix="fp-burst-") as work:
