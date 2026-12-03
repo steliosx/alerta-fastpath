@@ -1,4 +1,4 @@
-name: Matched stock and Fastpath operator capacity
+name: Matched stock and Fastpath duplicate throughput
 on:
   workflow_dispatch:
     inputs:
@@ -9,7 +9,7 @@ on:
 permissions:
   contents: read
 jobs:
-  stock-shift:
+  stock-duplicates:
     runs-on: ubuntu-24.04
     timeout-minutes: 65
     env:
@@ -30,14 +30,14 @@ jobs:
           sudo apt-get install -y --no-install-recommends postgresql-16 pgbouncer
           mkdir -m 700 "$RUNNER_TEMP/rig"
           bash bench/stock_shift/build.sh "$RUNNER_TEMP/rig"
-      - name: Verify six complete smoke arms
+      - name: Verify all smoke arms with both key arrangements
         run: |
           set -euo pipefail
-          timeout 6m "$RUNNER_TEMP/rig/fastpath/venv/bin/python" -I bench/stock_shift/run.py --disposable-local --rig "$RUNNER_TEMP/rig" --smoke > "$RUNNER_TEMP/smoke.json"
-          gzip -nc "$RUNNER_TEMP/smoke.json" | base64 -w 512 | sed 's/^/FASTPATH_SLO_SMOKE_GZIP /'
+          timeout 6m "$RUNNER_TEMP/rig/fastpath/venv/bin/python" -I bench/stock_shift/duplicates.py --disposable-local --rig "$RUNNER_TEMP/rig" --smoke > "$RUNNER_TEMP/smoke.json"
+          gzip -nc "$RUNNER_TEMP/smoke.json" | base64 -w 512 | sed 's/^/FASTPATH_DUPLICATES_SMOKE_GZIP /'
       - name: Run the 100,000-row matched panel
         if: inputs.full
         run: |
           set -euo pipefail
-          timeout 53m "$RUNNER_TEMP/rig/fastpath/venv/bin/python" -I bench/stock_shift/run.py --disposable-local --rig "$RUNNER_TEMP/rig" > "$RUNNER_TEMP/full.json"
-          gzip -nc "$RUNNER_TEMP/full.json" | base64 -w 512 | sed 's/^/FASTPATH_SLO_FULL_GZIP /'
+          timeout 53m "$RUNNER_TEMP/rig/fastpath/venv/bin/python" -I bench/stock_shift/duplicates.py --disposable-local --rig "$RUNNER_TEMP/rig" > "$RUNNER_TEMP/full.json"
+          gzip -nc "$RUNNER_TEMP/full.json" | base64 -w 512 | sed 's/^/FASTPATH_DUPLICATES_FULL_GZIP /'
