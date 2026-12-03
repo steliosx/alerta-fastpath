@@ -1,0 +1,33 @@
+{
+  "source": "43ecff9d56095f447af7ad78d607fe54a2d04e1b",
+  "working_tree": false,
+  "rows": 1000,
+  "postgres": "postgres (PostgreSQL) 18.6",
+  "chromium": "158.0.8127.107",
+  "original_blocked_before_504": true,
+  "fresh_read_while_original_blocked": "open",
+  "explicit_retry_after_open_read": true,
+  "target_writers_blocked_before_release": 1,
+  "retry_status": 202,
+  "completed_replay_checked": true,
+  "payload_conflict_and_foreign_scope_checked": true,
+  "total_action_requests": 2,
+  "colleague_reconciled": true,
+  "stale_click": {
+    "stale_operator_ack": 409,
+    "same_rejection_after_reopen": true,
+    "reopened_state": "open"
+  },
+  "tenant_transfer": {
+    "transfer_retry": 409,
+    "final_status": "open",
+    "history_entries": 2
+  },
+  "persisted_ack_rows": 1,
+  "target_ack_history_entries": 1,
+  "unchanged_foreign_decoys": 1,
+  "durable_receipts": {
+    "completed": 3,
+    "rejected": 1
+  }
+}
