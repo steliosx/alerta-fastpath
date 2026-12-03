@@ -73,6 +73,29 @@ class QueueTest(TestCase):
         with self.assertRaises(ApiError):
             queue.queue_page(MultiDict([('q', 'a'), ('q', 'b')]))
 
+    def test_scalar_customer_hint_uses_only_the_existing_visibility_scope(self):
+        cutoff = '2026-01-01T00:00:00.000000Z'
+        for scope in (['west'], [''], [], None, ['west', 'east'], [None]):
+            with self.subTest(scope=scope):
+                g.customers = scope
+                query = queue._filtered_query(MultiDict({'q': 'event:foo'}), {'status': ['open']}, cutoff)
+                self.assertEqual('customer=ANY(%(customers)s)' in query.where, bool(scope))
+                if scope in (['west'], ['']):
+                    self.assertEqual(query.vars['_queue_single_customer'], query.vars['customers'][0])
+                else:
+                    self.assertNotIn('_queue_single_customer', query.where)
+                self.assertEqual(query.vars['_queue_status'], 'open')
+
+    def test_custom_customer_query_builder_keeps_its_visibility_semantics(self):
+        class Custom(Alerts):
+            @staticmethod
+            def from_params(*args, **kwargs):
+                return Alerts.from_params(*args, **kwargs)._replace(where='custom_filter()')
+        with patch.object(queue.qb, 'alerts', Custom):
+            query = queue._filtered_query(MultiDict(), {}, '2026-01-01T00:00:00.000000Z')
+        self.assertIn('custom_filter()', query.where)
+        self.assertNotIn('_queue_single_customer', query.where)
+
     def test_sql_is_one_limited_projection(self):
         db = Backend()
         db._fetchall = Mock(return_value=[])
