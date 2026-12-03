@@ -57,3 +57,41 @@ On this laptop, the warm SQL medians in milliseconds were as follows. Each cell 
 | Service element | 121.19 → 135.45 | 114.18 → 106.97 | 103.65 → 105.87 | 107.35 → 145.93 | 117.59 → 0.53 |
 
 PostgreSQL chose the resource/event trigram indexes for the selective 3- and 9-character terms and for misses. It scanned for shorter scalar terms in this fixture. The indexed service projection helped the miss but gave little benefit on typical matching searches. The combined candidate occupied 38.02 MB and generated 10.17 MB WAL versus 5.71 MB after a checkpoint for 256 updates. Roughly 30.79 MB of the added storage belongs to the service table and its indexes. Try resource and event trigram indexes individually on your own workload first. Keep direct per-element matching for service on this evidence. [Scoped results, selected indexes, byte costs and samples](../bench/results/2026-12-02-operator-substring-laptop.json)
+
+### Service-label search index experiment
+
+Run the expression-index trial to see whether your desks need a tenant/receipt ordering index, a substring index, or both. It measures the first ten visible alerts through `GET /alerts/queue` and the grouped severity/status totals through `GET /alerts/queue/count`. A real Gunicorn worker authenticates a separate read key for each synthetic tenant. The fixture exports the tested application revision into its private directory and changes only the candidate's service predicate. The benchmark creates its indexes in fresh PostgreSQL clones.
+
+```sh
+python -m unittest discover -s fastpath_tests -p 'test_service_element_search.py'
+python bench/service_element_search.py --disposable-local --rows 1000 --samples 3 > service-1k.json
+python bench/service_element_search.py --disposable-local --rows 100000 --samples 5 --order forward > service-100k-forward.json
+python bench/service_element_search.py --disposable-local --rows 100000 --samples 5 --order reverse > service-100k-reverse.json
+```
+
+Use the Fastpath benchmark environment with PostgreSQL server tools, pg_trgm, Gunicorn and the repository's pool-matrix prerequisites. `TMPDIR` may point to a short private disk-backed directory. The database is reachable only through the trial's private Unix socket. The measured API uses a loopback listener and a native pool of four.
+
+The first arm uses the shipped per-member `EXISTS` predicate. The second adds a B-tree on `(customer, last_receive_time DESC, id DESC)`, which lets PostgreSQL walk a single tenant's newest rows before testing their labels. The third retains the B-tree and adds one GIN trigram index on a function that joins `text[]` elements with the U+001F unit separator. That function accepts only `text[]`, fixes its search path and uses a built-in separator. The candidate applies the same literal `ILIKE` pattern to the joined text, then always applies the original per-member predicate. A query containing the separator can otherwise match across adjacent labels. Short needles and needles without three consecutive ASCII letters or digits retain the direct predicate.
+
+The timed database uses UTF-8 with the C locale. PostgreSQL's original per-label match determines Unicode and case behavior. The trial separately checks edge rows under a small set of installed deterministic collations. Those observations cover the recorded strings. A deployment using another locale or ICU version needs its own verification. The fixture compares every matching ID in order and both count distributions for both tenants before and after label updates, tenant transfers, an insert and a delete. Results record the HTTP samples, plans captured from the actual application SQL, index bytes, immediate mutation WAL and WAL from flushing pending GIN entries. [Trial and fixture](../bench/service_element_search.py)
+
+The 1,000-row functional run passed all three arms. Every tested ID and count matched before and after writes. With adjacent labels `fron` and `tier`, joined-text matching alone incorrectly accepted a search for `fron<U+001F>tier`. The original per-label predicate rejected that alert while retaining an alert containing the separator within one label. The small C, C.utf8, Turkish ICU and root ICU fixtures all exhibited this distinction. The laptop was shared during this smoke, so use it for correctness and inspect the larger runs for performance. [Functional results](../bench/results/2026-12-03-service-label-1k-functional.json)
+
+#### What the 100,000-alert run showed
+
+Keep the direct predicate for a general-purpose operator search. The extra trigram index was effective for rare names and misses. It slowed a common name even though the same query, tenant and results were used. Three consecutive ASCII letters identify an eligible trigram, but tell us little about how many rows that trigram will select.
+
+The table gives ranges of the two run medians in milliseconds. Each median covers five authenticated HTTP requests for the west desk. Both orders ran sequentially on the same standard Ubuntu 24.04 GitHub runner with PostgreSQL 16.16, C locale and UTF-8. Each order created fresh disposable databases. There were 50,000 visible alerts per tenant. The earlier laptop 100k trial was interrupted on a high package-temperature reading and contributes no performance figures.
+
+| Term | West matches | Shipped page / count (ms) | Ordering index page / count (ms) | Ordering + guarded GIN page / count (ms) |
+| --- | ---: | --- | --- | --- |
+| `quasar` | 100 | 60.2–60.4 / 60.1–60.2 | 57.0–59.2 / 56.6–58.7 | 2.91–2.97 / 2.73–2.74 |
+| `skylark` (miss) | 0 | 60.0–60.3 / 59.9–60.7 | 56.2–58.4 / 56.7–58.6 | 2.13–2.20 / 2.03–2.15 |
+| `disk%_!queue` | 198 | 61.4–61.8 / 60.9–61.4 | 57.3–59.7 / 57.1–59.2 | 3.48–3.51 / 3.22–3.31 |
+| `main` | 27,740 | 61.3–61.8 / 57.2–57.4 | 59.3–61.4 / 54.4–55.9 | 81.5–81.8 / 77.2–78.0 |
+| `p` (guard bypass) | 27,740 | 64.4–64.7 / 59.7 | 65.0–65.2 / 60.5–60.7 | 64.6–65.2 / 59.9–60.3 |
+| `%_!` (guard bypass) | 198 | 60.7 / 60.4–60.9 | 57.5–59.4 / 56.9–59.3 | 57.5–57.6 / 57.4–58.0 |
+
+In the forward run, the rare page touched 5,729 shared blocks with the ordering index and 164 with the GIN candidate. The miss fell to 11 blocks. For `main`, the planner used both indexes; touches fell to 5,210 while execution time rose. The service search still had to check every candidate against its individual array members. The trial makes no latency-percentile claim beyond the recorded medians. [Forward plans and samples](../bench/results/2026-12-03-service-label-100k-hosted-forward.json) · [Reverse plans and samples](../bench/results/2026-12-03-service-label-100k-hosted-reverse.json) · [Hosted run](https://github.com/steliosx/alerta-fastpath/actions/runs/47038103228)
+
+On the 100k fixture the B-tree occupied 7.36 MiB and the GIN added 2.58 MiB. After a checkpoint, 256 updates including tenant transfers, one delete and one insert generated about 2.62 MiB of WAL on stock, 2.69 MiB with ordering alone, and 2.84 MiB with both indexes. Explicitly flushing the remaining GIN pending entries generated another 0.08 MiB. Including that flush, the GIN arm generated about 8.6% more WAL than the ordering-only arm. Deployments considering this index should repeat both directions with the desk's common terms, misses, tenant sizes and real label-update frequency. Where operators select a known service, the existing exact `service=` filter avoids the need for substring matching.
