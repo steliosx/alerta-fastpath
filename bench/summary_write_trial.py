@@ -77,17 +77,26 @@ def parse_log(text, clients, transactions):
     completion time in seconds and microseconds. A line with another shape, a time that is
     not a number (pgbench writes 'failed' or 'skipped' there), or another number of lines
     than clients times transactions is refused.
+
+    The transaction numbers of each client must be 'transactions' different numbers in one
+    run without a gap, with the same first number (0 or 1) for all clients. Then a line
+    that is in the log two times in place of another line is refused, although the number
+    of lines is correct.
     """
     by_script, per_client = {}, {}
     for line in text.splitlines():
         fields = line.split()
         if len(fields) != 6 or not all(field.isdigit() for field in fields):
             raise RuntimeError(f"Unexpected line in the pgbench log: {line[:80]!r}")
-        client, _, micros, script = (int(field) for field in fields[:4])
+        client, number, micros, script = (int(field) for field in fields[:4])
         by_script.setdefault(script, []).append(micros)
-        per_client[client] = per_client.get(client, 0) + 1
-    if sorted(per_client) != list(range(clients)) or set(per_client.values()) != {transactions}:
+        per_client.setdefault(client, []).append(number)
+    if sorted(per_client) != list(range(clients)) or {len(v) for v in per_client.values()} != {transactions}:
         raise RuntimeError(f"The pgbench log does not have {transactions} commits for each of {clients} clients")
+    first = min(min(numbers) for numbers in per_client.values())
+    expected = list(range(first, first + transactions))
+    if first not in (0, 1) or any(sorted(numbers) != expected for numbers in per_client.values()):
+        raise RuntimeError("The pgbench log does not have each transaction number of each client exactly one time")
     return by_script
 
 
