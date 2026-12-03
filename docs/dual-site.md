@@ -35,3 +35,48 @@ A laptop trial measured what a remote operator sees when the application and dat
 | 100 ms | 223 | 254 | 844 | 3,589 |
 
 The acknowledgement includes normal authorization, hooks and an immediate detail read. Placing the application beside the writer made both desk operations faster at each tested RTT. All 21 acknowledged updates were independently counted on PostgreSQL 18.6. The single-writer lab used a native pool of four and 1,000 synthetic alerts. It did not exercise failover, TLS, packet loss or the etcd witness. Repeat with local customizations before choosing the ingress routing policy. [Raw measurements and source revision](../bench/results/2026-12-02-operator-placement-laptop.json) · [Local replication instructions](operator-console.md#compare-placement-across-two-data-sites)
+
+## Compare the two pool designs through a controlled switchover
+
+Run the integrated trial on a disposable Linux host as a non-root user. Install the Fastpath environment with Gunicorn, PostgreSQL server tools, Patroni with its etcd3 driver, etcd with the v3 HTTP gateway, HAProxy and PgBouncer. Put the daemons on PATH or pass their absolute paths using the flags shown by the runner. The host needs enough memory for three etcd voters, two PostgreSQL servers, two Patroni processes, two HAProxy processes and four Gunicorn workers. The PgBouncer arm starts two additional processes.
+
+If the default temporary directory has a per-user memory or space quota, set `TMPDIR` to a short disk-backed directory writable by the lab user. Each etcd member preallocates its own WAL. Keep optional daemon logs under a private directory.
+
+From the checkout, run both orders to expose host warm-up effects. Each invocation creates two fresh clusters and performs four switchovers. Start with `--samples 3` for a functional smoke. Record the commit and use a clean checkout for measurements.
+
+```sh
+python bench/ha_capacity.py --disposable-local --pg-bin "$(pg_config --bindir)" \
+  --rtt-ms 50 --samples 24 --order native-first > ha-native-first.json
+python bench/ha_capacity.py --disposable-local --pg-bin "$(pg_config --bindir)" \
+  --rtt-ms 50 --samples 24 --order pgbouncer-first > ha-pgbouncer-first.json
+```
+
+Each data site runs two separate one-worker Gunicorn processes. An HAProxy instance at each site checks both Patroni roles, routes HTTP to applications in the writer’s site and directs SQL to the writable member. An ambiguous role check closes HTTP ingress. The native arm permits one database connection per application process. The transaction-pooling arm disables native pooling and permits two server connections per site through PgBouncer. The application PostgreSQL role has a four-connection limit in both arms. Observer connections use a separate identity.
+
+The third site runs an etcd voter only. Private TCP relays inject half the selected round trip in each direction on remote HTTP, SQL, role-health, WAL and etcd peer paths. Each Patroni instance uses its local etcd voter. The runner measures a direct and a delayed request to the same Patroni endpoint before accepting the calibration. All processes share one host and each virtual site uses loopback. The trial measures controlled A→B and B→A promotion with async streaming. Separate drills cover network partitions, sudden primary loss, real VMs, TLS, bandwidth, jitter and production sizing.
+
+Two concurrent desks use customer-scoped keys. The default HTTP deadline is ten seconds per PUT or GET. Each HAProxy checks application readiness every two seconds and writer roles every 500 ms. Adjust `--desk-timeout` to your client’s deadline and `--app-check-ms` to your ingress interval. The output retains both values. Each healthy phase also records a database-free HTTP handler through the direct worker, local ingress and remote ingress to separate forwarding cost from the authenticated desk action. Each request uses a fresh alert ID. Confirmed latency includes the authenticated ACK and the subsequent GET of the same alert and customer. `steady` reports both desks with A active, B active and A active again. Each entry in `switchovers` reports elapsed time from switchover submission to the first ACK and readback served by the new writer’s site. The sample retains both response routes, including crossovers. The runner suppresses p95 below 20 confirmed samples and p99 below 100. Repeated cold clusters provide the independent failover observations needed for comparison.
+
+Use `observed_writer` for the maximum observed application backend count and sampled replay gap by writer. PostgreSQL's `replay_lag` can be null during idle periods. Inspect the sample count alongside the maximum. For each cutover and at the end, the observer waits for a recorded LSN on the current standby, then independently reads every attempted ID on both members. It checks the customer, status, exact actor, unique ACK history text and total history length. `uncertain_applied_ids` records operations that committed despite an inconclusive client result. The trial retains those IDs without retrying them. Any lost accepted ACK, inconsistent history, role-routing failure in steady state, or recovery mismatch fails the result. A zero count of lost ACKs applies to the observed controlled switchovers. [Trial runner](../bench/ha_capacity.py)
+
+### Keep the HTTP readiness check and avoid Gunicorn close delays
+
+A focused test replayed ordinary GETs through two HAProxy 3.4.7 ingress processes to synthetic Gunicorn 27.0.1 gthread workers. Both configurations required an HTTP 200 from the readiness handler. The first used the default HTTP/1.0 health request. The second sent HTTP/1.1 with an explicit `Connection: keep-alive` request header. HAProxy still completed each probe independently. In this combination the header let Gunicorn finish the response without occupying its main thread in a synchronous graceful socket close. The test timed that close directly.
+
+| Readiness probe in execution order | Local GET median | Remote GET median at 50 ms RTT | Gunicorn closes taking at least 100 ms |
+| --- | ---: | ---: | ---: |
+| Default close | 1,026.42 ms | 1,026.80 ms | 29 |
+| Explicit keep-alive | 0.50 ms | 52.24 ms | 0 |
+| Explicit keep-alive | 0.62 ms | 52.39 ms | 0 |
+| Default close | 1,026.50 ms | 1,026.97 ms | 30 |
+
+Each row covers 12 requests from each desk. Both ingress processes rejected traffic when both active-site workers failed HTTP readiness, when both simulated database members reported primary and when neither reported primary. Each routed again after a healthy writer appeared at B. These figures isolate HTTP forwarding. The integrated trial uses Fastpath’s database-backed `/management/gtg` for the same probe and keeps Patroni role checks on their own interval. Its independent database-free HTTP samples and authenticated ACK results show how the behavior transfers. Use `--app-probe close` for the old wire format in that trial. [Individual measurements](../bench/results/2026-12-03-gunicorn-haproxy-readiness.json)
+
+To repeat the isolated comparison with a different worker or proxy release, run the four arms with both orders. The fixture checks both failure and restoration before reporting each arm.
+
+```sh
+python bench/ha_probe_trial.py --disposable-local --haproxy "$(command -v haproxy)" \
+  --samples 24 --repeat 2 > ha-probes.json
+```
+
+The full two-order experiment verified every returned-success ACK on both PostgreSQL members. It also observed writes that committed despite inconclusive client responses. Compare the per-desk recovery intervals and final database records when sizing the client deadline. [Controlled switchover results](../bench/results/2026-12-03-planned-failover.md)

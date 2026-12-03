@@ -72,7 +72,8 @@ def wait_ready(proc, probe):
     raise RuntimeError("Lab service did not become ready")
 
 
-def seed_sql(rows):
+def seed_sql(rows, *, lookup_index=True):
+    index = "CREATE INDEX alerts_id_pattern ON alerts (id text_pattern_ops);" if lookup_index else ""
     return f"""
     INSERT INTO alerts(id,resource,event,environment,severity,correlate,status,service,
         "group",value,text,tags,attributes,origin,type,create_time,timeout,duplicate_count,
@@ -85,7 +86,7 @@ def seed_sql(rows):
     FROM (SELECT i, md5('pool-'||i)::uuid::text AS id,
           timestamp '2025-01-01' + i*interval '1 second' AS t
           FROM generate_series(1,{rows}) AS i) s;
-    CREATE INDEX alerts_id_pattern ON alerts (id text_pattern_ops);"""
+    {index}"""
 
 
 def row_id(i):
