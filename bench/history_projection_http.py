@@ -44,15 +44,23 @@ def remove_projection(text):
     return text.replace(PROJECTION, PROJECTED)
 
 
-def prepare_sources(lab, commit, candidate_commit=None):
-    source = subprocess.check_output(["git", "-C", ROOT, "rev-parse", "--verify", f"{commit}^{{commit}}"],
-                                     text=True).strip()
-    shipped = lab / "shipped"
-    shipped.mkdir()
+def resolve_commit(commit):
+    return subprocess.check_output(["git", "-C", ROOT, "rev-parse", "--verify", f"{commit}^{{commit}}"],
+                                   text=True).strip()
+
+
+def export_application(lab, destination, source):
+    destination.mkdir()
     with (lab / "source.tar").open("wb") as stream:
         subprocess.run(["git", "-C", ROOT, "archive", source, "alerta"], check=True, stdout=stream)
     with tarfile.open(lab / "source.tar") as archive:
-        archive.extractall(shipped, filter="data")
+        archive.extractall(destination, filter="data")
+
+
+def prepare_sources(lab, commit, candidate_commit=None):
+    source = resolve_commit(commit)
+    shipped = lab / "shipped"
+    export_application(lab, shipped, source)
     projected = lab / "projected"
     shutil.copytree(shipped, projected, symlinks=True)
     target = projected / BACKEND
@@ -236,24 +244,32 @@ def measure(ports, keys, sql, queries, pairs):
 
 
 def run(lab, args):
-    candidate = None
-    if args.candidate_commit:
-        candidate = subprocess.check_output(
-            ["git", "-C", ROOT, "rev-parse", "--verify", f"{args.candidate_commit}^{{commit}}"],
-            text=True).strip()
+    candidate = resolve_commit(args.candidate_commit) if args.candidate_commit else None
     source, queries = prepare_sources(lab, args.source_commit, candidate)
+    baseline = source
+    if args.reference_commit:
+        if not candidate:
+            raise ValueError("A stock comparison requires an exact Fastpath candidate commit")
+        baseline = resolve_commit(args.reference_commit)
+        (lab / "shipped").rename(lab / "candidate-base")
+        export_application(lab, lab / "shipped", baseline)
+        actual = compiled_statements(lab / "shipped")["cases"]
+        if any(actual[case]["shipped"] != queries[role] for role, case in ROLES.items()):
+            raise ValueError("The stock control uses different history selection or tenant predicates")
     (lab / "conf.py").write_text(
         f"BASE_URL = {URL_BASE!r}\nAUTH_REQUIRED = True\nALLOW_READONLY = False\n"
         "SIGNUP_ENABLED = False\nDEBUG = False\nADMIN_USERS = ['bench@example.invalid']\n"
         "FASTPATH_POOL_SIZE = 0\n")
-    factory_module = "alerta.fastpath" if (lab / "shipped" / "alerta" / "fastpath.py").is_file() else "alerta.app"
+    factories = {arm: "alerta.fastpath" if (lab / arm / "alerta" / "fastpath.py").is_file() else "alerta.app"
+                 for arm in ARMS}
     (lab / "lab_app.py").write_text(
         "import os\nfrom pathlib import Path\nimport alerta\n"
-        f"from {factory_module} import create_app as factory\n"
+        "from importlib import import_module\n"
         "def create_app():\n"
         "    if Path(alerta.__file__).resolve().parent != Path(os.environ['LAB_SOURCE']) / 'alerta':\n"
         "        raise RuntimeError('Wrong API source')\n"
-        "    return factory()\n")
+        f"    module = {factories!r}[Path(os.environ['LAB_SOURCE']).name]\n"
+        "    return import_module(module).create_app()\n")
     with cluster(lab) as (env, sql, version):
         keys = create_keys(lab, env)
         sql(unique_fixture(args.rows))
@@ -261,9 +277,9 @@ def run(lab, args):
         with ExitStack() as stack:
             ports = {arm: stack.enter_context(api(arm, lab, env, keys["admin"])) for arm in ARMS}
             results = measure(ports, keys, sql, queries, args.pairs)
-    return {"schema": 1, "source": source, "candidate_commit": candidate,
+    return {"schema": 1, "source": source, "shipped_http_source": baseline, "candidate_commit": candidate,
             "postgres": version, "python": sys.version.split()[0],
-            "rows": args.rows, "pairs": args.pairs, "history_limit": 100, "application_factory": factory_module + ".create_app",
+            "rows": args.rows, "pairs": args.pairs, "history_limit": 100, "application_factories": factories,
             "method": "Two exported Flask/Gunicorn backends, one synchronous worker per arm, direct PostgreSQL. "
                       "Same fixed synthetic database and two read keys. Finite history timestamps are unique. "
                       "Full HTTP bodies, scopes and seed order verified before timing. Cases rotate; arms "
@@ -280,6 +296,7 @@ def main():
     parser.add_argument("--disposable-local", action="store_true", required=True)
     parser.add_argument("--source-commit", default="HEAD")
     parser.add_argument("--candidate-commit", help="Verify the tested application against this exact candidate")
+    parser.add_argument("--reference-commit", help="Use this exact stock Alerta source for the shipped HTTP arm")
     parser.add_argument("--rows", type=int, choices=(1000, 100000), default=1000)
     parser.add_argument("--pairs", type=int, choices=(3, 6, 20, 100), default=20)
     args = parser.parse_args()
