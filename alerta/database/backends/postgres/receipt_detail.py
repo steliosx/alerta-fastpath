@@ -11,6 +11,8 @@ PREFIX = 'lower(left({field} COLLATE pg_catalog."C",36))'
 # Index readiness governs performance. The original predicate remains in each branch.
 CAPABILITY = """
     SELECT t.relkind='r' AND NOT t.relhassubclass
+       AND NOT t.relrowsecurity AND NOT t.relforcerowsecurity
+       AND (pg_catalog.current_schemas(true))[1]='pg_catalog'
        AND (SELECT count(*)=2 FROM pg_catalog.pg_attribute a JOIN pg_catalog.pg_collation c ON c.oid=a.attcollation
             WHERE a.attrelid=t.oid AND a.attname IN ('id','last_receive_id') AND NOT a.attisdropped
               AND a.atttypid='pg_catalog.text'::regtype AND c.collnamespace='pg_catalog'::regnamespace
