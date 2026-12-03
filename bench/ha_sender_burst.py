@@ -6,11 +6,13 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack, closing
 from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta, timezone
+from hashlib import sha256
 from http.client import HTTPException
 import json
 from pathlib import Path
 from queue import Empty, Full, Queue
 import shutil
+import sys
 import subprocess
 import tempfile
 from threading import Barrier, Event
@@ -249,6 +251,7 @@ def pool_allocation(lab):
 
 
 def arm(directory, args, pool, layout):
+    started = datetime.now(timezone.utc).isoformat()
     reserve = layout == "reserved"
     lab = Topology(directory, args, reserve_workers=reserve, inbound_profile=PROFILE)
     desk_rows = 1 + int(args.deadline * 1000 / args.desk_pause_ms)
@@ -286,6 +289,8 @@ def arm(directory, args, pool, layout):
         records = {s: lab.sql(s, """SELECT id,customer,resource,value,text,duplicate_count,last_receive_id,
                                cardinality(history) FROM alerts WHERE event=%s ORDER BY id""", (EVENT,)) for s in SITES}
         ledger = receipt_ledger(deliveries, records["a"])
+        row_hashes = {s: sha256(json.dumps(rows, separators=(",", ":"), ensure_ascii=True).encode()).hexdigest()
+                      for s, rows in records.items()}
         desk_ledger = {site: reconcile(lab, site, desks) for site in SITES}
         foreign_denied = {}
         for tenant in ("east", "west"):
@@ -311,10 +316,15 @@ def arm(directory, args, pool, layout):
                       desk_overlap=all(desk_stats[s]["attempts"] > 0 for s in SITES),
                       desk_persistence=desk_ledger["a"] == desk_ledger["b"] and
                       not desk_ledger["a"]["accepted_lost_ids"] and not desk_ledger["a"]["invalid_ids"])
-        return dict(pool=pool, layout=layout, verdict="PASS" if all(checks.values()) else "FAIL", gates=checks,
+        return dict(pool=pool, layout=layout, started_utc=started, observed_until_utc=datetime.now(timezone.utc).isoformat(),
+                    postgres=lab.sql("a", "SHOW server_version")[0][0], seeded_desk_and_decoy_rows=east_decoy, verdict="PASS" if all(checks.values()) else "FAIL", gates=checks,
                     injected_rtt_ms=args.rtt_ms, calibrated_median_ms=calibration, role_cap=role_cap, database_pools=actual_pools,
                     steady_writer="a", replay_fence_lsn=fence, observer=writer, queue=queue_stats,
-                    receiver_persistence=ledger, other_tenant_404=foreign_denied, desks_overlapping_burst=desk_stats,
+                    receiver_persistence=ledger,
+                    final_rows={"columns": ["id", "tenant", "resource", "provider_receipt", "provider_sent_utc",
+                                            "duplicates", "last_server_receipt", "history_entries"],
+                                "rows": records["a"], "sha256_by_site": row_hashes},
+                    other_tenant_404=foreign_denied, desks_overlapping_burst=desk_stats,
                     desk_persistence=desk_ledger, offered_burst_ms=offsets, receipts=[asdict(d) for d in deliveries],
                     desk_samples=[asdict(d) for d in desks], wal_samples=observed)
 
@@ -341,7 +351,15 @@ def main():
     logs = prepare_lab(p, args, need_pgbouncer=args.pool != "native")
     pools = ("native", "pgbouncer") if args.pool == "both" else (args.pool,)
     layouts = ("shared", "reserved") if args.layout_order == "shared-first" else ("reserved", "shared")
-    result = dict(source=subprocess.check_output(["git", "-C", str(ROOT), "rev-parse", "HEAD"], text=True).strip(),
+    version = lambda exe, flag: subprocess.check_output([str(exe), flag], text=True,
+                                                        stderr=subprocess.STDOUT, timeout=10).splitlines()[0]
+    versions = {"etcd": version(args.etcd, "--version"), "haproxy": version(args.haproxy, "-v"),
+                "patroni": version(args.patroni, "--version"), "python": sys.version.split()[0],
+                "gunicorn": version(Path(sys.executable).parent / "gunicorn", "--version")}
+    if "pgbouncer" in pools:
+        versions["pgbouncer"] = version(args.pgbouncer, "-V")
+    result = dict(schema=2, versions=versions, started_utc=datetime.now(timezone.utc).isoformat(),
+                  source=subprocess.check_output(["git", "-C", str(ROOT), "rev-parse", "HEAD"], text=True).strip(),
                   profile="healthy asynchronous pair, C witness, fixed four application backend slots",
                   parameters={name: getattr(args, name) for name in ("bursts", "events_per_burst", "interval_ms",
                       "queue_depth", "senders", "duplicate_every", "desk_pause_ms", "deadline", "app_check_ms",
