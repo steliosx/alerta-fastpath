@@ -261,7 +261,7 @@ async function acknowledge(id) {
             return;
         }
         if (replayAck && action.value?.actionState !== "completed") throw new Error("Unexpected ACK receipt");
-        const detail = await api(path);
+        const detail = await api(path + "?view=operator-ack");
         if (identity !== session) return;
         const actual = detail.value.alert;
         if (actual.id !== id) throw new Error("Alert identity changed");
