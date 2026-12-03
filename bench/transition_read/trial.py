@@ -48,7 +48,7 @@ def connect(name,path):
     return c
 
 
-def scalar(cur,statement,args=()):
+def scalar(cur,statement,args=None):
     cur.execute(statement,args)
     return cur.fetchone()[0]
 
@@ -292,7 +292,8 @@ def app():
                     arm=results[shape+'/'+op][a]
                     check(eff==arm['effect'],'Wire diagnostics changed result')
                     arm['history_selects']=traces
-                    check(1<=traces[-1]['rows']<=min(expected[-1],SHAPES[shape][0]),'Incorrect SQL row count')
+                    check([q['rows'] for q in traces]==[min(limit,SHAPES[shape][0]) for limit in expected],
+                          f'{a}/{shape}/{op}: unexpected transition-query row counts')
                 check(untouched(db),'Foreign or related parent changed in trace')
     for name,arms in results.items():
         base,probe=[arms[a]['history_selects'][-1] for a in ARMS]
