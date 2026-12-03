@@ -1,5 +1,6 @@
 const element = id => document.getElementById(id);
 const root = new URL(document.body.dataset.apiRoot, location.origin);
+const replayAck = document.body.dataset.replayAck === "on";
 const configuredInterval = Number(document.body.dataset.interval);
 const interval = Number.isFinite(configuredInterval) && configuredInterval > 0
     ? configuredInterval : 5000;
@@ -51,9 +52,10 @@ function signOut(message = "Signed out.") {
     element("notice").textContent = message;
 }
 
-async function api(path, {method = "GET", data, signal} = {}) {
+async function api(path, {method = "GET", data, signal, intent} = {}) {
     const url = new URL(path, root);
     const headers = {Authorization: authorization, Accept: "application/json"};
+    if (intent) headers["Idempotency-Key"] = intent;
     if (data !== undefined) headers["Content-Type"] = "application/json";
     const response = await fetch(url, {
         method, signal, headers, body: data === undefined ? undefined : JSON.stringify(data),
@@ -200,6 +202,21 @@ function replaceRead(delay = 0, resetPage = true) {
     if (!document.hidden) timer = setTimeout(refresh, delay);
 }
 
+async function intentSlot(id) {
+    // Per-tab storage survives reloads. Keep business fields and credentials out.
+    const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(id));
+    return "fastpath-ack-v1." + Array.from(new Uint8Array(bytes), b => b.toString(16).padStart(2, "0")).join("");
+}
+
+function loadIntent(slot) {
+    let nonce = sessionStorage.getItem(slot);
+    if (!nonce) {
+        nonce = Math.floor(Date.now() / 1000) + "." + crypto.randomUUID();
+        sessionStorage.setItem(slot, nonce);
+    }
+    return nonce;
+}
+
 async function acknowledge(id) {
     if (!authorization || writes.has(id) || awaitingReadback.has(id) || !ackEligible(rows.get(id)?.status)) return;
     const identity = session;
@@ -208,11 +225,29 @@ async function acknowledge(id) {
     const path = "alert/" + encodeURIComponent(id);
     const message = element("action-message");
     let submitted = false;
+    let slot;
+    let intent;
     const start = performance.now();
     try {
-        const action = await api(path + "/action", {method: "PUT", data: {action: "ack"}});
+        if (replayAck) {
+            try {
+                slot = await intentSlot(id);
+                if (identity !== session) return;
+                intent = loadIntent(slot);
+            } catch {
+                message.textContent = "This tab could not store the ACK intent. Enable session storage before acknowledging.";
+                return;
+            }
+        }
+        const actionPath = replayAck ? "operator/alerts/" + encodeURIComponent(id) + "/ack" : path + "/action";
+        const action = await api(actionPath, {method: "PUT", data: {action: "ack"}, intent});
         submitted = true;
         if (identity !== session) return;
+        if (replayAck && action.value?.actionState === "in_progress") {
+            message.textContent = "The original ACK is still in progress. Refresh the alert or retry this same intent.";
+            return;
+        }
+        if (replayAck && action.value?.actionState !== "completed") throw new Error("Unexpected ACK receipt");
         const detail = await api(path);
         if (identity !== session) return;
         const actual = detail.value.alert;
@@ -221,6 +256,12 @@ async function acknowledge(id) {
         snapshot = null;
         if (rows.has(id)) rows.set(id, {...rows.get(id), status: actual.status, updateTime: actual.updateTime});
         render();
+        if (replayAck && sessionStorage.getItem(slot) === intent) sessionStorage.removeItem(slot);
+        if (replayAck && ackEligible(actual.status)) {
+            message.textContent = "The recorded ACK completed. The alert currently reads " + actual.status +
+                ". Select Acknowledge again only to start a new intent.";
+            return;
+        }
         const elapsed = Math.round(performance.now() - start);
         message.textContent = (action.status === 202 ? "Action accepted" : "Action read back") +
             " · " + actual.resource + " · " + actual.status + " · " + elapsed + " ms";
@@ -228,11 +269,19 @@ async function acknowledge(id) {
         if (identity !== session) return;
         if (error.status === 401) {
             signOut("Credential expired. Sign in again before checking the action.");
+        } else if (replayAck && error.status === 410 && !submitted) {
+            message.textContent = "ACK intent expired. Review alert history before starting another action.";
+            if (window.confirm("Have you checked the alert history and decided to discard this expired intent?") &&
+                    sessionStorage.getItem(slot) === intent) sessionStorage.removeItem(slot);
+        } else if (replayAck && (error.status === 409 || error.status === 404) && !submitted) {
+            message.textContent = "Replay-safe ACK is unavailable for this alert or configuration. Check with your administrator.";
         } else if (error.status === 403 && !submitted) {
             message.textContent = "Your credential cannot acknowledge this alert.";
         } else {
             awaitingReadback.add(id);
-            message.textContent = "Action outcome requires confirmation. The first request may still finish. Check the alert history before retrying.";
+            message.textContent = replayAck
+                ? "Action outcome requires confirmation. A retry in this tab will reuse the same intent."
+                : "Action outcome requires confirmation. The first request may still finish. Check the alert history before retrying.";
         }
     } finally {
         if (identity === session) {
