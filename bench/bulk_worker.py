@@ -50,10 +50,12 @@ def issue_key(lab, env, username, scopes, customer=None):
 
 
 @contextmanager
-def celery_worker(lab, env, source):
+def celery_worker(lab, env, source, *, soft_limit=None):
     args = [str(Path(sys.executable).parent / 'celery'), '-A', 'alerta.tasks:celery', 'worker',
-            '--pool=solo', '--concurrency=1', '--without-gossip', '--without-mingle',
+            '--pool=prefork' if soft_limit else '--pool=solo', '--concurrency=1', '--without-gossip', '--without-mingle',
             '--without-heartbeat', '--loglevel=INFO', '--hostname=bulk@localhost']
+    if soft_limit:
+        args.extend([f'--soft-time-limit={soft_limit}', f'--time-limit={soft_limit + 12}'])
     log = lab / 'worker.log'
     worker_env = dict(env, PGAPPNAME=env.get('PGAPPNAME', 'fastpath-bulk-worker'))
     with daemon(args, worker_env, source, log) as proc:
@@ -172,11 +174,12 @@ def desk_experiment(lab, env, seed_key, cmd, sql, baseline, head):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--disposable-local', action='store_true', required=True)
-    scenarios = {'completion': experiment, 'interruption': interruption_experiment, 'desk-load': desk_experiment,
+    from bulk_worker_deadline import CONTROL as DEADLINE_CONTROL, deadline_experiment
+    scenarios = {'soft-limit': deadline_experiment, 'completion': experiment, 'interruption': interruption_experiment, 'desk-load': desk_experiment,
                  'lock-timeout': lock_experiment}
     parser.add_argument('--scenario', choices=scenarios, default='completion')
     args = parser.parse_args()
     args.rows = 12
     with TemporaryDirectory(prefix='fp-bulk-') as directory:
-        baseline = lock_trial.CONTROL if args.scenario == 'lock-timeout' else CONTROL
+        baseline = {'lock-timeout': lock_trial.CONTROL, 'soft-limit': DEADLINE_CONTROL}.get(args.scenario, CONTROL)
         print(json.dumps(matrix(Path(directory), args, experiment=scenarios[args.scenario], baseline=baseline), indent=2))

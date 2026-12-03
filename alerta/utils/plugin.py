@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 
 from flask import Config, Flask, current_app, has_app_context
 
+from alerta.exceptions import SoftTimeLimitExceeded
 from alerta.plugins import app
 
 LOG = logging.getLogger('alerta.plugins')
@@ -92,6 +93,8 @@ class Plugins:
                     plugins, config = r
                     return plugins, Config('/', {**self.config, **config})
 
+        except SoftTimeLimitExceeded:
+            raise
         except Exception as e:
             LOG.warning(f'Plugin routing rules failed: {e}')
 

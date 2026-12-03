@@ -1,7 +1,7 @@
 import blinker
 from flask import Flask
 
-from alerta.exceptions import ApiError, RejectException
+from alerta.exceptions import ApiError, RejectException, SoftTimeLimitExceeded
 
 hook_signals = blinker.Namespace()
 
@@ -36,6 +36,8 @@ class HookTrigger:
         from alerta.utils.api import process_status
         try:
             alert, status, text = process_status(alert, status, text)
+        except SoftTimeLimitExceeded:
+            raise
         except RejectException as e:
             raise ApiError(str(e), 400)
         except Exception as e:

@@ -3,6 +3,7 @@ from typing import List, Optional
 from flask import g
 
 from alerta.app import create_celery_app, db
+from alerta.exceptions import SoftTimeLimitExceeded
 from alerta.models.alert import Alert
 from alerta.utils.api import process_action, process_status
 
@@ -28,6 +29,9 @@ def action_alerts(alerts: List[str], action: str, text: str, timeout: Optional[i
                 alert, status, item_text = process_status(alert, alert.status, item_text)
                 if alert.from_status(status, item_text, item_timeout) is None:
                     failures += 1
+        except SoftTimeLimitExceeded:
+            # App-context teardown releases the task connection.
+            raise
         except Exception:
             # SQL errors leave the transaction aborted; already committed
             # changes on this item must not be replayed.
