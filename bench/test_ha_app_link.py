@@ -101,3 +101,48 @@ class EvidenceTest(unittest.TestCase):
         self.assertIn(
             "withheld 201 repeated or reported to client", audit(forged)["issues"]
         )
+
+
+class ProbeCounterTest(unittest.TestCase):
+    def test_only_application_slots_and_two_writer_roles_survive_stats_parsing(self):
+        from app_health_observer import runtime_rows, settled
+
+        cols = ["# pxname,svname,type,status,chkfail,chkdown,"]
+        for group, role, status in (
+            ("apps_a", "app1", "UP"),
+            ("apps_b", "app1", "UP"),
+            ("senders_a", "app2", "UP"),
+            ("senders_b", "app2", "UP"),
+            ("writable", "a", "UP"),
+            ("writable", "b", "DOWN"),
+        ):
+            cols.append(f"{group},{role},2,{status},2,1,")
+        cols.append("writable,BACKEND,1,UP,,,")
+        rows = runtime_rows("\n".join(cols))
+        self.assertEqual(len(rows), 6)
+        self.assertTrue(settled({"a": rows, "b": rows}))
+        rows["apps_a/app1"]["status"] = "UP 1/2"
+        self.assertFalse(settled({"a": rows, "b": rows}))
+
+    def test_counts_differenced_over_same_elapsed_interval(self):
+        from app_health_observer import WORKERS, delta
+
+        a = dict(
+            at_ms=100,
+            gtg_sql=8,
+            gtg_exec_ms=1,
+            all_app_sql=24,
+            workers={w: {"200": 2} for w in WORKERS},
+            states={"a": {"apps_a/app1": {"failed": 0, "down": 0}}},
+        )
+        b = deepcopy(a)
+        b.update(at_ms=2100, gtg_sql=16, gtg_exec_ms=2.5, all_app_sql=48)
+        for row in b["workers"].values():
+            row["200"] += 2
+        b["states"]["a"]["apps_a/app1"]["down"] = 1
+        r = delta(a, b)
+        self.assertEqual(
+            (r["sql_per_sec"], r["gtg_exec_ms"], sum(r["workers_200"].values())),
+            (4.0, 1.5, 8),
+        )
+        self.assertEqual(r["proxy_changes"]["a/apps_a/app1"], {"failed": 0, "down": 1})

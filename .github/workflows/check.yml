@@ -5,7 +5,7 @@ on:
       app_link:
         description: Run the bounded stable-writer remote app interruption
         type: choice
-        options: [none, rehearsal, both-orders]
+        options: [none, rehearsal, both-orders, probe-intervals]
         default: none
       ha_shift:
         description: Run an isolated, real-time two-site operator shift
@@ -85,9 +85,9 @@ jobs:
           done
 
   ha-shift:
-    if: ${{ inputs.ha_shift == 'rehearsal' || inputs.ha_shift == 'three-hour' || inputs.app_link == 'rehearsal' || inputs.app_link == 'both-orders' }}
+    if: ${{ inputs.ha_shift == 'rehearsal' || inputs.ha_shift == 'three-hour' || inputs.app_link == 'rehearsal' || inputs.app_link == 'both-orders' || inputs.app_link == 'probe-intervals' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: ${{ (inputs.app_link == 'rehearsal' || inputs.app_link == 'both-orders') && 25 || 210 }}
+    timeout-minutes: ${{ (inputs.app_link == 'rehearsal' || inputs.app_link == 'both-orders' || inputs.app_link == 'probe-intervals') && 25 || 210 }}
     env:
       FASTPATH_PG_BINDIR: /usr/lib/postgresql/16/bin
       LC_ALL: C.UTF-8
@@ -107,6 +107,7 @@ jobs:
           set -euo pipefail
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends postgresql-16 etcd-server patroni python3-etcd
+          if [[ "$EDGE_ORDER" == probe-intervals ]]; then test -f /usr/share/postgresql/16/extension/pg_stat_statements.control; fi
           python -m venv .venv
           . .venv/bin/activate
           bash scripts/install-locked.sh
@@ -121,7 +122,7 @@ jobs:
           tar -xzf "$RUNNER_TEMP/haproxy-3.4.7.tar.gz" -C "$RUNNER_TEMP"
           make -s -C "$RUNNER_TEMP/haproxy-3.4.7" -j2 TARGET=linux-glibc
       - name: Run finite asymmetric application link failure
-        if: ${{ inputs.app_link == 'rehearsal' || inputs.app_link == 'both-orders' }}
+        if: ${{ inputs.app_link == 'rehearsal' || inputs.app_link == 'both-orders' || inputs.app_link == 'probe-intervals' }}
         timeout-minutes: 18
         run: |
           set -euo pipefail
@@ -130,16 +131,20 @@ jobs:
           export TMPDIR="$RUNNER_TEMP/private-edge"
           mkdir -m 700 "$TMPDIR"
           reps=1
-          if [[ "$EDGE_ORDER" == both-orders ]]; then reps=2; fi
+          opts=()
+          case "$EDGE_ORDER" in
+            both-orders) reps=2 ;;
+            probe-intervals) reps=2; opts+=(--probe-intervals) ;;
+          esac
           timeout --signal=INT --kill-after=35s 14m .venv/bin/python bench/ha_app_link.py \
             --disposable-local --pg-bin /usr/lib/postgresql/16/bin --haproxy "$RUNNER_TEMP/haproxy-3.4.7/haproxy" \
-            --rtt-ms 50 --app-check-ms 2000 --desk-timeout 5 --repetitions "$reps" \
+            --rtt-ms 50 --app-check-ms 2000 --desk-timeout 5 --repetitions "$reps" "${opts[@]}" \
             --output "$RUNNER_TEMP/edge.json" --journal "$RUNNER_TEMP/edge.jsonl"
       - name: Recompute pending and committed effects from both physical members
-        if: ${{ inputs.app_link == 'rehearsal' || inputs.app_link == 'both-orders' }}
+        if: ${{ inputs.app_link == 'rehearsal' || inputs.app_link == 'both-orders' || inputs.app_link == 'probe-intervals' }}
         run: .venv/bin/python bench/audit_ha_app_link.py "$RUNNER_TEMP/edge.json" > "$RUNNER_TEMP/edge.audit"
       - name: Preserve sanitized app-path observations on success or failure
-        if: ${{ always() && (inputs.app_link == 'rehearsal' || inputs.app_link == 'both-orders') }}
+        if: ${{ always() && (inputs.app_link == 'rehearsal' || inputs.app_link == 'both-orders' || inputs.app_link == 'probe-intervals') }}
         run: |
           for ext in json jsonl audit; do
             path="$RUNNER_TEMP/edge.$ext"

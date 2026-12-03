@@ -1,6 +1,7 @@
 """A short remote application-path failure with stable PostgreSQL leadership and exact receipt accounting."""
 
 import argparse
+from copy import copy
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
@@ -15,6 +16,7 @@ from threading import Event
 import time
 from urllib.parse import urlencode
 
+from app_health_observer import ProbeCounter, delta, settled
 from app_path_fault import Fault, faultable
 from ha_capacity import (
     ack,
@@ -67,6 +69,12 @@ class EdgeLab(Topology):
             application_root=export_app(root),
         )
         self.links = {slot: Fault() for slot in ("app1", "app2")}
+        self.probes = ProbeCounter(root) if args.probe_intervals else None
+
+    def run(self, stack, name, argv, env=None):
+        if self.probes:
+            argv = self.probes.configure(name, argv)
+        return super().run(stack, name, argv, env)
 
     def remote_path(self, stack, site, kind):
         port = super().remote_path(stack, site, kind)
@@ -256,6 +264,12 @@ def arm(directory, args, mode, journal):
     def record(kind, **fields):
         journal.record(kind, arm=directory.name, at_ms=elapsed(zero), **fields)
 
+    measure = {}
+
+    def snapshot(label):
+        if lab.probes:
+            measure[label] = lab.probes.snapshot(lab, zero)
+
     def sleep_until(when):
         time.sleep(max(0, zero + when / 1000 - time.monotonic()))
 
@@ -273,9 +287,25 @@ def arm(directory, args, mode, journal):
                 lab.procs,
             )
         paths = http_path_samples(lab, "a")
+        if lab.probes:
+            until(
+                lambda: settled(lab.probes.states()),
+                "all eight checked application paths",
+                30,
+                lab.procs,
+            )
+            lab.probes.prepare(lab)
+            snapshot("idle_start")
+            time.sleep(18)
+            snapshot("idle_end")
         record("workload", mode=mode, timeline=timeline, voters=voters, paths_ms=paths)
         stop = Event()
         with ThreadPoolExecutor(6) as service_clients:
+            trace = (
+                service_clients.submit(lab.probes.trace, zero, stop)
+                if lab.probes
+                else None
+            )
             obs = service_clients.submit(observer, lab, stop)
             desk_jobs = {
                 s: service_clients.submit(desks, lab, s, key, zero, stop) for s in SITES
@@ -284,6 +314,7 @@ def arm(directory, args, mode, journal):
             held_sender = receipt(10000, "b")
             try:
                 time.sleep(7)
+                snapshot("before_fault")
                 lab.links["app1"].arm(("PUT /alert/" + TARGET + "/action").encode())
                 lab.links["app2"].arm(("POST " + PATH).encode())
                 pending_ack = service_clients.submit(ack, lab, "b", key, TARGET, zero)
@@ -416,7 +447,9 @@ def arm(directory, args, mode, journal):
                     "remote_desk_available_after_sender_drain",
                     at_desks_ready_ms=desks_ready,
                 )
+                snapshot("steady_start")
                 time.sleep(7)
+                snapshot("steady_end")
             finally:
                 stop.set()
                 for link in lab.links.values():
@@ -553,6 +586,38 @@ def arm(directory, args, mode, journal):
             member_sender_rows=sender_rows,
             role_samples=observations,
         )
+        if lab.probes:
+            windows = {
+                label: delta(measure[left], measure[right])
+                for label, left, right in (
+                    ("idle", "idle_start", "idle_end"),
+                    ("before", "idle_end", "before_fault"),
+                    ("fault_through_drain", "before_fault", "steady_start"),
+                    ("after", "steady_start", "steady_end"),
+                )
+            }
+            idle = windows["idle"]
+            result["app_health"] = dict(
+                interval_ms=args.app_check_ms,
+                role_interval_ms=500,
+                rise=2,
+                fall=2,
+                query_id=str(lab.probes.query_id),
+                query="SELECT true",
+                windows=windows,
+                snapshots=measure,
+                state_transitions=trace.result(),
+                sample_interval_ms=150,
+            )
+            qualified = (
+                all(idle["workers_200"].values())
+                and idle["gtg_sql"] > 0
+                and idle["http_failures"] == 0
+                and abs(idle["gtg_sql"] - sum(idle["workers_200"].values())) <= 8
+            )
+            result["gates"]["identified_healthy_database_probe"] = qualified
+            if not qualified:
+                result["verdict"] = "FAIL"
         record("complete", verdict=result["verdict"], gates=verdicts)
         return result
 
@@ -561,6 +626,11 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     add_lab_options(p)
     p.add_argument("--repetitions", type=int, choices=(1, 2), default=2)
+    p.add_argument(
+        "--probe-intervals",
+        action="store_true",
+        help="Compare only 500/1000/2000ms application checks with immediate replay",
+    )
     p.add_argument("--output", type=Path, required=True)
     p.add_argument("--journal", type=Path, required=True)
     args = p.parse_args()
@@ -583,8 +653,17 @@ def main():
     try:
         with TemporaryDirectory(prefix="fp-edge-") as tmp:
             for rep in range(args.repetitions):
-                for name in tuple(PACING) if rep % 2 == 0 else tuple(PACING)[::-1]:
-                    profile = arm(Path(tmp) / f"{rep + 1}-{name}", args, name, journal)
+                sequence = (
+                    [(ms, "simultaneous") for ms in (500, 1000, 2000)]
+                    if args.probe_intervals
+                    else [(args.app_check_ms, name) for name in PACING]
+                )
+                for ms, name in sequence if rep % 2 == 0 else reversed(sequence):
+                    case = copy(args)
+                    case.app_check_ms = ms
+                    profile = arm(
+                        Path(tmp) / f"{rep + 1}-{ms}-{name}", case, name, journal
+                    )
                     profile["repetition"] = rep + 1
                     report["profiles"].append(profile)
                     args.output.write_text(
