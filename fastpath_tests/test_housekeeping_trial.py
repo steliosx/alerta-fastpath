@@ -67,8 +67,10 @@ class Model:
     the lab route only in the first one, so the arms differ there.
     """
 
-    def __init__(self, rows=2, wrong=None, steps_over=False, refuse=None, desk=0, control=0, slow=0, leak=False):
+    def __init__(self, rows=2, wrong=None, steps_over=False, refuse=None, desk=0, control=0, slow=0, leak=False,
+                 another=None, only_first=False):
         self.refuse, self.slow, self.leak, self.slowed = refuse, slow, leak, set()
+        self.another, self.only_first, self.first_put = another or {}, only_first, {}
         self.dbs = {"seed": seed_rows(rows, desk, control)}
         self.passes, self.wal, self.wrong, self.steps_over = {}, 0, wrong, steps_over
         self.dropped, self.requests = [], []
@@ -127,11 +129,14 @@ class Model:
             if method == "PUT":
                 if self.refuse == "desk":
                     raise OSError("no answer")
+                self.first_put.setdefault(db, alert_id)
                 self.change(row, "ack", "ack", trial.DESK_LOGIN, payload["text"])
                 if self.leak:
                     self.dbs[db]["control-001"]["history"][0]["text"] = payload["text"]
                 return 200, {"status": "ok"}
-            return 200, {"status": "ok", "alert": {"status": row["status"]}}
+            alert = {"id": alert_id, "customer": trial.DESK_CUSTOMER, "status": row["status"]}
+            faulty = not self.only_first or self.first_put.get(db) == alert_id
+            return 200, {"status": "ok", "alert": dict(alert, **(self.another if faulty else {}))}
 
         with self.serve(db) as http:
             yield http, desk
@@ -454,7 +459,7 @@ class HousekeepingTrialTests(unittest.TestCase):
             if method == "PUT":
                 now[0] += next(durations)
                 return 200, {"status": "ok"}
-            return 200, {"alert": {"status": "ack"}}
+            return 200, {"alert": {"id": path.split("/")[2], "customer": trial.DESK_CUSTOMER, "status": "ack"}}
 
         def pause(seconds):
             now[0] += seconds
@@ -477,9 +482,15 @@ class HousekeepingTrialTests(unittest.TestCase):
 
         sample = trial.desk_once(refused, "a", lambda: 1.0)
         self.assertEqual((sample["ack_status"], sample["admitted"], sample["confirmed"]), (None, False, False))
-        answers = iter([(200, {"status": "ok"}), (200, {"alert": {"status": "open"}})])
-        sample = trial.desk_once(lambda *a: next(answers), "a", lambda: 1.0)
-        self.assertEqual((sample["admitted"], sample["read_status"], sample["confirmed"]), (True, 200, False))
+        good = {"id": "a", "customer": trial.DESK_CUSTOMER, "status": "ack"}
+        for change, confirmed in (({}, True), ({"status": "open"}, False), ({"id": "b"}, False),
+                                  ({"customer": trial.CONTROL_CUSTOMER}, False), ({"customer": None}, False)):
+            answers = iter([(200, {"status": "ok"}), (200, {"alert": dict(good, **change)})])
+            sample = trial.desk_once(lambda *a: next(answers), "a", lambda: 1.0)
+            self.assertEqual((sample["admitted"], sample["read_status"], sample["confirmed"]),
+                             (True, 200, confirmed), change)
+        answers = iter([(200, {"status": "ok"}), (200, {"alert": {"status": "ack"}})])  # no id, no customer
+        self.assertFalse(trial.desk_once(lambda *a: next(answers), "a", lambda: 1.0)["confirmed"])
         sample = trial.desk_once(lambda *a: (404, {"status": "error"}), "a", lambda: 1.0)
         self.assertEqual((sample["ack_status"], sample["admitted"], sample["read_status"]), (404, False, None))
 
@@ -506,6 +517,34 @@ class HousekeepingTrialTests(unittest.TestCase):
         self.assertIsNone(few["longest_open_transaction_ms"])
         self.assertNotIn("requests_that_overlap_a_step", few)
         self.assertEqual(trial.distribution([]), {"n": 0})
+
+    def test_each_request_outside_the_intervals_has_one_class_and_its_failure_is_counted(self):
+        def sample(start, end, admitted=True, confirmed=True, read=200):
+            return {"start": start, "middle": start, "end": end, "admitted": admitted,
+                    "confirmed": admitted and confirmed,
+                    "read_status": read if admitted else None}
+
+        limits = (10.0, 20.0, 30.0, 40.0)
+        samples = [
+            sample(9.0, 9.5), sample(9.6, 10.0, confirmed=False, read=None), sample(9.1, 9.2, admitted=False),
+            sample(9.9, 10.1), sample(19.9, 20.1, confirmed=False), sample(29.9, 30.1, admitted=False),
+            sample(39.9, 40.1, confirmed=False, read=None), sample(9.0, 41.0),
+            sample(40.0, 40.2, confirmed=False), sample(40.5, 40.6),
+            sample(10.0, 10.5), sample(19.5, 20.0), sample(20.0, 30.0), sample(30.0, 30.1, confirmed=False),
+        ]
+        self.assertEqual([trial.placement(x, limits) for x in samples],
+                         ["warm_up"] * 3 + ["across"] * 5 + ["after"] * 2 + ["interval"] * 4)
+        facts = trial.outside_facts(samples, limits)
+        self.assertEqual(facts["in_the_warm_up"], {"requests": 3, "ack_not_admitted": 1,
+                                                   "readback_without_answer": 1, "readback_with_another_answer": 0})
+        self.assertEqual(facts["across_a_limit"], {"requests": 5, "ack_not_admitted": 1,
+                                                   "readback_without_answer": 1, "readback_with_another_answer": 1})
+        self.assertEqual(facts["after_the_last_interval"], {"requests": 2, "ack_not_admitted": 0,
+                                                            "readback_without_answer": 0,
+                                                            "readback_with_another_answer": 1})
+        inside = sum(trial.interval_facts({"offers": [], "samples": samples}, [], span)["requests"]
+                     for span in zip(limits, limits[1:]))
+        self.assertEqual(inside + sum(f["requests"] for f in facts.values()), len(samples))
 
     def test_the_table_must_agree_with_what_the_desk_was_told(self):
         seed = seed_rows(1, desk=3, control=1)
@@ -569,6 +608,14 @@ class HousekeepingTrialTests(unittest.TestCase):
         self.assertEqual(first["desk"]["intervals"]["pass"]["requests_that_overlap_a_step"],
                          first["desk"]["intervals"]["pass"]["requests"])
         self.assertNotIn("requests_that_overlap_a_step", first["desk"]["intervals"]["idle_before"])
+        for clone in report["clones"]:
+            desk = clone["desk"]
+            self.assertEqual(desk["requests"], desk["requests_in_the_intervals"] + desk["requests_in_the_warm_up"]
+                             + desk["requests_across_a_limit"] + desk["requests_after_the_last_interval"])
+            self.assertGreater(desk["requests_in_the_warm_up"], 0)
+            self.assertEqual(desk["readbacks_failed"], 0)
+            self.assertEqual(sum(v for f in desk["outside_the_intervals"].values() for k, v in f.items()
+                                 if k != "requests"), 0)
         self.assertIn("wal_bytes_with_desk", first["passes"][0])
         self.assertEqual(sorted(report["summary"]), ["driver", "route"])
         self.assertIsNotNone(report["summary"]["route"]["pass"]["ack_and_read_p95_ms"])
@@ -580,6 +627,21 @@ class HousekeepingTrialTests(unittest.TestCase):
         self.assertEqual(report["arm_differences_in_predicted_groups"], [])
         self.assertGreater(report["arm_differences_by_group"]["due_twice"], 0)
         json.dumps(report)
+
+    def test_a_failed_readback_in_the_warm_up_alone_makes_the_gate_false(self):
+        model = Model(rows=2, desk=400, control=3, slow=0.3, another={"id": "desk-000"}, only_first=True)
+        with unittest.mock.patch.object(trial, "IDLE_MISS_LIMIT", 1.0):
+            report = self.run_desk(model, idle_seconds=0.15)
+        for clone in report["clones"]:
+            desk = clone["desk"]
+            self.assertEqual([i["failed"] for i in desk["intervals"].values()], [0, 0, 0])
+            self.assertEqual(desk["readbacks_failed"], 1)
+            self.assertEqual(desk["outside_the_intervals"]["in_the_warm_up"]["readback_with_another_answer"], 1)
+            self.assertEqual(clone["desk_requests_without_answer"], 0)
+        gates = dict(report["gates"])
+        self.assertFalse(gates.pop("each_desk_request_answered"))
+        self.assertEqual(gates, dict.fromkeys(gates, True))
+        self.assertEqual(report["summary"], {})
 
     def test_a_short_pass_gives_no_latency_statement(self):
         report = self.run_desk(Model(rows=2, desk=400, control=3))
@@ -598,6 +660,17 @@ class HousekeepingTrialTests(unittest.TestCase):
         self.assertFalse(report["gates"]["each_desk_request_answered"])
         self.assertTrue(report["gates"]["desk_alerts_correct"])
         self.assertGreater(report["clones"][0]["desk_requests_without_answer"], 0)
+        for another in ({"id": "desk-000"}, {"customer": trial.CONTROL_CUSTOMER}):
+            report = self.run_desk(Model(rows=2, desk=400, control=3, another=another))
+            self.assertFalse(report["gates"]["each_desk_request_answered"])
+            self.assertTrue(report["gates"]["desk_alerts_correct"])  # The table is correct; the answer is not.
+            desk = report["clones"][0]["desk"]
+            self.assertEqual(desk["readbacks_failed"], desk["requests"])
+            self.assertEqual(report["clones"][0]["desk_requests_without_answer"], 0)
+            outside = desk["outside_the_intervals"]
+            self.assertEqual(outside["in_the_warm_up"]["readback_with_another_answer"],
+                             outside["in_the_warm_up"]["requests"])
+            self.assertEqual(report["summary"], {})
         report = self.run_desk(Model(rows=2, desk=400, control=3, refuse=("hk_route_0", 1)))
         self.assertFalse(report["gates"]["each_pass_completed"])
         self.assertFalse(report["gates"]["predictions_hold"])

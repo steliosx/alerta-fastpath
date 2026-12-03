@@ -445,7 +445,9 @@ def desk_once(desk, alert_id, clock):
     if admitted:
         read, body = attempt(desk, "GET", f"/alert/{alert_id}")
         alert = body.get("alert")
-        confirmed = read == 200 and isinstance(alert, dict) and alert.get("status") == "ack"
+        # The answer must be this alert of the desk's customer, not only some acknowledged alert.
+        confirmed = read == 200 and isinstance(alert, dict) and (
+            alert.get("id"), alert.get("customer"), alert.get("status")) == (alert_id, DESK_CUSTOMER, "ack")
     return {"id": alert_id, "start": start, "middle": middle, "end": clock(), "ack_status": status,
             "read_status": read, "admitted": admitted, "confirmed": confirmed}
 
@@ -511,6 +513,41 @@ def interval_facts(load, watched, span, steps=None):
     return facts
 
 
+def placement(sample, limits):
+    """Where a request lies against the four limits (begin, start, end, finish) of the intervals."""
+    begin, finish = limits[0], limits[-1]
+    if any(first <= sample["start"] and sample["end"] <= last for first, last in zip(limits, limits[1:])):
+        return "interval"
+    if sample["end"] <= begin:
+        return "warm_up"
+    if sample["start"] >= finish:
+        return "after"
+    return "across"
+
+
+def outside_facts(samples, limits):
+    """The requests in no interval, each in one class, and their failures.
+
+    'interval_facts' counts only a request that lies fully inside an interval. A failure of
+    one of the other requests is counted here, so no request is without a record.
+    """
+    names = {"warm_up": "in_the_warm_up", "across": "across_a_limit", "after": "after_the_last_interval"}
+    facts = {name: {"requests": 0, "ack_not_admitted": 0, "readback_without_answer": 0,
+                    "readback_with_another_answer": 0} for name in names.values()}
+    for sample in samples:
+        where = placement(sample, limits)
+        if where == "interval":
+            continue
+        mine = facts[names[where]]
+        mine["requests"] += 1
+        if not sample["admitted"]:
+            mine["ack_not_admitted"] += 1
+        elif not sample["confirmed"]:
+            mine["readback_without_answer" if sample["read_status"] is None
+                 else "readback_with_another_answer"] += 1
+    return facts
+
+
 def loaded_pass(arm, http, desk, longest, ids, *, batch, idle_seconds, interval, clock=time.monotonic):
     """Idle interval, the first pass, idle interval, with the desk and the transaction reads active."""
     stop, steps = threading.Event(), []
@@ -533,9 +570,15 @@ def loaded_pass(arm, http, desk, longest, ids, *, batch, idle_seconds, interval,
     spans = {"idle_before": (begin, start), "pass": (start, end), "idle_after": (end, finish)}
     intervals = {name: interval_facts(load, watched, span, steps if name == "pass" else None)
                  for name, span in spans.items()}
-    counted = sum(i["requests"] for i in intervals.values())
+    outside = outside_facts(load["samples"], (begin, start, end, finish))
     desk_facts = {"intervals": intervals, "requests": len(load["samples"]),
-                  "requests_across_a_limit": len(load["samples"]) - counted, "exhausted": load["exhausted"]}
+                  "requests_in_the_intervals": sum(i["requests"] for i in intervals.values()),
+                  "requests_in_the_warm_up": outside["in_the_warm_up"]["requests"],
+                  "requests_across_a_limit": outside["across_a_limit"]["requests"],
+                  "requests_after_the_last_interval": outside["after_the_last_interval"]["requests"],
+                  "outside_the_intervals": outside,
+                  "readbacks_failed": sum(x["admitted"] and not x["confirmed"] for x in load["samples"]),
+                  "exhausted": load["exhausted"]}
     return facts, desk_facts, load["samples"]
 
 
@@ -672,7 +715,8 @@ def run_desk_trial(sql, clone, drop, serve, sampler, *, rows, batch, repetitions
         "tenant_isolation_holds": all(i["other_tenant_read"] == 404 and i["own_read"] == 200 for i in isolation),
         "desk_alerts_correct": not desk_problems,
         "each_desk_request_answered": not any(c["desk_requests_without_answer"] for c in clones)
-                                      and not any(i["failed"] for i in idle + loaded),
+                                      and not any(i["failed"] for i in idle + loaded)
+                                      and not any(c["desk"]["readbacks_failed"] for c in clones),
         "desk_alerts_enough": not any(c["desk"]["exhausted"] for c in clones),
         "idle_desk_keeps_its_interval": all(
             i["offers"] and i["missed_offers"] <= IDLE_MISS_LIMIT * i["offers"] for i in idle),
@@ -726,6 +770,12 @@ def run_desk_trial(sql, clone, drop, serve, sampler, *, rows, batch, repetitions
         "desk_problems": desk_problems,
         "masked_fields": "update_time of the alert when the run changed it, and update_time of each history "
                          "entry that is new since the seed. No other value is masked.",
+        "desk_note": "A readback is confirmed only when the answer has the requested id, the desk's customer "
+                     "and the status ack. 'requests_across_a_limit' has only the requests that cross a limit "
+                     "of an interval; the requests of the warm-up and those after the last interval have "
+                     "their own counts. 'outside_the_intervals' has the failures of those requests. "
+                     "'readbacks_failed' is for all requests of the clone and is a part of the gate "
+                     "each_desk_request_answered.",
         "limits": "One desk client, one request at a time. No plugin rejects and the trial stops no pass. "
                   "The longest open transaction is a lower bound from one read (one psql process) each "
                   f"{SAMPLE_SECONDS} s. The lab route makes one request for each step, and each request "
@@ -937,7 +987,7 @@ def lab(directory, args):
         else:
             report = run_housekeeping_trial(sql, clone, drop, serve, rows=args.rows, batch=args.batch)
         report.update(
-            schema=2,
+            schema=3,
             source={"commit": commit, "modified": modified, "driver_sha256": sha256(driver).hexdigest()},
             settings=SETTINGS,
             gunicorn={"workers": args.workers, "threads": 1, "worker_class": "sync"},
