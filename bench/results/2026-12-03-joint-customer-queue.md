@@ -25,3 +25,18 @@ A separate PostgreSQL 18.7 trial mixed two desks with the real generic and Zabbi
 | Both indexes, bounded per customer | 9.2–9.3 | 9.3–9.4 | 13.88 MiB | 1,177–1,726 |
 
 A global index served these active customers as quickly as the bounded lookup. Adding the second index offered no measured advantage at this load and generated more WAL. Sites with few recent alerts for a customer should test that distribution separately. The WAL figures include checkpoint effects and all four streams’ database activity. [Layout run](https://github.com/steliosx/alerta-fastpath/actions/runs/47053530378) · [Exact mixed driver](https://github.com/steliosx/alerta-fastpath/blob/5a6c6b6d899591e310a878c15d65408444b141e3/bench/multi_customer_load.py) · [Layout samples](2026-12-03-joint-queue-layout.json.gz)
+
+## When the last matching alert is old
+
+The activity distribution reversed the index choice. Two long-inactive customers had their tenth newest alert 98,445 rows down the global receipt order. With the global index their authenticated desk took 57.8–58.5 ms p95. The tenant index with the bounded query returned the same ten alerts in 10.0–10.6 ms. In contrast, eight customers scattered through recent traffic had their tenth match just 399 rows down. Their global-index p95 was 9.4–10.0 ms.
+
+| Index and query | Long-inactive desk p95 (ms) | Scattered recent desk p95 (ms) | WAL per confirmed sender copy (bytes) |
+| --- | ---: | ---: | ---: |
+| Neither | 66.8–79.8 | 48.7–53.0 | 497–561 |
+| Global, original query | 57.8–58.5 | 9.4–10.0 | 941–948 |
+| Tenant, original query | 11.4–12.1 | 13.1–13.8 | 935–995 |
+| Tenant, bounded per customer | 10.0–10.6 | 10.4–10.7 | 961–1,041 |
+| Both, original query | 57.6–61.2 | 9.4–9.7 | 1,078–1,972 |
+| Both, bounded per customer | 10.1–10.4 | 10.5–10.7 | 1,190–1,201 |
+
+The global and tenant indexes together still produced a slow inactive desk on the original query. Merely adding indexes can leave PostgreSQL choosing the global order. With 16 scheduled requests/s on each of two desks and two senders, this panel completed 20,735 of 20,736 scheduled tasks. The original query with both indexes missed one inactive-desk slot. All 10,368 timed webhook receipts committed and reconciled. Each phase used a fresh clone, the same four application slots and the same synthetic sender payloads. The application tree exactly matches the qualified product. [Hosted run](https://github.com/steliosx/alerta-fastpath/actions/runs/47055313544) · [Exact harness](https://github.com/steliosx/alerta-fastpath/blob/0fa61a58c83c7589f6fd0270108be10cf179a208/bench/multi_customer_load.py) · [All four stream timings](2026-12-03-joint-queue-quiet.json.gz)
