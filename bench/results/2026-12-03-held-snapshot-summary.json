@@ -1,0 +1,810 @@
+{
+  "product": "b8bd741adaecc9a5a2874ee0d7c83933a8f73173",
+  "harness": "8d81eea00ed4db79d1310a6b5c0615dbf4531e7e",
+  "wheel_sha256": "e4700ee6a2ca17a47318488f4f215d2698b494a4b6742f6f5edc97b13c00db23",
+  "rows": 100000,
+  "postgres": "postgres (PostgreSQL) 18.7 (Ubuntu 18.7-1.pgdg24.04+5)",
+  "cells": [
+    {
+      "layout": "packed100",
+      "span_ms": 40,
+      "held": false,
+      "sender_offers_and_accepts": 400,
+      "checked_desk_offers": 16,
+      "actual_seconds": 8.001,
+      "observer_samples": 16,
+      "held_xmin_age_range": null,
+      "initial_free_bytes": {
+        "mixed-generic": [
+          228,
+          228
+        ],
+        "mixed-zabbix": [
+          188,
+          188
+        ]
+      },
+      "max_sender_offer_delay_ms": 61.875,
+      "hot": 392,
+      "ordinary": 8,
+      "alert_fpi_bytes": 79176,
+      "wal_bytes_per_receipt": 776.12,
+      "phases": [
+        {
+          "rep": 0,
+          "accepted": 200,
+          "hot": 196,
+          "ordinary": 4,
+          "alert_fpi_bytes": 39588,
+          "wal_bytes": 155280
+        },
+        {
+          "rep": 1,
+          "accepted": 200,
+          "hot": 196,
+          "ordinary": 4,
+          "alert_fpi_bytes": 39588,
+          "wal_bytes": 155168
+        }
+      ]
+    },
+    {
+      "layout": "packed100",
+      "span_ms": 40,
+      "held": true,
+      "sender_offers_and_accepts": 400,
+      "checked_desk_offers": 16,
+      "actual_seconds": 8.001,
+      "observer_samples": 16,
+      "held_xmin_age_range": [
+        0,
+        4
+      ],
+      "initial_free_bytes": {
+        "mixed-generic": [
+          228,
+          228
+        ],
+        "mixed-zabbix": [
+          188,
+          188
+        ]
+      },
+      "max_sender_offer_delay_ms": 315.415,
+      "hot": 391,
+      "ordinary": 9,
+      "alert_fpi_bytes": 79176,
+      "wal_bytes_per_receipt": 817.8,
+      "phases": [
+        {
+          "rep": 0,
+          "accepted": 200,
+          "hot": 195,
+          "ordinary": 5,
+          "alert_fpi_bytes": 39588,
+          "wal_bytes": 155088
+        },
+        {
+          "rep": 1,
+          "accepted": 200,
+          "hot": 196,
+          "ordinary": 4,
+          "alert_fpi_bytes": 39588,
+          "wal_bytes": 172032
+        }
+      ]
+    },
+    {
+      "layout": "packed100",
+      "span_ms": 200,
+      "held": false,
+      "sender_offers_and_accepts": 400,
+      "checked_desk_offers": 16,
+      "actual_seconds": 8.099,
+      "observer_samples": 16,
+      "held_xmin_age_range": null,
+      "initial_free_bytes": {
+        "mixed-generic": [
+          228,
+          228
+        ],
+        "mixed-zabbix": [
+          188,
+          188
+        ]
+      },
+      "max_sender_offer_delay_ms": 362.061,
+      "hot": 388,
+      "ordinary": 12,
+      "alert_fpi_bytes": 79560,
+      "wal_bytes_per_receipt": 780.88,
+      "phases": [
+        {
+          "rep": 0,
+          "accepted": 200,
+          "hot": 195,
+          "ordinary": 5,
+          "alert_fpi_bytes": 39780,
+          "wal_bytes": 156176
+        },
+        {
+          "rep": 1,
+          "accepted": 200,
+          "hot": 193,
+          "ordinary": 7,
+          "alert_fpi_bytes": 39780,
+          "wal_bytes": 156176
+        }
+      ]
+    },
+    {
+      "layout": "packed100",
+      "span_ms": 200,
+      "held": true,
+      "sender_offers_and_accepts": 400,
+      "checked_desk_offers": 16,
+      "actual_seconds": 8.001,
+      "observer_samples": 16,
+      "held_xmin_age_range": [
+        4,
+        20
+      ],
+      "initial_free_bytes": {
+        "mixed-generic": [
+          228,
+          228
+        ],
+        "mixed-zabbix": [
+          188,
+          188
+        ]
+      },
+      "max_sender_offer_delay_ms": 147.146,
+      "hot": 321,
+      "ordinary": 79,
+      "alert_fpi_bytes": 426252,
+      "wal_bytes_per_receipt": 1809.48,
+      "phases": [
+        {
+          "rep": 0,
+          "accepted": 200,
+          "hot": 156,
+          "ordinary": 44,
+          "alert_fpi_bytes": 216876,
+          "wal_bytes": 368704
+        },
+        {
+          "rep": 1,
+          "accepted": 200,
+          "hot": 165,
+          "ordinary": 35,
+          "alert_fpi_bytes": 209376,
+          "wal_bytes": 355088
+        }
+      ]
+    },
+    {
+      "layout": "packed100",
+      "span_ms": 800,
+      "held": false,
+      "sender_offers_and_accepts": 400,
+      "checked_desk_offers": 16,
+      "actual_seconds": 8.001,
+      "observer_samples": 16,
+      "held_xmin_age_range": null,
+      "initial_free_bytes": {
+        "mixed-generic": [
+          228,
+          228
+        ],
+        "mixed-zabbix": [
+          188,
+          188
+        ]
+      },
+      "max_sender_offer_delay_ms": 4.987,
+      "hot": 392,
+      "ordinary": 8,
+      "alert_fpi_bytes": 79368,
+      "wal_bytes_per_receipt": 776.6,
+      "phases": [
+        {
+          "rep": 0,
+          "accepted": 200,
+          "hot": 196,
+          "ordinary": 4,
+          "alert_fpi_bytes": 39588,
+          "wal_bytes": 155288
+        },
+        {
+          "rep": 1,
+          "accepted": 200,
+          "hot": 196,
+          "ordinary": 4,
+          "alert_fpi_bytes": 39780,
+          "wal_bytes": 155352
+        }
+      ]
+    },
+    {
+      "layout": "packed100",
+      "span_ms": 800,
+      "held": true,
+      "sender_offers_and_accepts": 400,
+      "checked_desk_offers": 16,
+      "actual_seconds": 8.001,
+      "observer_samples": 16,
+      "held_xmin_age_range": [
+        9,
+        72
+      ],
+      "initial_free_bytes": {
+        "mixed-generic": [
+          228,
+          228
+        ],
+        "mixed-zabbix": [
+          188,
+          188
+        ]
+      },
+      "max_sender_offer_delay_ms": 63.592,
+      "hot": 167,
+      "ordinary": 233,
+      "alert_fpi_bytes": 1539396,
+      "wal_bytes_per_receipt": 4842.24,
+      "phases": [
+        {
+          "rep": 0,
+          "accepted": 200,
+          "hot": 86,
+          "ordinary": 114,
+          "alert_fpi_bytes": 762524,
+          "wal_bytes": 959584
+        },
+        {
+          "rep": 1,
+          "accepted": 200,
+          "hot": 81,
+          "ordinary": 119,
+          "alert_fpi_bytes": 776872,
+          "wal_bytes": 977312
+        }
+      ]
+    },
+    {
+      "layout": "packed70",
+      "span_ms": 40,
+      "held": false,
+      "sender_offers_and_accepts": 400,
+      "checked_desk_offers": 16,
+      "actual_seconds": 8.001,
+      "observer_samples": 16,
+      "held_xmin_age_range": null,
+      "initial_free_bytes": {
+        "mixed-generic": [
+          3068,
+          3068
+        ],
+        "mixed-zabbix": [
+          2996,
+          2996
+        ]
+      },
+      "max_sender_offer_delay_ms": 122.855,
+      "hot": 400,
+      "ordinary": 0,
+      "alert_fpi_bytes": 0,
+      "wal_bytes_per_receipt": 580.54,
+      "phases": [
+        {
+          "rep": 0,
+          "accepted": 200,
+          "hot": 200,
+          "ordinary": 0,
+          "alert_fpi_bytes": 0,
+          "wal_bytes": 107904
+        },
+        {
+          "rep": 1,
+          "accepted": 200,
+          "hot": 200,
+          "ordinary": 0,
+          "alert_fpi_bytes": 0,
+          "wal_bytes": 124312
+        }
+      ]
+    },
+    {
+      "layout": "packed70",
+      "span_ms": 40,
+      "held": true,
+      "sender_offers_and_accepts": 400,
+      "checked_desk_offers": 16,
+      "actual_seconds": 8.001,
+      "observer_samples": 16,
+      "held_xmin_age_range": [
+        0,
+        4
+      ],
+      "initial_free_bytes": {
+        "mixed-generic": [
+          3068,
+          3068
+        ],
+        "mixed-zabbix": [
+          2996,
+          2996
+        ]
+      },
+      "max_sender_offer_delay_ms": 4.254,
+      "hot": 400,
+      "ordinary": 0,
+      "alert_fpi_bytes": 0,
+      "wal_bytes_per_receipt": 539.1,
+      "phases": [
+        {
+          "rep": 0,
+          "accepted": 200,
+          "hot": 200,
+          "ordinary": 0,
+          "alert_fpi_bytes": 0,
+          "wal_bytes": 107960
+        },
+        {
+          "rep": 1,
+          "accepted": 200,
+          "hot": 200,
+          "ordinary": 0,
+          "alert_fpi_bytes": 0,
+          "wal_bytes": 107680
+        }
+      ]
+    },
+    {
+      "layout": "packed70",
+      "span_ms": 200,
+      "held": false,
+      "sender_offers_and_accepts": 400,
+      "checked_desk_offers": 16,
+      "actual_seconds": 8.001,
+      "observer_samples": 16,
+      "held_xmin_age_range": null,
+      "initial_free_bytes": {
+        "mixed-generic": [
+          3068,
+          3068
+        ],
+        "mixed-zabbix": [
+          2996,
+          2996
+        ]
+      },
+      "max_sender_offer_delay_ms": 37.815,
+      "hot": 400,
+      "ordinary": 0,
+      "alert_fpi_bytes": 0,
+      "wal_bytes_per_receipt": 699.9,
+      "phases": [
+        {
+          "rep": 0,
+          "accepted": 200,
+          "hot": 200,
+          "ordinary": 0,
+          "alert_fpi_bytes": 0,
+          "wal_bytes": 107816
+        },
+        {
+          "rep": 1,
+          "accepted": 200,
+          "hot": 200,
+          "ordinary": 0,
+          "alert_fpi_bytes": 0,
+          "wal_bytes": 172144
+        }
+      ]
+    },
+    {
+      "layout": "packed70",
+      "span_ms": 200,
+      "held": true,
+      "sender_offers_and_accepts": 400,
+      "checked_desk_offers": 16,
+      "actual_seconds": 8.001,
+      "observer_samples": 16,
+      "held_xmin_age_range": [
+        4,
+        20
+      ],
+      "initial_free_bytes": {
+        "mixed-generic": [
+          3068,
+          3068
+        ],
+        "mixed-zabbix": [
+          2996,
+          2996
+        ]
+      },
+      "max_sender_offer_delay_ms": 61.178,
+      "hot": 400,
+      "ordinary": 0,
+      "alert_fpi_bytes": 0,
+      "wal_bytes_per_receipt": 534.76,
+      "phases": [
+        {
+          "rep": 0,
+          "accepted": 200,
+          "hot": 200,
+          "ordinary": 0,
+          "alert_fpi_bytes": 0,
+          "wal_bytes": 106808
+        },
+        {
+          "rep": 1,
+          "accepted": 200,
+          "hot": 200,
+          "ordinary": 0,
+          "alert_fpi_bytes": 0,
+          "wal_bytes": 107096
+        }
+      ]
+    },
+    {
+      "layout": "packed70",
+      "span_ms": 800,
+      "held": false,
+      "sender_offers_and_accepts": 400,
+      "checked_desk_offers": 16,
+      "actual_seconds": 8.001,
+      "observer_samples": 16,
+      "held_xmin_age_range": null,
+      "initial_free_bytes": {
+        "mixed-generic": [
+          3068,
+          3068
+        ],
+        "mixed-zabbix": [
+          2996,
+          2996
+        ]
+      },
+      "max_sender_offer_delay_ms": 134.376,
+      "hot": 400,
+      "ordinary": 0,
+      "alert_fpi_bytes": 0,
+      "wal_bytes_per_receipt": 578.48,
+      "phases": [
+        {
+          "rep": 0,
+          "accepted": 200,
+          "hot": 200,
+          "ordinary": 0,
+          "alert_fpi_bytes": 0,
+          "wal_bytes": 123984
+        },
+        {
+          "rep": 1,
+          "accepted": 200,
+          "hot": 200,
+          "ordinary": 0,
+          "alert_fpi_bytes": 0,
+          "wal_bytes": 107408
+        }
+      ]
+    },
+    {
+      "layout": "packed70",
+      "span_ms": 800,
+      "held": true,
+      "sender_offers_and_accepts": 400,
+      "checked_desk_offers": 16,
+      "actual_seconds": 8.001,
+      "observer_samples": 16,
+      "held_xmin_age_range": [
+        9,
+        74
+      ],
+      "initial_free_bytes": {
+        "mixed-generic": [
+          3068,
+          3068
+        ],
+        "mixed-zabbix": [
+          2996,
+          2996
+        ]
+      },
+      "max_sender_offer_delay_ms": 101.878,
+      "hot": 366,
+      "ordinary": 34,
+      "alert_fpi_bytes": 152912,
+      "wal_bytes_per_receipt": 1242.18,
+      "phases": [
+        {
+          "rep": 0,
+          "accepted": 200,
+          "hot": 182,
+          "ordinary": 18,
+          "alert_fpi_bytes": 76456,
+          "wal_bytes": 249096
+        },
+        {
+          "rep": 1,
+          "accepted": 200,
+          "hot": 184,
+          "ordinary": 16,
+          "alert_fpi_bytes": 76456,
+          "wal_bytes": 247776
+        }
+      ]
+    },
+    {
+      "layout": "sample",
+      "span_ms": 40,
+      "held": false,
+      "sender_offers_and_accepts": 400,
+      "checked_desk_offers": 16,
+      "actual_seconds": 8.073,
+      "observer_samples": 16,
+      "held_xmin_age_range": null,
+      "initial_free_bytes": {
+        "mixed-generic": [
+          3148,
+          3148
+        ],
+        "mixed-zabbix": [
+          3148,
+          3148
+        ]
+      },
+      "max_sender_offer_delay_ms": 495.102,
+      "hot": 400,
+      "ordinary": 0,
+      "alert_fpi_bytes": 0,
+      "wal_bytes_per_receipt": 512.1,
+      "phases": [
+        {
+          "rep": 0,
+          "accepted": 200,
+          "hot": 200,
+          "ordinary": 0,
+          "alert_fpi_bytes": 0,
+          "wal_bytes": 103392
+        },
+        {
+          "rep": 1,
+          "accepted": 200,
+          "hot": 200,
+          "ordinary": 0,
+          "alert_fpi_bytes": 0,
+          "wal_bytes": 101448
+        }
+      ]
+    },
+    {
+      "layout": "sample",
+      "span_ms": 40,
+      "held": true,
+      "sender_offers_and_accepts": 400,
+      "checked_desk_offers": 16,
+      "actual_seconds": 8.025,
+      "observer_samples": 16,
+      "held_xmin_age_range": [
+        0,
+        9
+      ],
+      "initial_free_bytes": {
+        "mixed-generic": [
+          3148,
+          3148
+        ],
+        "mixed-zabbix": [
+          3148,
+          3148
+        ]
+      },
+      "max_sender_offer_delay_ms": 146.959,
+      "hot": 400,
+      "ordinary": 0,
+      "alert_fpi_bytes": 0,
+      "wal_bytes_per_receipt": 514.28,
+      "phases": [
+        {
+          "rep": 0,
+          "accepted": 200,
+          "hot": 200,
+          "ordinary": 0,
+          "alert_fpi_bytes": 0,
+          "wal_bytes": 103160
+        },
+        {
+          "rep": 1,
+          "accepted": 200,
+          "hot": 200,
+          "ordinary": 0,
+          "alert_fpi_bytes": 0,
+          "wal_bytes": 102552
+        }
+      ]
+    },
+    {
+      "layout": "sample",
+      "span_ms": 200,
+      "held": false,
+      "sender_offers_and_accepts": 400,
+      "checked_desk_offers": 16,
+      "actual_seconds": 8.001,
+      "observer_samples": 16,
+      "held_xmin_age_range": null,
+      "initial_free_bytes": {
+        "mixed-generic": [
+          3148,
+          3148
+        ],
+        "mixed-zabbix": [
+          3148,
+          3148
+        ]
+      },
+      "max_sender_offer_delay_ms": 164.229,
+      "hot": 400,
+      "ordinary": 0,
+      "alert_fpi_bytes": 0,
+      "wal_bytes_per_receipt": 1426.72,
+      "phases": [
+        {
+          "rep": 0,
+          "accepted": 200,
+          "hot": 200,
+          "ordinary": 0,
+          "alert_fpi_bytes": 0,
+          "wal_bytes": 452480
+        },
+        {
+          "rep": 1,
+          "accepted": 200,
+          "hot": 200,
+          "ordinary": 0,
+          "alert_fpi_bytes": 0,
+          "wal_bytes": 118208
+        }
+      ]
+    },
+    {
+      "layout": "sample",
+      "span_ms": 200,
+      "held": true,
+      "sender_offers_and_accepts": 400,
+      "checked_desk_offers": 16,
+      "actual_seconds": 8.001,
+      "observer_samples": 16,
+      "held_xmin_age_range": [
+        2,
+        32
+      ],
+      "initial_free_bytes": {
+        "mixed-generic": [
+          3148,
+          3148
+        ],
+        "mixed-zabbix": [
+          3148,
+          3148
+        ]
+      },
+      "max_sender_offer_delay_ms": 395.159,
+      "hot": 18,
+      "ordinary": 382,
+      "alert_fpi_bytes": 2998208,
+      "wal_bytes_per_receipt": 8804.06,
+      "phases": [
+        {
+          "rep": 0,
+          "accepted": 200,
+          "hot": 9,
+          "ordinary": 191,
+          "alert_fpi_bytes": 1503032,
+          "wal_bytes": 1764136
+        },
+        {
+          "rep": 1,
+          "accepted": 200,
+          "hot": 9,
+          "ordinary": 191,
+          "alert_fpi_bytes": 1495176,
+          "wal_bytes": 1757488
+        }
+      ]
+    },
+    {
+      "layout": "sample",
+      "span_ms": 800,
+      "held": false,
+      "sender_offers_and_accepts": 400,
+      "checked_desk_offers": 16,
+      "actual_seconds": 8.001,
+      "observer_samples": 16,
+      "held_xmin_age_range": null,
+      "initial_free_bytes": {
+        "mixed-generic": [
+          3148,
+          3148
+        ],
+        "mixed-zabbix": [
+          3148,
+          3148
+        ]
+      },
+      "max_sender_offer_delay_ms": 81.858,
+      "hot": 400,
+      "ordinary": 0,
+      "alert_fpi_bytes": 0,
+      "wal_bytes_per_receipt": 519.16,
+      "phases": [
+        {
+          "rep": 0,
+          "accepted": 200,
+          "hot": 200,
+          "ordinary": 0,
+          "alert_fpi_bytes": 0,
+          "wal_bytes": 103848
+        },
+        {
+          "rep": 1,
+          "accepted": 200,
+          "hot": 200,
+          "ordinary": 0,
+          "alert_fpi_bytes": 0,
+          "wal_bytes": 103816
+        }
+      ]
+    },
+    {
+      "layout": "sample",
+      "span_ms": 800,
+      "held": true,
+      "sender_offers_and_accepts": 400,
+      "checked_desk_offers": 16,
+      "actual_seconds": 8.001,
+      "observer_samples": 16,
+      "held_xmin_age_range": [
+        3,
+        76
+      ],
+      "initial_free_bytes": {
+        "mixed-generic": [
+          3148,
+          3148
+        ],
+        "mixed-zabbix": [
+          3148,
+          3148
+        ]
+      },
+      "max_sender_offer_delay_ms": 326.862,
+      "hot": 18,
+      "ordinary": 382,
+      "alert_fpi_bytes": 3055080,
+      "wal_bytes_per_receipt": 8996.18,
+      "phases": [
+        {
+          "rep": 0,
+          "accepted": 200,
+          "hot": 9,
+          "ordinary": 191,
+          "alert_fpi_bytes": 1528308,
+          "wal_bytes": 1799016
+        },
+        {
+          "rep": 1,
+          "accepted": 200,
+          "hot": 9,
+          "ordinary": 191,
+          "alert_fpi_bytes": 1526772,
+          "wal_bytes": 1799456
+        }
+      ]
+    }
+  ]
+}
