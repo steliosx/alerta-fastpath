@@ -1,4 +1,4 @@
-name: Rebuild the qualified pilot wheel and verify both reads through physical promotion
+name: Verify installed pilot receipts across unplanned asynchronous site loss
 on:
   workflow_dispatch:
 permissions:
@@ -6,11 +6,7 @@ permissions:
 jobs:
   compare:
     runs-on: ubuntu-24.04
-    timeout-minutes: 52
-    strategy:
-      fail-fast: false
-      matrix:
-        pool: [native, pgbouncer]
+    timeout-minutes: 20
     env:
       FASTPATH_PG_BINDIR: /usr/lib/postgresql/16/bin
       LC_ALL: C.UTF-8
@@ -49,14 +45,23 @@ jobs:
           echo 'ccfd342f3724c2cd659574044d788f44e20b212467c6bd5edbbfc517a2775dca  haproxy-3.4.7.tar.gz' | (cd "$RUNNER_TEMP" && sha256sum -c -)
           tar -xzf "$RUNNER_TEMP/haproxy-3.4.7.tar.gz" -C "$RUNNER_TEMP"
           make -s -C "$RUNNER_TEMP/haproxy-3.4.7" -j2 TARGET=linux-glibc
-      - name: Check installed v2 through A to B to A, including an index rebuild on B
-        env:
-          POOL: ${{ matrix.pool }}
+      - name: Reconcile two tenants on a fenced, disconnected A and the newly promoted B
         run: |
           set -euo pipefail
           export PATH="/usr/lib/postgresql/16/bin:/usr/sbin:$PATH"
           umask 077
           wheel="$RUNNER_TEMP/pilot-wheel/alerta_fastpath-9.1.0+fastpath.1-py3-none-any.whl"
-          .venv/bin/python bench/installed_pilot_promotion.py --disposable-local --pg-bin /usr/lib/postgresql/16/bin \
-            --haproxy "$RUNNER_TEMP/haproxy-3.4.7/haproxy" --rtt-ms 50 --pool "$POOL" --wheel "$wheel" > "$RUNNER_TEMP/receipts.json"
-          gzip -nc "$RUNNER_TEMP/receipts.json" | base64 -w 512 | sed "s/^/FASTPATH_PILOT_HA_GZIP /"
+          mkdir "$RUNNER_TEMP/loss-evidence"
+          for pool in native pgbouncer; do
+            .venv/bin/python bench/installed_pilot_receipt_loss.py --disposable-local --pg-bin /usr/lib/postgresql/16/bin \
+              --haproxy "$RUNNER_TEMP/haproxy-3.4.7/haproxy" --rtt-ms 50 --pool "$pool" --wheel "$wheel" > "$RUNNER_TEMP/loss-evidence/$pool.json"
+            gzip -nc "$RUNNER_TEMP/loss-evidence/$pool.json" | base64 -w 512 | sed "s/^/RECEIPT_LOSS_${pool}_GZIP /"
+          done
+      - name: Retain completed synthetic observations
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: receipt-loss-evidence
+          path: ${{ runner.temp }}/loss-evidence/*.json
+          if-no-files-found: ignore
+          retention-days: 14

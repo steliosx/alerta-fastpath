@@ -146,6 +146,10 @@ class Topology:
         proc = stack.enter_context(daemon(list(map(str, argv)), self.env if env is None else env,
                                           self.root, self.root / f"{name}.log"))
         self.procs.append(proc)
+        return proc
+
+    def wal_relay(self, stack, site):
+        return stack.enter_context(delayed_tcp(self.ports[site, "pg"], self.args.rtt_ms))
 
     def role(self, site, role):
         return http(self.ports[site, "rest"], "GET", "/" + role)[0] == 200
@@ -194,8 +198,7 @@ class Topology:
                   for site in SITES for kind in ("pg", "rest", "app1", "app2")}
         peer = {site: stack.enter_context(delayed_tcp(self.ports[site, "peer"], self.args.rtt_ms))
                 for site in VOTERS}
-        wal = {site: stack.enter_context(delayed_tcp(self.ports[site, "pg"], self.args.rtt_ms))
-               for site in SITES}
+        wal = {site: self.wal_relay(stack, site) for site in SITES}
         membership = ",".join(f"{site}=http://{address(peer[site])}" for site in VOTERS)
         for site in VOTERS:
             endpoint = "http://" + address(self.ports[site, "dcs"])
