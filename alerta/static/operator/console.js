@@ -64,6 +64,9 @@ async function api(path, {method = "GET", data, signal, intent} = {}) {
     if (!response.ok) {
         const error = new Error("HTTP " + response.status);
         error.status = response.status;
+        if (intent && (error.status === 409 || error.status === 503)) {
+            error.actionState = (await response.json().catch(() => null))?.actionState;
+        }
         throw error;
     }
     const value = response.status === 204 ? null : await response.json();
@@ -211,7 +214,7 @@ async function intentSlot(id) {
 function loadIntent(slot) {
     let nonce = sessionStorage.getItem(slot);
     if (!nonce) {
-        nonce = Math.floor(Date.now() / 1000) + "." + crypto.randomUUID();
+        nonce = "v2." + Math.floor(Date.now() / 1000) + "." + crypto.randomUUID();
         sessionStorage.setItem(slot, nonce);
     }
     return nonce;
@@ -273,6 +276,12 @@ async function acknowledge(id) {
             message.textContent = "ACK intent expired. Review alert history before starting another action.";
             if (window.confirm("Have you checked the alert history and decided to discard this expired intent?") &&
                     sessionStorage.getItem(slot) === intent) sessionStorage.removeItem(slot);
+        } else if (replayAck && error.status === 409 && error.actionState === "rejected" && !submitted) {
+            awaitingReadback.add(id);
+            message.textContent = "ACK declined because the alert state changed. Refreshing its current state.";
+            if (sessionStorage.getItem(slot) === intent) sessionStorage.removeItem(slot);
+        } else if (replayAck && error.status === 503 && error.actionState === "busy" && !submitted) {
+            message.textContent = "The alert is busy. Retry this same intent after refreshing.";
         } else if (replayAck && (error.status === 409 || error.status === 404) && !submitted) {
             message.textContent = "Replay-safe ACK is unavailable for this alert or configuration. Check with your administrator.";
         } else if (error.status === 403 && !submitted) {
