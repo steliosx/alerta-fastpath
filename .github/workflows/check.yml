@@ -1,11 +1,6 @@
-name: Fastpath checks
+name: Coherent counts and rows on the public first page
 on:
   workflow_dispatch:
-    inputs:
-      operator_suite:
-        description: Run the operator shift and essential receiver experiments
-        type: boolean
-        default: false
 permissions:
   contents: read
 jobs:
@@ -48,36 +43,14 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends postgresql-16 pgbouncer
-      - name: Exercise both PostgreSQL promotion directions
-        env:
-          FASTPATH_HA_SMOKE: '1'
-          FASTPATH_PG_BINDIR: /usr/lib/postgresql/16/bin
-        run: .venv/bin/python -I -m unittest discover -v -s fastpath_tests -p test_pool_postgres.py
-      - name: Compare database connection modes on matched 100,000-row databases
-        if: ${{ !inputs.operator_suite }}
-        env:
-          FASTPATH_PG_BINDIR: /usr/lib/postgresql/16/bin
-        run: |
-          .venv/bin/python bench/pool_matrix.py --disposable-local --rows 100000 --reads 64 --writes 128 --repetitions 4 --index-trial > "$RUNNER_TEMP/matrix.json"
-          gzip -c "$RUNNER_TEMP/matrix.json" | base64 -w 512 | sed 's/^/FASTPATH_MATRIX_GZIP /'
-
-      - name: Exercise the operator desk and the essential integrations
-        if: ${{ inputs.operator_suite }}
+      - name: Check coherent first pages across concurrent status updates
         env:
           FASTPATH_PG_BINDIR: /usr/lib/postgresql/16/bin
         run: |
           set -euo pipefail
-          .venv/bin/python bench/operator_shift.py --disposable-local --rows 100000 --cycles 5 --repetitions 3 > "$RUNNER_TEMP/shift.json"
-          .venv/bin/python bench/essential_receivers.py --disposable-local --repetitions 3 > "$RUNNER_TEMP/receivers.json"
-          for profile in shift receivers; do
-            gzip -c "$RUNNER_TEMP/$profile.json" | base64 -w 512 | sed "s/^/FASTPATH_${profile}_GZIP /"
+          for size in smoke full; do
+            opts=()
+            if [[ "$size" == smoke ]]; then opts+=(--smoke); fi
+            .venv/bin/python -I bench/count_page_snapshot.py --disposable-local "${opts[@]}" > "$RUNNER_TEMP/$size.json"
+            gzip -nc "$RUNNER_TEMP/$size.json" | base64 -w 512 | sed "s/^/FASTPATH_PAGE_${size^^}_GZIP /"
           done
-
-      - name: Verify original clients and filtered desks before and after optional index installation
-        if: ${{ inputs.operator_suite }}
-        env:
-          FASTPATH_PG_BINDIR: /usr/lib/postgresql/16/bin
-        run: |
-          set -euo pipefail
-          .venv/bin/python -I bench/qualify_desk_pilot.py --disposable-local --rows 10000 > "$RUNNER_TEMP/pilot.json"
-          gzip -nc "$RUNNER_TEMP/pilot.json" | base64 -w 512 | sed 's/^/FASTPATH_DESK_PILOT_GZIP /'

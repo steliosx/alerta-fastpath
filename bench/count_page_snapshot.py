@@ -1,0 +1,196 @@
+"""Compare the public first page under concurrent status changes and emulated database RTT."""
+import argparse
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing, nullcontext
+from hashlib import sha256
+from http.client import HTTPConnection
+import json
+from pathlib import Path
+import sys
+from tempfile import TemporaryDirectory
+import time
+from urllib.parse import urlencode
+
+import psycopg2
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from filtered_queue_admission import install
+import multi_customer_queue as joint
+from operator_browser import lab_api
+from pool_matrix import DB_PORT, db_url, matrix
+from site_placement import delayed_pg_socket
+
+
+SCOPES = {'large': ['large'], 'quiet': ['quiet'], 'missing': ['absent']}
+CASES = ('large', 'quiet', 'missing')
+APP = '35e7ec99d3492b19b68e4f32ed45a3fa8d856f30'
+
+
+def public_page(port, token, params, marker=None):
+    headers = {'Authorization': 'Bearer '+token}
+    if marker:
+        headers['X-Disposable-Step'] = marker
+    with closing(HTTPConnection('127.0.0.1', port, timeout=20)) as conn:
+        started = time.perf_counter()
+        conn.request('GET', '/alerts?'+urlencode(params, doseq=True), headers=headers)
+        response = conn.getresponse()
+        body = response.read(2 * 1024 * 1024 + 1)
+        elapsed = (time.perf_counter()-started)*1000
+    if response.status != 200 or len(body) > 2 * 1024 * 1024:
+        raise ValueError(f'Invalid page response {response.status} of {len(body)} bytes')
+    return json.loads(body), round(elapsed, 3)
+
+
+def pause_after_query(lab):
+    # The fixture pauses only two marked local requests after PostgreSQL returned
+    # their count or combined-page statement. Independent commits then leave a
+    # reproducible gap before the ordinary loader performs its second SELECT.
+    entry = lab/'lab_app.py'
+    hook = """
+    from alerta.database.backends.postgres.base import Backend
+    from flask import has_request_context, request
+    import time
+    original = Backend._fetchall
+    def read(db, sql, bindings, *args, **kwargs):
+        rows = original(db, sql, bindings, *args, **kwargs)
+        marker = request.headers.get('X-Disposable-Step') if has_request_context() else None
+        if marker in ('open-to-closed','closed-to-open') and (
+                sql.lstrip().startswith('SELECT severity, status, GROUPING') or
+                sql.lstrip().startswith('WITH summary AS MATERIALIZED')):
+            directory=Path(os.environ['LAB_PAUSES'])
+            (directory/(marker+'.read')).touch(exist_ok=False)
+            deadline=time.monotonic()+8
+            while not (directory/(marker+'.release')).exists():
+                if time.monotonic()>=deadline: raise RuntimeError('Lost disposal test barrier')
+                time.sleep(.01)
+        return rows
+    Backend._fetchall = read
+"""
+    entry.write_text(entry.read_text().replace('    return app', hook+'    return app'))
+
+
+def synchronized_changes(port, token, cur, directory, combined):
+    params = {'sort-by':'lastReceiveTime', 'page-size':10, 'to-date':joint.CUTOFF,
+              'resource':'snapshot-canary', 'status':'open'}
+    found = {}
+    for tag,initial,changed in [('open-to-closed','open','closed'),('closed-to-open','closed','open')]:
+        cur.execute("UPDATE alerts SET status=%s WHERE resource='snapshot-canary'",(initial,))
+        with ThreadPoolExecutor(max_workers=1) as worker:
+            pending = worker.submit(public_page, port, token, params, tag)
+            deadline=time.monotonic()+8
+            while not (directory/(tag+'.read')).exists():
+                if pending.done():
+                    pending.result()
+                    raise RuntimeError('Marked read completed without pausing')
+                if time.monotonic() > deadline:
+                    raise RuntimeError('Timed out waiting for marked PostgreSQL read')
+                time.sleep(.01)
+            cur.execute("UPDATE alerts SET status=%s WHERE resource='snapshot-canary'",(changed,))
+            (directory/(tag+'.release')).touch()
+            doc,_=pending.result()
+        before=int(initial=='open')
+        after=int(changed=='open')
+        inspected = [len(doc['alerts']),sum(doc['statusCounts'].values()),doc['total']]
+        expected_rows = before if combined else after
+        if inspected != [expected_rows,before,before if expected_rows else 0]:
+            raise ValueError(f'Unexpected concurrent page for {tag}: {inspected}')
+        fresh,_=public_page(port, token, params)
+        if (len(fresh['alerts']), fresh['total'],sum(fresh['statusCounts'].values())) != (after,after,after):
+            raise ValueError('A fresh HTTP request failed to observe the committed change')
+        found[tag] = {'rows':inspected[0],'count_distribution_total':inspected[1],
+                      'reported_total':inspected[2],'fresh_page_total':after}
+    return found
+
+
+def summaries(cur):
+    cur.execute("""SELECT query,calls FROM pg_stat_statements
+                    WHERE dbid=(SELECT oid FROM pg_database WHERE datname=current_database())""")
+    keys={'ordinary_counts':0,'combined':0}
+    for query,calls in cur:
+        if query.lstrip().startswith('WITH summary AS MATERIALIZED'):
+            keys['combined']+=calls
+        elif query.lstrip().startswith('SELECT severity, status, GROUPING'):
+            keys['ordinary_counts']+=calls
+    return keys
+
+
+def run(args, lab, env, admin, cmd, sql, unused, driver):
+    product, wheel = install(lab, APP)
+    sql('seed', "ALTER SYSTEM SET shared_preload_libraries='pg_stat_statements'")
+    cmd('pg_ctl','-D',lab/'pg','-l',lab/'pg.log','-w','restart')
+    sql('seed', """CREATE EXTENSION pg_stat_statements;
+        UPDATE alerts SET customer=CASE WHEN n%100<60 THEN 'large' WHEN n%100=98 THEN 'quiet' ELSE 'other' END,
+            last_receive_time=timestamp '2020-01-01'+n*interval '1 second'
+        FROM (SELECT id AS rowid, substring(resource FROM 6)::integer n FROM alerts) f WHERE id=rowid;
+        UPDATE alerts SET resource='snapshot-canary' WHERE resource='node-1'; VACUUM ANALYZE alerts;""")
+    with (lab/'conf.py').open('a') as file:
+        file.write(f"\nCUSTOMER_VIEWS=True\nBASE_URL='https://desk.invalid'\nOAUTH2_CLIENT_ID={joint.AUDIENCE!r}\n"
+                   "FASTPATH_CONSISTENT_FIRST_PAGE=os.environ.get('ONE_PAGE')=='on'\n")
+    pause_after_query(lab)
+    joint.SCOPES.update(SCOPES)
+    tokens={k:joint.token(env,k) for k in SCOPES}
+    output=[]
+    signatures={}
+    for repeat in range(1 if args.smoke else 2):
+        for indexed in ((False,True) if repeat==0 else (True,False)):
+            cmd('createdb','-T','seed','sample')
+            try:
+                if indexed:
+                    sql('sample',"""CREATE INDEX count_cover ON alerts(customer,status,severity) INCLUDE(last_receive_time);
+                        CREATE INDEX list_order ON alerts(last_receive_time DESC,id); VACUUM ANALYZE alerts;""")
+                uri=db_url('sample',lab)
+                with closing(psycopg2.connect(uri,user=env['PGUSER'],password=env['PGPASSWORD'])) as conn:
+                    conn.autocommit=True
+                    with conn.cursor() as cur:
+                        for rtt in ((0,) if args.smoke else (0,50)):
+                            relay=delayed_pg_socket(lab/f'.s.PGSQL.{DB_PORT}',rtt) if rtt else nullcontext(None)
+                            with relay as relay_port:
+                                target=uri if not relay_port else f'postgresql://127.0.0.1:{relay_port}/sample?sslmode=disable'
+                                for combined in ((False,True) if repeat==0 else (True,False)):
+                                    with TemporaryDirectory(dir=lab) as barrier:
+                                        local=dict(env,ONE_PAGE='on' if combined else 'off',LAB_PAUSES=barrier)
+                                        with lab_api(product,lab,local,admin,target) as port:
+                                            cur.execute('SELECT pg_stat_statements_reset()')
+                                            timings={}
+                                            for role in CASES:
+                                                cur.execute('SELECT id,customer,severity,status FROM alerts WHERE customer=ANY(%s) AND last_receive_time<=%s::timestamp ORDER BY last_receive_time DESC',
+                                                            (SCOPES[role],joint.CUTOFF))
+                                                rows=cur.fetchall()
+                                                for n in ((10,) if args.smoke else (10,100)):
+                                                    key=f'{role}/{n}'
+                                                    params={'page-size':n,'sort-by':'lastReceiveTime','to-date':joint.CUTOFF}
+                                                    samples=[]
+                                                    for _ in range(1 if args.smoke else 4):
+                                                        data,ms=public_page(port,tokens[role],params)
+                                                        if ([(a['id'],a['customer']) for a in data['alerts']] != [r[:2] for r in rows[:n]] or
+                                                                data['total']!=len(rows) or sum(data['statusCounts'].values())!=len(rows) or
+                                                                sum(data['severityCounts'].values())!=len(rows)):
+                                                            raise ValueError('Incorrect public list, scope, or counts')
+                                                        if not rows and not data.pop('lastTime',None):
+                                                            raise ValueError('Missing request-time timestamp on empty page')
+                                                        digest=sha256(json.dumps(data,sort_keys=True).encode()).hexdigest()
+                                                        if signatures.setdefault(key,digest)!=digest:
+                                                            raise ValueError('Static response changed across page methods: '+key)
+                                                        samples.append(ms)
+                                                    timings[key]=samples
+                                            observed=summaries(cur)
+                                            if (observed['combined']>0) != combined or (observed['ordinary_counts']>0)==combined:
+                                                raise ValueError(f'Wrong recorded statements: {observed}')
+                                            changed=synchronized_changes(port,tokens['large'],cur,Path(barrier),combined)
+                                            cur.execute("UPDATE alerts SET status='open' WHERE resource='snapshot-canary'")
+                                        output.append(dict(repeat=repeat+1,indexed=indexed,rtt_ms=rtt,combined=combined,
+                                                           samples_ms=timings,statements=observed,concurrent=changed))
+            finally:
+                cmd('dropdb','sample')
+    return dict(driver=driver,application=APP,wheel_sha256=wheel,postgres=cmd('postgres','--version'),
+                rows=args.rows,http_digests=signatures,runs=output)
+
+
+if __name__=='__main__':
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--disposable-local',required=True,action='store_true')
+    parser.add_argument('--smoke',action='store_true')
+    args=parser.parse_args()
+    args.rows=1000 if args.smoke else 100000
+    with TemporaryDirectory(prefix='fp-page-') as lab:
+        print(json.dumps(matrix(Path(lab),args,experiment=lambda *a:run(args,*a)),separators=(',',':')))
