@@ -1,4 +1,4 @@
-name: Verify exact housekeeping fixture and pgbench log numbering
+name: Measure authenticated operator ACKs during each housekeeping pass
 on:
   workflow_dispatch:
 permissions:
@@ -6,7 +6,7 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 55
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -26,39 +26,38 @@ jobs:
           echo 'deb [arch=amd64 signed-by=/usr/share/keyrings/fastpath-pgdg.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main' | sudo tee /etc/apt/sources.list.d/fastpath-pgdg.list >/dev/null
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends postgresql-18
-          git worktree add --detach "$RUNNER_TEMP/hk" fcb2a7fb32eb41024d302814528faf76d72777f7
+          git worktree add --detach "$RUNNER_TEMP/hk" 66bd579d70a85a8f9cbefc1171b72bb14b8e8e40
           cd "$RUNNER_TEMP/hk"
           python -m venv "$RUNNER_TEMP/venv"
           source "$RUNNER_TEMP/venv/bin/activate"
           bash scripts/install-locked.sh
           python -B -m unittest discover -s fastpath_tests -p test_housekeeping_trial.py
-      - name: Record real pgbench transaction numbers on two clients
-        run: |
-          set -euo pipefail
-          export PATH="/usr/lib/postgresql/18/bin:$PATH"
-          export PGHOST="$RUNNER_TEMP/seq" PGPORT=17454
-          mkdir -m 700 "$PGHOST"
-          initdb --no-locale --encoding=UTF8 --auth-local=peer --auth-host=reject -D "$PGHOST/pg" >/dev/null
-          pg_ctl -D "$PGHOST/pg" -l "$PGHOST/log" -w -o "-h '' -k $PGHOST -p $PGPORT" start
-          trap 'pg_ctl -D "$PGHOST/pg" -m fast -w stop' EXIT
-          cd "$PGHOST"
-          echo 'SELECT 1;' > named.sql
-          pgbench --version
-          pgbench -n -f named.sql -l -c 2 -j 1 -t 4 postgres
-          awk '{print "PGBENCH_CLIENT_SEQUENCE", $1, $2}' pgbench_log.*
-      - name: Run both real housekeeping passes and both bounded passes
+      - name: Compare the real housekeeping route and bounded driver under a desk workload
         env:
           FASTPATH_PG_BINDIR: /usr/lib/postgresql/18/bin
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/hk"
-          test "$(git rev-parse HEAD)" = fcb2a7fb32eb41024d302814528faf76d72777f7
-          set +e
-          "$RUNNER_TEMP/venv/bin/python" -B bench/housekeeping_trial.py --disposable-local --rows 50 --batch 20 > "$RUNNER_TEMP/trial.json"
-          rc=$?
-          set -e
-          if test -s "$RUNNER_TEMP/trial.json"; then
-            python -m json.tool "$RUNNER_TEMP/trial.json" >/dev/null
-            gzip -nc "$RUNNER_TEMP/trial.json" | base64 -w 512 | sed 's/^/FASTPATH_HOUSEKEEPING_GZIP /'
-          fi
-          exit "$rc"
+          test "$(git rev-parse HEAD)" = 66bd579d70a85a8f9cbefc1171b72bb14b8e8e40
+          test -z "$(git status --porcelain -- alerta bench/housekeeping_driver.py bench/housekeeping_trial.py)"
+          for size in wiring comparison; do
+            if [[ "$size" == wiring ]]; then
+              opts=(--rows 50 --repetitions 2 --idle-seconds 2)
+            else
+              opts=(--rows 500 --batch 20)
+            fi
+            code=0
+            "$RUNNER_TEMP/venv/bin/python" -B bench/housekeeping_trial.py --disposable-local --desk "${opts[@]}" > "$RUNNER_TEMP/$size.json" || code=$?
+            python -m json.tool "$RUNNER_TEMP/$size.json" >/dev/null
+            gzip -nc "$RUNNER_TEMP/$size.json" | base64 -w 512 | sed "s/^/FASTPATH_HK_${size^^}_GZIP /"
+            python - "$RUNNER_TEMP/$size.json" "$size" "$code" <<'PYTHON'
+          import json, sys
+          data = json.load(open(sys.argv[1]))
+          assert data['source']['commit'] == '66bd579d70a85a8f9cbefc1171b72bb14b8e8e40' and data['source']['modified'] is False
+          failed = {gate for gate, passed in data['gates'].items() if not passed}
+          print(sys.argv[2], 'failed gates', sorted(failed), flush=True)
+          assert int(sys.argv[3]) == bool(failed)
+          if sys.argv[2] == 'wiring':
+              assert failed <= {'idle_desk_keeps_its_interval', 'enough_requests_in_each_interval'}
+          PYTHON
+          done
