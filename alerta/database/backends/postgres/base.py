@@ -808,10 +808,17 @@ class Backend(Database):
             return super().get_severity_status_counts(query)
 
         query = query or Query()
+        source = f'alerts WHERE {query.where}'
+        aggregate = 'COUNT(*)'
+        if has_app_context() and current_app.config.get('FASTPATH_PAIRED_COUNTS') is True:
+            # The inner aggregate can use partial aggregation in parallel workers.
+            # Reduce in PostgreSQL so imported status/severity combinations never
+            # expand the number of rows sent to the application.
+            source = f'(SELECT severity, status, COUNT(*) AS n FROM {source} GROUP BY severity, status) AS pairs'
+            aggregate = 'SUM(n)::bigint'
         select = f"""
-            SELECT severity, status, GROUPING(status) AS by_severity, COUNT(*) AS count
-              FROM alerts
-             WHERE {query.where}
+            SELECT severity, status, GROUPING(status) AS by_severity, {aggregate} AS count
+              FROM {source}
           GROUP BY GROUPING SETS ((severity), (status))
         """
         severity_counts, status_counts = {}, {}
