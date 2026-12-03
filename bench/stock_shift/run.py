@@ -20,7 +20,7 @@ from operator_shift import alert, request, stable_id
 from pool_matrix import DB_PORT, POOL_PORT, command, daemon, db_url, matrix, wait_ready
 
 STOCK = 'ed6795f5515b4aee264535214e05400fa332f0e1'
-FASTPATH = '9af5840cabbfdde512c22877b321102f786d990c'
+FASTPATH = '51730b84031ffa70b50823f72899da8632665638'
 ARMS = ('stock', 'stock_index', 'stock_pgb', 'fastpath_pgb', 'fastpath_native', 'fastpath_queue')
 LANES = ('east_queue', 'west_queue', 'east_detail', 'ack_readback', 'sender_0', 'sender_1', 'sender_2', 'sender_3')
 APP_CONFIG = """
@@ -183,24 +183,52 @@ def timed_lane(lane, start, duration, rate, port, key, queue, expected, targets,
                 service_ms=summary([a[2] for a in arrivals]),samples=arrivals),ack_ids,receipt_ids,parent
 
 
-def phase(arm, rate, duration, rep, lab, env, cmd, sql, rig, keys, expected, targets):
+def phase(arm, rate, duration, rep, lab, env, cmd, sql, rig, keys, expected, targets,
+          *, pilot_layout=False, processes=1, threads=8, monitor=False):
     cmd('createdb','-T','seed','sample')
     try:
         if arm!='stock':
             sql('sample','CREATE INDEX alerts_id_pattern ON alerts(id text_pattern_ops)')
-        if arm=='fastpath_queue':
+        if arm=='fastpath_queue' or pilot_layout:
             sql('sample','CREATE INDEX queue_tenant_order ON alerts(customer,last_receive_time DESC,id DESC)')
+        if pilot_layout:
+            sql('sample','CREATE INDEX count_cover ON alerts(customer,status,severity) INCLUDE(last_receive_time);'
+                         'CREATE INDEX list_order ON alerts(last_receive_time DESC,id)')
         sql('sample','VACUUM ANALYZE alerts')
         sql('sample','CHECKPOINT')
-        control=request
-        with worker(arm,lab,env,rig,keys['east_queue'],cmd) as port:
-            ensure(control(port,keys['west_queue'],'GET','/alert/'+expected['east'][0])[0]==404,'Foreign alert was visible')
+        observed = {}
+        with worker(arm,lab,env,rig,keys['east_queue'],cmd,processes=processes,threads=threads,observe=monitor) as workers:
+            port, pids = workers if monitor else (workers, [])
+            ensure(request(port,keys['west_queue'],'GET','/alert/'+expected['east'][0])[0]==404,'Foreign alert was visible')
+            if monitor:
+                from duplicates import worker_resources
+                from live_counts import concurrent_sessions
+                from threading import Event
+                before = worker_resources(pids)
+                sessions_before = int(sql('sample',"SELECT sessions FROM pg_stat_database WHERE datname='sample'"))
+                wal_before = sql('sample','SELECT pg_current_wal_insert_lsn()')
             start=time.monotonic()+1
-            with ThreadPoolExecutor(max_workers=len(LANES)) as pool:
-                fut={lane:pool.submit(timed_lane,lane,start,duration,rate,port,keys[lane],arm=='fastpath_queue',expected,
-                                      targets,f'{rep}-{rate}') for lane in LANES}
-                results={lane:f.result() for lane,f in fut.items()}
-            elapsed=time.monotonic()-start
+            with ThreadPoolExecutor(max_workers=len(LANES)+int(monitor)) as pool:
+                if monitor:
+                    stop = Event()
+                    watch = pool.submit(concurrent_sessions,lab,env,stop)
+                try:
+                    fut={lane:pool.submit(timed_lane,lane,start,duration,rate,port,keys[lane],arm=='fastpath_queue',expected,
+                                          targets,f'{rep}-{rate}') for lane in LANES}
+                    results={lane:f.result() for lane,f in fut.items()}
+                    elapsed=time.monotonic()-start
+                finally:
+                    if monitor:
+                        stop.set()
+                if monitor:
+                    samples = watch.result()
+                    ensure(bool(samples), 'No database concurrency observations')
+                    after = worker_resources(pids)
+                    wal = int(sql('sample', f"SELECT pg_wal_lsn_diff(pg_current_wal_insert_lsn(),'{wal_before}')::bigint"))
+                    sessions_after = int(sql('sample',"SELECT sessions FROM pg_stat_database WHERE datname='sample'"))
+                    observed = {'pg_samples': samples, 'added_db_sessions_including_observer_commands':sessions_after-sessions_before,
+                                'wal_bytes':wal, 'worker_cpu_s':sum(after[p][0]-before[p][0] for p in pids)/os.sysconf('SC_CLK_TCK'),
+                                'worker_pss_kib':sum(after[p][1] for p in pids)}
         ack_ids=results['ack_readback'][1]
         persisted=sql('sample',"""SELECT a.id,count(*) FROM alerts a CROSS JOIN LATERAL unnest(a.history) h
                     WHERE a.customer='ops' AND a.status='ack' AND h.status='ack' AND h.text='slo-fixture'
@@ -216,7 +244,7 @@ def phase(arm, rate, duration, rep, lab, env, cmd, sql, rig, keys, expected, tar
                 expected_stored.append('|'.join(['shift-load-'+lane,parent,str(len(ids)),ids[-1]]))
         ensure(sorted(expected_stored)==stored,'Sender SQL reconciliation differs from the receipt stream')
         return {'arm':arm,'operations_per_second_offered':rate,'repetition':rep,'seconds_observed':round(elapsed,3),
-                'lanes':{l:r[0] for l,r in results.items()},'verified_ack_histories':len(ack_ids),
+                'observed':observed,'lanes':{l:r[0] for l,r in results.items()},'verified_ack_histories':len(ack_ids),
                 'verified_sender_receipts':sum(len(r[2]) for r in results.values()),'foreign_control_http':404}
     finally:
         cmd('dropdb','sample')

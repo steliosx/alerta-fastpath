@@ -1,4 +1,4 @@
-name: Public Alerta list latency and admissions under mixed load
+name: Tuned stock Alerta and integrated Fastpath at equal connection budgets
 on:
   workflow_dispatch:
     inputs:
@@ -9,7 +9,7 @@ on:
 permissions:
   contents: read
 jobs:
-  stock-duplicates:
+  stock-and-pilot:
     runs-on: ubuntu-24.04
     timeout-minutes: 65
     env:
@@ -30,14 +30,14 @@ jobs:
           sudo apt-get install -y --no-install-recommends postgresql-16 pgbouncer
           mkdir -m 700 "$RUNNER_TEMP/rig"
           bash bench/stock_shift/build.sh "$RUNNER_TEMP/rig"
-      - name: Verify all smoke arms with both key arrangements
+      - name: Verify eight installed configurations on the small fixture
         run: |
           set -euo pipefail
-          timeout 12m "$RUNNER_TEMP/rig/fastpath/venv/bin/python" -I bench/stock_shift/live_counts.py --disposable-local --rig "$RUNNER_TEMP/rig" --smoke > "$RUNNER_TEMP/smoke.json"
-          gzip -nc "$RUNNER_TEMP/smoke.json" | base64 -w 512 | sed 's/^/FASTPATH_COUNT_MIXED_SMOKE_GZIP /'
+          timeout 12m "$RUNNER_TEMP/rig/fastpath/venv/bin/python" -I bench/stock_shift/pilot.py --disposable-local --rig "$RUNNER_TEMP/rig" --smoke > "$RUNNER_TEMP/smoke.json"
+          gzip -nc "$RUNNER_TEMP/smoke.json" | base64 -w 512 | sed 's/^/FASTPATH_STOCK_PILOT_SMOKE_GZIP /'
       - name: Run the 100,000-row matched panel
         if: inputs.full
         run: |
           set -euo pipefail
-          timeout 53m "$RUNNER_TEMP/rig/fastpath/venv/bin/python" -I bench/stock_shift/live_counts.py --disposable-local --rig "$RUNNER_TEMP/rig" > "$RUNNER_TEMP/full.json"
-          gzip -nc "$RUNNER_TEMP/full.json" | base64 -w 512 | sed 's/^/FASTPATH_COUNT_MIXED_FULL_GZIP /'
+          timeout 53m "$RUNNER_TEMP/rig/fastpath/venv/bin/python" -I bench/stock_shift/pilot.py --disposable-local --rig "$RUNNER_TEMP/rig" > "$RUNNER_TEMP/full.json"
+          gzip -nc "$RUNNER_TEMP/full.json" | base64 -w 512 | sed 's/^/FASTPATH_STOCK_PILOT_FULL_GZIP /'
