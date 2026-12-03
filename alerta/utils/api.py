@@ -81,6 +81,45 @@ def _plugin_metadata(alert):
             {key: json.dumps(value, sort_keys=True) for key, value in alert.attributes.items()})
 
 
+def action_metadata_snapshot(alert):
+    if not current_app.config.get('FASTPATH_SKIP_UNCHANGED_ACTION_METADATA') or type(alert) is not Alert:
+        return None
+    # tag() merges using SQL DISTINCT; update_tags() uses a Python set. Older
+    # rows can contain duplicates, unordered tags or null-valued attributes.
+    if len(alert.tags) > 1 or None in alert.attributes.values():
+        return None
+
+    from alerta.app import hooks
+    from alerta.plugins.blackout import BlackoutHandler
+    from alerta.plugins.essential_outbound import NotificationWebhook
+    from alerta.plugins.forwarder import Forwarder
+    from alerta.plugins.heartbeat import HeartbeatReceiver
+    from alerta.plugins.reject import RejectPolicy
+    from alerta.plugins.remote_ip import RemoteIpAddr
+    from alerta.utils.hooks import status_change_hook
+    from alerta.utils.plugin import Plugins
+
+    registry = current_app.extensions.get('fastpath_plugins') or plugins
+    if (type(registry) is not Plugins or registry.rules is not None
+            or getattr(plugins.routing, '__func__', None) is not Plugins.routing
+            or getattr(registry._route, '__func__', None) is not Plugins._route
+            or list(status_change_hook.receivers_for(alert)) != [hooks.process_status_change]):
+        return None
+    known = (BlackoutHandler, RemoteIpAddr, Forwarder, HeartbeatReceiver, RejectPolicy, NotificationWebhook)
+    for plugin in registry.plugins.values():
+        if type(plugin) not in known or any(name in vars(plugin) for name in ('take_action', 'status_change')):
+            return None
+        if type(plugin) is Forwarder and plugin.get_config('FWD_DESTINATIONS', default=[], type=list,
+                                                           config=registry.config):
+            return None
+    return alert, _plugin_metadata(alert)
+
+
+def action_metadata_unchanged(alert, snapshot):
+    return (snapshot is not None and snapshot[0] is alert and snapshot[1] == _plugin_metadata(alert)
+            and db.action_metadata_matches(alert))
+
+
 def _persist_post_receive(alert, previous):
     if previous is not None and type(alert) is Alert and previous[:2] == (alert.id, alert.customer):
         _, _, old_tags, old_attrs = previous
@@ -163,6 +202,7 @@ def process_alert(alert: Alert) -> Alert:
 
 def process_action(alert: Alert, action: str, text: str, timeout: int = None, post_action: bool = False) -> Tuple[Alert, str, str, Optional[int]]:
 
+    previous = None if post_action else action_metadata_snapshot(alert)
     wanted_plugins, wanted_config = plugins.routing(alert)
 
     updated = None
@@ -195,7 +235,7 @@ def process_action(alert: Alert, action: str, text: str, timeout: int = None, po
         if updated:
             alert_was_updated = True
 
-    if alert_was_updated:
+    if alert_was_updated and not action_metadata_unchanged(alert, previous):
         alert.update_tags(alert.tags)
         alert.attributes = alert.update_attributes(alert.attributes)
 
