@@ -1,0 +1,31 @@
+{
+  "verdict": "INCOMPLETE_OR_FAILED",
+  "profiles": [
+    {
+      "layout": "simultaneous",
+      "repetition": 1,
+      "verdict": "FAIL",
+      "reconciled_provider_ids": 51,
+      "returned_201_effects": 50,
+      "withheld_201_effects": 1,
+      "replayed_pending": 48,
+      "confirmed_desk_actions": 248,
+      "uncertain_desk_actions_applied": 1,
+      "issues": [
+        "failed driver gate"
+      ]
+    },
+    {
+      "layout": "staggered",
+      "repetition": 1,
+      "verdict": "PASS",
+      "reconciled_provider_ids": 51,
+      "returned_201_effects": 50,
+      "withheld_201_effects": 1,
+      "replayed_pending": 48,
+      "confirmed_desk_actions": 282,
+      "uncertain_desk_actions_applied": 1,
+      "issues": []
+    }
+  ]
+}

@@ -1,0 +1,77 @@
+{
+  "verdict": "PASS",
+  "profiles": [
+    {
+      "layout": "simultaneous",
+      "repetition": 1,
+      "verdict": "PASS",
+      "reconciled_provider_ids": 51,
+      "returned_201_effects": 50,
+      "withheld_201_effects": 1,
+      "replayed_pending": 48,
+      "confirmed_desk_actions": 241,
+      "uncertain_desk_actions_applied": 2,
+      "issues": []
+    },
+    {
+      "layout": "simultaneous",
+      "repetition": 1,
+      "verdict": "PASS",
+      "reconciled_provider_ids": 51,
+      "returned_201_effects": 50,
+      "withheld_201_effects": 1,
+      "replayed_pending": 48,
+      "confirmed_desk_actions": 246,
+      "uncertain_desk_actions_applied": 1,
+      "issues": []
+    },
+    {
+      "layout": "simultaneous",
+      "repetition": 1,
+      "verdict": "PASS",
+      "reconciled_provider_ids": 51,
+      "returned_201_effects": 50,
+      "withheld_201_effects": 1,
+      "replayed_pending": 48,
+      "confirmed_desk_actions": 254,
+      "uncertain_desk_actions_applied": 1,
+      "issues": []
+    },
+    {
+      "layout": "simultaneous",
+      "repetition": 2,
+      "verdict": "PASS",
+      "reconciled_provider_ids": 51,
+      "returned_201_effects": 50,
+      "withheld_201_effects": 1,
+      "replayed_pending": 48,
+      "confirmed_desk_actions": 261,
+      "uncertain_desk_actions_applied": 1,
+      "issues": []
+    },
+    {
+      "layout": "simultaneous",
+      "repetition": 2,
+      "verdict": "PASS",
+      "reconciled_provider_ids": 51,
+      "returned_201_effects": 50,
+      "withheld_201_effects": 1,
+      "replayed_pending": 48,
+      "confirmed_desk_actions": 245,
+      "uncertain_desk_actions_applied": 1,
+      "issues": []
+    },
+    {
+      "layout": "simultaneous",
+      "repetition": 2,
+      "verdict": "PASS",
+      "reconciled_provider_ids": 51,
+      "returned_201_effects": 50,
+      "withheld_201_effects": 1,
+      "replayed_pending": 48,
+      "confirmed_desk_actions": 238,
+      "uncertain_desk_actions_applied": 1,
+      "issues": []
+    }
+  ]
+}
