@@ -1,5 +1,7 @@
 # Compare duplicate alert ingestion
 
+[Webhook admission, downstream latency and retry ordering](results/2026-12-03-webhook-delivery.md) covers healthy and failed HTTPS delivery with real scoped senders.
+
 The runner times authenticated `POST /alert` requests against three disposable Alerta APIs on `127.0.0.1`. Run it once with one client to see single-request latency and once with eight clients to see throughput with eight independent resources. Each client updates its own resource in sequence. Contention on one shared alert needs a separate workload.
 
 ## Prepare three comparable services
