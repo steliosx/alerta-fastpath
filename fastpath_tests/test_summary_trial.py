@@ -100,6 +100,57 @@ class SummaryTrialTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "complete result lacks"):
             trial.compare("x/flapping", rows, rows, top, top)
 
+    def test_a_repeated_tied_row_is_refused(self):
+        rows = [row("z", 9), row("a", 3), row("b", 3)]
+        twice = [row("z", 9), row("a", 3), row("a", 3)]
+        with unittest.mock.patch.object(trial, "TOPN", 3):
+            self.assertEqual(trial.compare("x/flapping", rows, rows, rows, [rows[0], rows[2], rows[1]])["groups"], 3)
+            with self.assertRaisesRegex(RuntimeError, "more times"):
+                trial.compare("x/flapping", rows, rows, rows, twice)
+            with self.assertRaisesRegex(RuntimeError, "more times"):
+                trial.compare("x/flapping", rows, rows, twice, rows)
+        four = rows + [row("c", 3)]
+        with unittest.mock.patch.object(trial, "TOPN", 2):
+            # The cutoff is inside the tie: each tied group is legal, the same one two times is not.
+            for second in four[1:]:
+                trial.compare("x/flapping", four, four, four[:2], [four[0], second])
+        with unittest.mock.patch.object(trial, "TOPN", 3):
+            with self.assertRaisesRegex(RuntimeError, "more times"):
+                trial.compare("x/flapping", four, four, four[:3], [four[0], four[3], four[3]])
+
+    def test_plan_executions_are_read_from_every_level(self):
+        plan = {"Plan": {"Node Type": "Limit", "Actual Loops": 1, "Plans": [
+            {"Node Type": "Aggregate", "Parent Relationship": "SubPlan", "Subplan Name": "SubPlan 1",
+             "Actual Loops": 1000, "Plans": [
+                 {"Node Type": "Function Scan", "Alias": "hist", "Actual Loops": 1000}]},
+            {"Node Type": "Aggregate", "Parent Relationship": "SubPlan", "Subplan Name": "SubPlan 2",
+             "Actual Loops": 814, "Plans": [
+                 {"Node Type": "Function Scan", "Alias": "hist", "Actual Loops": 814}]},
+            {"Node Type": "Function Scan", "Alias": "svc", "Actual Loops": 1000}]},
+            "Execution Time": 1.5, "Planning Time": 0.5}
+        facts = trial.plan_facts(plan)
+        self.assertEqual(facts["subplans"], [{"name": "SubPlan 1", "executions": 1000},
+                                             {"name": "SubPlan 2", "executions": 814}])
+        self.assertEqual(facts["history_scans"], [1000, 814])
+        self.assertEqual(facts["execution_ms"], 1.5)
+
+    def test_the_query_source_is_resolved_apart_from_the_harness(self):
+        import subprocess, tempfile
+        from pathlib import Path
+        head = subprocess.check_output(["git", "-C", str(trial.ROOT), "rev-parse", "HEAD"], text=True).strip()
+        named = trial.source_identity(trial.ROOT, trial.ROOT, "HEAD")
+        self.assertEqual(named, {"mode": "commit", "given": "HEAD", "commit": head, "modified": False})
+        folder = trial.source_identity(trial.ROOT, trial.ROOT, None)
+        self.assertEqual((folder["mode"], folder["commit"]), ("folder", head))
+        self.assertIn(folder["modified"], (True, False))
+        with self.assertRaisesRegex(RuntimeError, "no commit"):
+            trial.source_identity(trial.ROOT, trial.ROOT, "no-such-ref-for-the-trial")
+        with tempfile.TemporaryDirectory() as other:
+            self.assertEqual(trial.source_identity(trial.ROOT, other, None),
+                             {"mode": "folder", "given": other, "commit": None, "modified": None})
+        # A folder inside a repository is not that repository's commit.
+        self.assertIsNone(trial.source_identity(trial.ROOT, trial.ROOT / "bench", None)["commit"])
+
     def test_standing_sorts_by_life_time(self):
         rows = [row("a", 1, life_time="02:00:00"), row("b", 9, life_time="01:00:00")]
         self.assertEqual(trial.sort_key("x/standing"), "life_time")
