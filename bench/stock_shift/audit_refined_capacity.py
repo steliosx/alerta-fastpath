@@ -2,6 +2,7 @@
 import argparse
 from collections import Counter, defaultdict
 from decimal import Decimal
+from datetime import datetime
 from fractions import Fraction
 import gzip
 from hashlib import md5, sha256
@@ -17,6 +18,9 @@ WHEELS = {'stock': '0b861204aa7d39d1db2d2f12397c3fbf52bb07e76b5b6596c767126a31ee
 LANES = ('east_queue','west_queue','east_detail','ack_readback','sender_0','sender_1','sender_2','sender_3')
 RATES = {'stock_index': [24,32,36,40,44,48,56], 'fastpath_native': [192,224,240,256,272,288,320]}
 DEADLINES = (50,100,250,500)
+LOW_DRIVER = '7583a515e034e7727d5aea591d49c43c13bb0ba8'
+LOW_RATES = {'stock_index': [8,12,16,20,24], 'fastpath_native': [32,48,64,96,128]}
+STUDIES = {DRIVER: (RATES,60), LOW_DRIVER: (LOW_RATES,120)}
 
 
 def micros(value):
@@ -30,10 +34,10 @@ def nearest_ranks(values):
     return {f'p{p}': ordered[(len(ordered)*p+99)//100 - 1] for p in (50,95,99)} if ordered else {}
 
 
-def schedule(smoke, first_order):
+def schedule(smoke, first_order, grids=RATES):
     """The two jobs start in opposite orders and swap for the second full cycle."""
     assert first_order in ('forward','reverse')
-    grid = [(arm,32 if smoke else rates[i]) for i in range(1 if smoke else 7) for arm,rates in RATES.items()]
+    grid = [(arm,32 if smoke else rates[i]) for i in range(1 if smoke else len(grids['stock_index'])) for arm,rates in grids.items()]
     if first_order == 'reverse':
         grid.reverse()
     first = [(arm,rate,1,first_order) for arm,rate in grid]
@@ -92,24 +96,75 @@ def mutation_fingerprint(phase, targets):
     return digest.digest()
 
 
+def verify_probe_cycles(data, smoke):
+    assert len(data['cycles']) == (1 if smoke else 2)
+    assert data['pg_filesystem'] not in ('ramfs','tmpfs','')
+    observations = []
+    for number, cycle in enumerate(data['cycles'], start=1):
+        assert cycle['number'] == number
+        begin, end = (cycle['host_'+edge] for edge in ('before','after'))
+        span = (datetime.fromisoformat(end['utc'])-datetime.fromisoformat(begin['utc'])).total_seconds()
+        phases_in_cycle = len(data['results'])//len(data['cycles'])
+        assert span >= phases_in_cycle*data['seconds']-2
+        assert begin['cpu_models'] and begin['cpu_models'] == end['cpu_models']
+        assert begin['affinity_cpus'] == end['affinity_cpus'] == 4
+        assert begin['kernel'] == end['kernel'] and begin['jiffies_per_second'] == end['jiffies_per_second']
+        pressure = {}
+        for kind, start in begin['host_pressure_us'].items():
+            finish = end['host_pressure_us'][kind]
+            assert (start is None) == (finish is None)
+            if start is not None:
+                pressure[kind] = {name: finish[name]-value for name,value in start.items()}
+                assert all(x>=0 for x in pressure[kind].values())
+        levels = []
+        for first,last in zip(begin['cgroup_levels_leaf_to_root'],end['cgroup_levels_leaf_to_root'],strict=True):
+            limits = {k:v for k,v in first.items() if k.endswith('.max') or k=='cpuset.cpus.effective'}
+            assert all(last[k] == v for k,v in limits.items())
+            stats = first.get('cpu.stat',{})
+            throttle_keys = ('nr_throttled','throttled_usec')
+            changes = {k:last['cpu.stat'][k]-stats[k] for k in throttle_keys if k in stats}
+            assert all(v>=0 for v in changes.values())
+            levels.append({**limits,**changes})
+        probe_summaries = {}
+        settings = {}
+        for edge in ('before','after'):
+            probe = cycle['commit_'+edge]
+            assert probe['persisted']==64 and len(probe['samples_us'])==64
+            assert all(type(c) is int and type(t) is int and 0<c<=t for c,t in probe['samples_us'])
+            expected = {key:nearest_ranks([pair[i] for pair in probe['samples_us']])
+                        for i,key in enumerate(('commit_us','insert_and_commit_us'))}
+            assert expected == probe['summary']
+            assert all(probe['settings'][k]=='on' for k in ('fsync','synchronous_commit','full_page_writes'))
+            assert not settings or settings == probe['settings']
+            settings = probe['settings']
+            probe_summaries[edge] = expected
+        observations.append({'cycle':number,'models':begin['cpu_models'],'kernel':begin['kernel'],
+                             'fs':data['pg_filesystem'],'seconds':round(span,3),'pressure_delta_us':pressure,
+                             'cgroup_limits_and_throttling':levels,'pg_settings':settings,
+                             'separate_transaction_probes':probe_summaries})
+    return observations
+
+
 def verify_file(path):
     packed = path.read_bytes()
     raw = gzip.decompress(packed)
     data = json.loads(raw,parse_float=Decimal)
-    assert data['driver']==DRIVER and all(data[k]==v for k,v in PRODUCTS.items())
+    driver = data['driver']
+    grids, full_seconds = STUDIES[driver]
+    assert all(data[k]==v for k,v in PRODUCTS.items())
     assert {k:v['sha256'] for k,v in data['wheels'].items()}==WHEELS
-    assert data['rates']==RATES and tuple(data['lanes'])==LANES
+    assert data['rates']==grids and tuple(data['lanes'])==LANES
     assert data['system']['affinity_cpus']==4
     smoke = data['rows']==1000
     seconds = data['seconds']
-    assert (data['rows'],seconds) == ((1000,4) if smoke else (100000,60))
+    assert (data['rows'],seconds) == ((1000,4) if smoke else (100000,full_seconds))
     runner = data['order']
     # The seed assigns every fourth MD5-based row to ops; SQL selects its ACK targets by id.
     targets = sorted(str(UUID(md5(f'pool-{i}'.encode(),usedforsecurity=False).hexdigest()))
                      for i in range(4,data['rows']+1,4))
     identity_hash = sha256()
     phases, totals = [],Counter()
-    for index,(phase,expected) in enumerate(zip(data['results'],schedule(smoke,runner),strict=True)):
+    for index,(phase,expected) in enumerate(zip(data['results'],schedule(smoke,runner,grids),strict=True)):
         arm,rate,cycle,order=expected
         assert (phase['arm'],phase['operations_per_second_offered'],phase['cycle'])==(arm,rate,cycle)
         assert (phase['repetition'],phase['workers'],phase['threads'],phase['foreign_control_http'])==(index,2,4,404)
@@ -135,7 +190,8 @@ def verify_file(path):
         phases.append({'arm':arm,'rate':rate,'runner':runner,'order':order,'cycle':cycle,'lanes':records,
                        'pss_kib':observed['worker_pss_kib'],'wal_bytes':observed['wal_bytes']})
     totals['skipped']=totals['offered']-totals['completed']
-    return {'file':path.name,'compressed_bytes':len(packed),'uncompressed_bytes':len(raw),'sha256':sha256(packed).hexdigest(),
+    probes = verify_probe_cycles(data, smoke) if driver == LOW_DRIVER else []
+    return {'driver':driver,'probes':probes,'file':path.name,'compressed_bytes':len(packed),'uncompressed_bytes':len(raw),'sha256':sha256(packed).hexdigest(),
             'raw_sha256':sha256(raw).hexdigest(),'expected_mutation_ids_sha256':identity_hash.hexdigest(),'smoke':smoke,'runner':runner,'totals':dict(totals),'phases':phases,
             'postgres':data['postgres']}
 
@@ -168,6 +224,8 @@ def summarize(files, percentage=99):
     assert len(files)==4
     assert {(f['smoke'],f['runner']) for f in files}=={(s,o) for s in (False,True) for o in ('forward','reverse')}
     assert len({f['postgres'] for f in files}) == 1
+    driver, = {f['driver'] for f in files}
+    grids, _ = STUDIES[driver]
     totals = {}
     groups = defaultdict(list)
     for stem,smoke in (('full',False),('smoke',True)):
@@ -180,7 +238,7 @@ def summarize(files, percentage=99):
                         groups[p['arm'],p['rate']].append(p)
         totals[stem]=dict(counter)
     panels={}
-    for arm,rates in RATES.items():
+    for arm,rates in grids.items():
         panel={}
         for ms in DEADLINES:
             scores={rate:score(groups[arm,rate],ms,percentage) for rate in rates}
@@ -192,7 +250,7 @@ def summarize(files, percentage=99):
                 per_runner[runner] = frontier(rates, passed_on_vm)
             panel[ms] = {**frontier(rates, passed), 'per_runner': per_runner, 'scores': scores}
         panels[arm]=panel
-    return {'threshold_percentage':percentage,'totals':totals,'panels':panels,
+    return {'driver':driver,'threshold_percentage':percentage,'totals':totals,'panels':panels,
             'files':[{k:v for k,v in f.items() if k!='phases'} for f in files]}
 
 
