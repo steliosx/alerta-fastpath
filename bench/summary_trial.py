@@ -327,6 +327,8 @@ def source_identity(root, source, ref):
     With a ref, the ref is resolved one time and the caller archives that commit. With a
     folder, the commit is the HEAD of the repository whose top is that folder (None when
     there is none), and 'modified' tells that its alerta/ folder differs from that commit.
+    Reports are published, so 'given' never has a full local path: "." is the harness's
+    own checkout, and any other folder is recorded by its last name only.
     """
     def git(folder, *rest):
         return subprocess.run(["git", "-C", str(folder), *rest], capture_output=True, text=True)
@@ -337,14 +339,15 @@ def source_identity(root, source, ref):
             raise RuntimeError(f"The repository has no commit for {ref!r}")
         return {"mode": "commit", "given": ref, "commit": resolved.stdout.strip(), "modified": False}
     folder = Path(source).resolve()
+    given = "." if folder == Path(root).resolve() else folder.name
     top = git(folder, "rev-parse", "--show-toplevel")
     if top.returncode or Path(top.stdout.strip()).resolve() != folder:
-        return {"mode": "folder", "given": str(source), "commit": None, "modified": None}
+        return {"mode": "folder", "given": given, "commit": None, "modified": None}
     head = git(folder, "rev-parse", "--verify", "--quiet", "HEAD^{commit}")
     status = git(folder, "status", "--porcelain", "--", "alerta")
     if head.returncode or status.returncode:
-        return {"mode": "folder", "given": str(source), "commit": None, "modified": None}
-    return {"mode": "folder", "given": str(source), "commit": head.stdout.strip(), "modified": bool(status.stdout.strip())}
+        return {"mode": "folder", "given": given, "commit": None, "modified": None}
+    return {"mode": "folder", "given": given, "commit": head.stdout.strip(), "modified": bool(status.stdout.strip())}
 
 
 def plan_facts(plan):
