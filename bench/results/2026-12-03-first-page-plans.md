@@ -20,4 +20,18 @@ A correlated lateral query scanned the unindexed broad alerts twice with a seria
 
 Sites running with a tight statement timeout should include it in the pilot. The earlier correlated prototype failed 24 of 24 held-out requests at an 86 ms timeout while ordinary requests completed all 24. Separate installed-site checks showed why custom enum label arrays need an explicit text cast. The source retained here includes that correction, checks for site-defined loaders and preserves positional and empty binding styles by using the ordinary query in those cases. [Independent timeout and schema review](https://github.com/steliosx/alerta-fastpath/blob/59c01e0e53092b41e5cd74c57a2eac86ed636102/bench/results/2026-12-03-public-first-page-tail-risk.md)
 
+## Confirming the query timeout on both runners
+
+Each of two additional public machines ran all three implementations, reversing their order on the second machine. The workload requested 100 open alerts from a busy 79,680-row customer, verified the full response against SQL, and repeated held-out requests with an explicit PostgreSQL statement limit.
+
+| Per-statement limit | Ordinary two reads | Correlated prototype | Selected scalar check |
+| --- | ---: | ---: | ---: |
+| Fixed 86 ms | 48/48 successful in each comparison | 0/48 | 48/48 |
+| Fixed 150 ms | 48/48 successful in each comparison | 48/48 | 48/48 |
+| Between the measured larger ordinary statement and combined statement on each runner | 48/48 in the scalar comparison | Separate calibration | 0/48 at 47 or 57 ms |
+
+At default work memory and without extra indexes, the full busy response medians for the ordinary and selected paths were 67.6 and 65.3 ms on one machine, then 80.1 and 80.7 ms on the other. With three relevant indexes the pairs were 50.5/51.2 and 58.7/60.9 ms. The revised plan fixed the specific 86 ms failure on both machines. A tighter per-statement limit can still allow two smaller statements while canceling their combined work. Sites that need such a limit can retain the ordinary path. All installed wheels also returned the proper imported PostgreSQL enum names. [Forward scalar evidence](2026-12-03-page-limits-scalar-forward.json.gz) · [Reverse scalar evidence](2026-12-03-page-limits-scalar-reverse.json.gz) · [Same-machine comparison](https://github.com/steliosx/alerta-fastpath/actions/runs/47080858360)
+
+Run `python3 bench/audit_page_statement_limits.py` to reproduce the HTTP admission counts and medians for all three strategies. The held-out work includes tied/wide alerts, large histories, empty searches, real PostgreSQL timeout errors and guarded site enum labels. Each measured case and layout is preserved in the six corresponding compressed records.
+
 Run `python3 bench/audit_first_page_plans.py` to verify the four retained full trials and reproduce their medians. For a fresh disposable database use the pinned [scalar/lateral harness](https://github.com/steliosx/alerta-fastpath/blob/33454aad9424bc8bfda385ab27dfa7417a766e5a/bench/count_page_snapshot.py) or [single-scan harness](https://github.com/steliosx/alerta-fastpath/blob/992ca21e5e14cd801e37f3daed206fcea4793001/bench/count_page_snapshot.py). Compare the exact rows, counts, change visibility, statement budget and end-user latency on the site's own tenant sizes and installed Python customizations.
