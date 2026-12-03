@@ -1,0 +1,15 @@
+[build-system]
+requires = ["setuptools", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "synthetic-fastpath-site-hooks"
+version = "1.0.0"
+description = "Two local-only site hooks for the Fastpath migration qualification"
+
+[project.entry-points."alerta.plugins"]
+site_enrich = "synthetic_site:Enrich"
+site_check = "synthetic_site:Check"
+
+[tool.setuptools]
+py-modules = ["synthetic_site"]
