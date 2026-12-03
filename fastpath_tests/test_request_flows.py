@@ -110,6 +110,25 @@ class RequestFlowTest(unittest.TestCase):
         with patch.object(db, '_fetchall', return_value=[]):
             self.assertEqual(db.get_severity_status_counts(query), ({}, {}))
 
+    def test_paired_counts_keep_one_row_per_marginal_bucket_and_original_filter(self):
+        from flask import Flask
+
+        app = Flask(__name__)
+        app.config['FASTPATH_PAIRED_COUNTS'] = True
+        query = Alerts.from_params(MultiDict([('status', 'open')]), customers=['west'])
+        row = namedtuple('Row', 'severity status by_severity count')
+        rows = [row(None, None, 1, 2), row('major', None, 1, 3), row(None, 'open', 0, 5)]
+        with app.app_context(), patch.object(Backend, '_fetchall', return_value=rows) as fetch:
+            self.assertEqual(Backend().get_severity_status_counts(query), ({None: 2, 'major': 3}, {'open': 5}))
+            stmt, bindings = fetch.call_args.args
+            self.assertIn('FROM alerts WHERE '+query.where, stmt)
+            self.assertIn('GROUP BY severity, status', stmt)
+            self.assertIn('GROUP BY GROUPING SETS ((severity), (status))', stmt)
+            self.assertIn('SUM(n)::bigint', stmt)
+            self.assertIs(bindings, query.vars)
+            fetch.return_value = []
+            self.assertEqual(Backend().get_severity_status_counts(query), ({}, {}))
+
     def test_custom_backend_distributions_keep_their_implementations(self):
         query = Alerts.from_params(MultiDict(), customers=['west'])
 
