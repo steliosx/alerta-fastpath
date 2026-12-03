@@ -119,7 +119,6 @@ def index_controls(export):
     sys.path.insert(0,str(export))
     from alerta.database.backends.postgres.base import Backend
     with closing(psycopg2.connect(os.environ['DATABASE_URL'])) as conn, conn.cursor() as cur:
-        cur.execute('CREATE TEMP TABLE alerts(id text PRIMARY KEY, customer text, last_receive_time timestamp)')
         layouts={
             'missing':('',False),
             'partial':(INDEX+" WHERE customer='large'",False),
@@ -128,9 +127,8 @@ def index_controls(export):
             'nondefault_id_comparison':('CREATE INDEX queue_order ON alerts(customer,last_receive_time DESC,id text_pattern_ops DESC)',False),
             'complete':(INDEX,True),
         }
-        # Use an ordinary private table: temporary tables intentionally do not qualify.
         cur.execute('CREATE SCHEMA guard_trial')
-        cur.execute('CREATE TABLE guard_trial.alerts(LIKE pg_temp.alerts INCLUDING INDEXES)')
+        cur.execute('CREATE TABLE guard_trial.alerts(id text PRIMARY KEY, customer text, last_receive_time timestamp)')
         cur.execute('SET LOCAL search_path=guard_trial, pg_temp, pg_catalog')
         checked={}
         for label,(ddl,expected) in layouts.items():
