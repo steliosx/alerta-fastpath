@@ -2,6 +2,10 @@ name: Fastpath checks
 on:
   workflow_dispatch:
     inputs:
+      history_wan:
+        description: Compare authenticated history over a calibrated disposable WAN link
+        type: boolean
+        default: false
       history_projection:
         description: Compare the verified history response projection on disposable PostgreSQL
         type: boolean
@@ -14,6 +18,7 @@ permissions:
   contents: read
 jobs:
   test:
+    if: ${{ !inputs.history_wan }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     services:
@@ -95,4 +100,41 @@ jobs:
               --format-commit 5e6c99290b54c6cfe1d78c49a392026fd789bf09 \
               --reference-commit "$reference" --rows "$rows" --pairs "$pairs" > "$RUNNER_TEMP/$label.json"
             gzip -c "$RUNNER_TEMP/$label.json" | base64 -w 512 | sed "s/^/FASTPATH_HISTORY_${label}_GZIP /"
+          done
+
+  history-wan:
+    if: ${{ inputs.history_wan }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 48
+    env:
+      FASTPATH_PG_BINDIR: /usr/lib/postgresql/16/bin
+      LC_ALL: C.UTF-8
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+          cache: ''
+      - name: Install locked dependencies and network tools
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends postgresql-16 iproute2 iputils-ping ethtool
+          python -m venv .venv
+          . .venv/bin/activate
+          bash scripts/install-locked.sh
+          PYTHONPATH=bench python -m unittest discover -s bench -p test_history_wan.py
+          git cat-file -e 'ed6795f5515b4aee264535214e05400fa332f0e1^{commit}'
+          git cat-file -e 'b8bd741adaecc9a5a2874ee0d7c83933a8f73173^{commit}'
+      - name: Measure real HTTP through the private link at both scales
+        run: |
+          set -euo pipefail
+          umask 077
+          for rows in 1000 100000; do
+            file="$RUNNER_TEMP/history-wan-$rows.json"
+            timeout --signal=INT --kill-after=45s 20m bash bench/history_wan_hosted.sh "$rows" 30 "$file"
+            gzip -nc "$file" | base64 -w 512 | sed "s/^/FASTPATH_HISTORY_WAN_${rows}_GZIP /"
           done
