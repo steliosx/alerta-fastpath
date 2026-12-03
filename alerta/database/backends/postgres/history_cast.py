@@ -7,8 +7,8 @@ class HistoryCaster(CompositeCaster):
     @classmethod
     def tokenize(cls, record):
         # The array decoder, arity check, column casts and returned record class
-        # all belong to psycopg. Only the intermediate tuple of text fields changes.
-        if not record.startswith('(') or not record.endswith(')'):
+        # all belong to psycopg. Only the intermediate list of text fields changes.
+        if len(record) < 256 or not record.startswith('(') or not record.endswith(')'):
             return super().tokenize(record)
         stop = len(record) - 1
         start = 1
