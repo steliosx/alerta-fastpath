@@ -1,0 +1,1023 @@
+{
+  "harness": "0b10be33c628031e3684906b9e95cbc2412b5c2f",
+  "github_run": 47032684790,
+  "runs": {
+    "stock_1k": {
+      "schema": 1,
+      "source": "317457e5d530a49e02811e50101fc9eb5123ed30",
+      "shipped_http_source": "ed6795f5515b4aee264535214e05400fa332f0e1",
+      "projection_commit": "83922364889a91faeff4c02ef523212601ec58d9",
+      "candidate_commit": "5e6c99290b54c6cfe1d78c49a392026fd789bf09",
+      "postgres": "postgres (PostgreSQL) 16.16 (Ubuntu 16.16-1.pgdg24.04+1)",
+      "python": "3.12.16",
+      "rows": 1000,
+      "pairs": 20,
+      "history_limit": 100,
+      "application_factories": {
+        "shipped": "alerta.app",
+        "projected": "alerta.fastpath"
+      },
+      "method": "Two exported Flask/Gunicorn backends, one synchronous worker per arm, direct PostgreSQL. Same fixed synthetic database and two read keys. Finite history timestamps are unique. Full HTTP bodies, scopes and seed order verified before timing. Cases rotate; arms alternate first by pair. One sequential client opens a loopback connection per request. Timing ends after reading the identity-encoded body, before JSON or digest processing. PostgreSQL DataRow savings are calculated from the text values and per-field length, excluding metadata and framing. HTTP bytes exclude headers. Tail estimates are nearest rank and omitted below 20/100 samples for p95/p99.",
+      "emitted_shipped_sql": {
+        "admin": "\n            SELECT resource, environment, service, \"group\", tags, attributes, origin, customer, history, h.*\n              FROM alerts, unnest(history[1:100]) h\n             WHERE 1=1\n          ORDER BY update_time DESC\n        ",
+        "acme": "\n            SELECT resource, environment, service, \"group\", tags, attributes, origin, customer, history, h.*\n              FROM alerts, unnest(history[1:100]) h\n             WHERE 1=1\nAND customer=ANY(ARRAY['acme'])\n          ORDER BY update_time DESC\n        "
+      },
+      "results": {
+        "admin/10": {
+          "verified_rows": 10,
+          "http_body_bytes": 4384,
+          "body_sha256": "5ad497d95c4477df528b19171df13ff29e34ea787f2fc19aae3cf7922c97f31f",
+          "pg_datarow_bytes_removed": 15439,
+          "shipped": {
+            "samples_ms": [
+              22.048319,
+              21.407591,
+              21.224999,
+              21.601433,
+              21.279465,
+              21.400302,
+              21.543286,
+              21.511539,
+              21.372629,
+              21.467341,
+              21.464051,
+              21.195492,
+              20.724015,
+              21.333775,
+              21.613202,
+              21.068493,
+              21.476442,
+              20.912827,
+              21.065164,
+              21.611833
+            ],
+            "median_ms": 21.4039465,
+            "max_ms": 22.048319,
+            "p95_ms": 21.613202,
+            "p99_ms": null
+          },
+          "projected": {
+            "samples_ms": [
+              19.000715,
+              18.381516,
+              18.866687,
+              18.220917,
+              18.764304,
+              18.402976,
+              18.92953,
+              18.48098,
+              18.9693,
+              18.280086,
+              19.117229,
+              18.486146,
+              18.310544,
+              18.412363,
+              18.337603,
+              17.925062,
+              18.416356,
+              17.862889,
+              18.287331,
+              18.111422
+            ],
+            "median_ms": 18.407669499999997,
+            "max_ms": 19.117229,
+            "p95_ms": 19.000715,
+            "p99_ms": null
+          }
+        },
+        "admin/100": {
+          "verified_rows": 100,
+          "http_body_bytes": 43608,
+          "body_sha256": "a6f3efe0b799bc3d01022f93868e4ae0d9259cd3f38336ed39766f114d876e95",
+          "pg_datarow_bytes_removed": 237130,
+          "shipped": {
+            "samples_ms": [
+              48.568569,
+              48.239838,
+              48.468538,
+              47.94227,
+              48.738249,
+              48.111156,
+              48.195805,
+              47.688967,
+              48.048892,
+              47.743079,
+              47.342943,
+              47.682979,
+              47.901294,
+              48.393793,
+              47.501105,
+              47.23884,
+              47.645012,
+              47.579091,
+              47.598903,
+              48.596573
+            ],
+            "median_ms": 47.921782,
+            "max_ms": 48.738249,
+            "p95_ms": 48.596573,
+            "p99_ms": null
+          },
+          "projected": {
+            "samples_ms": [
+              20.652487,
+              25.610526,
+              20.451393,
+              20.929096,
+              20.940503,
+              21.899171,
+              20.524542,
+              21.136374,
+              20.55345,
+              20.980259,
+              20.390527,
+              21.264649,
+              20.097978,
+              21.577649,
+              20.144075,
+              21.638148,
+              20.493362,
+              21.198039,
+              20.40799,
+              21.921416
+            ],
+            "median_ms": 20.9347995,
+            "max_ms": 25.610526,
+            "p95_ms": 21.921416,
+            "p99_ms": null
+          }
+        },
+        "admin/1000": {
+          "verified_rows": 1000,
+          "http_body_bytes": 435979,
+          "body_sha256": "34a605cdecb350ef16ea09b7d010c14c3aa21822b2037fc0be70ecfa90b7a753",
+          "pg_datarow_bytes_removed": 2821486,
+          "shipped": {
+            "samples_ms": [
+              339.660094,
+              359.32315,
+              362.478869,
+              340.937934,
+              355.263364,
+              365.818019,
+              339.990976,
+              351.860293,
+              362.063147,
+              342.522459,
+              341.03703,
+              357.953601,
+              339.028221,
+              340.266456,
+              345.668233,
+              343.758282,
+              344.577129,
+              338.46991,
+              337.908713,
+              338.118859
+            ],
+            "median_ms": 343.1403705,
+            "max_ms": 365.818019,
+            "p95_ms": 362.478869,
+            "p99_ms": null
+          },
+          "projected": {
+            "samples_ms": [
+              40.754833,
+              42.118239,
+              40.957686,
+              39.52529,
+              40.259089,
+              40.720433,
+              40.964577,
+              39.302339,
+              58.926684,
+              40.176982,
+              41.103987,
+              39.535274,
+              40.909145,
+              59.078298,
+              41.181543,
+              40.106196,
+              40.438827,
+              39.719844,
+              59.905165,
+              43.742111
+            ],
+            "median_ms": 40.831989,
+            "max_ms": 59.905165,
+            "p95_ms": 59.078298,
+            "p99_ms": null
+          }
+        },
+        "acme/10": {
+          "verified_rows": 10,
+          "http_body_bytes": 4410,
+          "body_sha256": "6b17c316cd6f39f11d346a6e469dcc06ae7cee8c09f4805b6c4cdcdd3755491c",
+          "pg_datarow_bytes_removed": 23616,
+          "shipped": {
+            "samples_ms": [
+              10.759995,
+              11.32139,
+              11.014775,
+              11.078447,
+              10.628138,
+              11.734447,
+              11.231668,
+              11.112215,
+              10.720254,
+              10.966439,
+              10.844141,
+              10.990612,
+              10.759297,
+              11.732213,
+              11.034575,
+              10.992776,
+              10.787032,
+              10.898652,
+              11.23175,
+              11.020246
+            ],
+            "median_ms": 11.0037755,
+            "max_ms": 11.734447,
+            "p95_ms": 11.732213,
+            "p99_ms": null
+          },
+          "projected": {
+            "samples_ms": [
+              8.430478,
+              8.33841,
+              7.833745,
+              7.649404,
+              8.055422,
+              8.341406,
+              8.084748,
+              7.684389,
+              8.205902,
+              8.383025,
+              8.073552,
+              8.302488,
+              8.198505,
+              10.861738,
+              8.28267,
+              7.853711,
+              7.98744,
+              8.192073,
+              8.203318,
+              7.718696
+            ],
+            "median_ms": 8.195289,
+            "max_ms": 10.861738,
+            "p95_ms": 8.430478,
+            "p99_ms": null
+          }
+        },
+        "acme/100": {
+          "verified_rows": 100,
+          "http_body_bytes": 43721,
+          "body_sha256": "ed35952e8490592d2e174f65e4d7f8df786b1fa1294bccb21c16b63fe64d069d",
+          "pg_datarow_bytes_removed": 251996,
+          "shipped": {
+            "samples_ms": [
+              37.406727,
+              37.952495,
+              37.83195,
+              37.435418,
+              38.233582,
+              38.09771,
+              37.510208,
+              36.859868,
+              37.331356,
+              37.220278,
+              38.614943,
+              37.150678,
+              37.504356,
+              39.200922,
+              37.595802,
+              37.547856,
+              38.456441,
+              37.37065,
+              38.050645,
+              38.496512
+            ],
+            "median_ms": 37.571829,
+            "max_ms": 39.200922,
+            "p95_ms": 38.614943,
+            "p99_ms": null
+          },
+          "projected": {
+            "samples_ms": [
+              10.148477,
+              9.55993,
+              10.455955,
+              9.098858,
+              10.512793,
+              9.25297,
+              10.441737,
+              8.981871,
+              10.242041,
+              9.286661,
+              10.780289,
+              9.315281,
+              10.633518,
+              12.721008,
+              10.404921,
+              9.193848,
+              10.495724,
+              9.33517,
+              10.439286,
+              8.966441
+            ],
+            "median_ms": 10.195259,
+            "max_ms": 12.721008,
+            "p95_ms": 10.780289,
+            "p99_ms": null
+          }
+        },
+        "acme/1000": {
+          "verified_rows": 1000,
+          "http_body_bytes": 437618,
+          "body_sha256": "81fb3d450c352914c91e998183445dba00650ab14c9625a0a7a5243bcd9ebbe6",
+          "pg_datarow_bytes_removed": 3257069,
+          "shipped": {
+            "samples_ms": [
+              367.773908,
+              366.825894,
+              367.251608,
+              392.402029,
+              371.986214,
+              374.503726,
+              391.370148,
+              371.211791,
+              365.602762,
+              390.646478,
+              400.60288,
+              370.15292,
+              393.122623,
+              382.755953,
+              365.699603,
+              383.671873,
+              388.558753,
+              383.134535,
+              387.101928,
+              398.509911
+            ],
+            "median_ms": 382.945244,
+            "max_ms": 400.60288,
+            "p95_ms": 398.509911,
+            "p99_ms": null
+          },
+          "projected": {
+            "samples_ms": [
+              28.26102,
+              28.318222,
+              46.876758,
+              28.964204,
+              27.909994,
+              28.844085,
+              27.791554,
+              29.230112,
+              27.719457,
+              28.85293,
+              27.634938,
+              29.436423,
+              27.68357,
+              29.091377,
+              28.502453,
+              28.749079,
+              27.950799,
+              28.589248,
+              28.424818,
+              28.559893
+            ],
+            "median_ms": 28.531173,
+            "max_ms": 46.876758,
+            "p95_ms": 29.436423,
+            "p99_ms": null
+          }
+        }
+      }
+    },
+    "projection_1k": {
+      "schema": 1,
+      "source": "317457e5d530a49e02811e50101fc9eb5123ed30",
+      "shipped_http_source": "83922364889a91faeff4c02ef523212601ec58d9",
+      "projection_commit": "83922364889a91faeff4c02ef523212601ec58d9",
+      "candidate_commit": "5e6c99290b54c6cfe1d78c49a392026fd789bf09",
+      "postgres": "postgres (PostgreSQL) 16.16 (Ubuntu 16.16-1.pgdg24.04+1)",
+      "python": "3.12.16",
+      "rows": 1000,
+      "pairs": 20,
+      "history_limit": 100,
+      "application_factories": {
+        "shipped": "alerta.fastpath",
+        "projected": "alerta.fastpath"
+      },
+      "method": "Two exported Flask/Gunicorn backends, one synchronous worker per arm, direct PostgreSQL. Same fixed synthetic database and two read keys. Finite history timestamps are unique. Full HTTP bodies, scopes and seed order verified before timing. Cases rotate; arms alternate first by pair. One sequential client opens a loopback connection per request. Timing ends after reading the identity-encoded body, before JSON or digest processing. PostgreSQL DataRow savings are calculated from the text values and per-field length, excluding metadata and framing. HTTP bytes exclude headers. Tail estimates are nearest rank and omitted below 20/100 samples for p95/p99.",
+      "emitted_shipped_sql": {
+        "admin": "\n            SELECT resource, environment, service, \"group\", tags, attributes, origin, customer, history, h.*\n              FROM alerts, unnest(history[1:100]) h\n             WHERE 1=1\n          ORDER BY update_time DESC\n        ",
+        "acme": "\n            SELECT resource, environment, service, \"group\", tags, attributes, origin, customer, history, h.*\n              FROM alerts, unnest(history[1:100]) h\n             WHERE 1=1\nAND customer=ANY(ARRAY['acme'])\n          ORDER BY update_time DESC\n        "
+      },
+      "results": {
+        "admin/10": {
+          "verified_rows": 10,
+          "http_body_bytes": 4384,
+          "body_sha256": "5ad497d95c4477df528b19171df13ff29e34ea787f2fc19aae3cf7922c97f31f",
+          "pg_datarow_bytes_removed": 0,
+          "shipped": {
+            "samples_ms": [
+              18.785717,
+              18.932104,
+              19.02471,
+              18.751553,
+              19.117622,
+              19.49777,
+              17.945513,
+              19.009342,
+              19.026412,
+              18.53289,
+              18.767017,
+              18.492345,
+              17.714383,
+              20.364828,
+              19.289746,
+              19.254747,
+              18.754992,
+              18.693949,
+              17.814898,
+              18.562122
+            ],
+            "median_ms": 18.776367,
+            "max_ms": 20.364828,
+            "p95_ms": 19.49777,
+            "p99_ms": null
+          },
+          "projected": {
+            "samples_ms": [
+              18.14529,
+              18.126937,
+              18.268004,
+              18.18985,
+              18.550825,
+              18.587193,
+              18.29403,
+              18.325401,
+              18.474488,
+              18.395844,
+              18.019029,
+              18.186838,
+              17.687796,
+              25.079429,
+              18.499004,
+              18.511892,
+              18.311229,
+              18.156417,
+              17.781735,
+              17.997575
+            ],
+            "median_ms": 18.281017,
+            "max_ms": 25.079429,
+            "p95_ms": 18.587193,
+            "p99_ms": null
+          }
+        },
+        "admin/100": {
+          "verified_rows": 100,
+          "http_body_bytes": 43608,
+          "body_sha256": "a6f3efe0b799bc3d01022f93868e4ae0d9259cd3f38336ed39766f114d876e95",
+          "pg_datarow_bytes_removed": 0,
+          "shipped": {
+            "samples_ms": [
+              24.073833,
+              24.32907,
+              24.238841,
+              23.987066,
+              24.075401,
+              24.619552,
+              24.201997,
+              24.394114,
+              24.568165,
+              23.5404,
+              23.794197,
+              23.818108,
+              24.302454,
+              24.136806,
+              24.49149,
+              24.118638,
+              24.125778,
+              23.772644,
+              23.65333,
+              24.20484
+            ],
+            "median_ms": 24.131292000000002,
+            "max_ms": 24.619552,
+            "p95_ms": 24.568165,
+            "p99_ms": null
+          },
+          "projected": {
+            "samples_ms": [
+              20.327376,
+              20.770663,
+              20.109813,
+              20.777585,
+              20.540806,
+              21.214962,
+              20.154523,
+              21.053753,
+              21.020936,
+              20.265477,
+              19.82802,
+              20.767142,
+              20.071243,
+              20.698737,
+              20.776864,
+              21.40066,
+              20.224706,
+              20.746731,
+              19.95304,
+              20.757111
+            ],
+            "median_ms": 20.722734000000003,
+            "max_ms": 21.40066,
+            "p95_ms": 21.214962,
+            "p99_ms": null
+          }
+        },
+        "admin/1000": {
+          "verified_rows": 1000,
+          "http_body_bytes": 435979,
+          "body_sha256": "34a605cdecb350ef16ea09b7d010c14c3aa21822b2037fc0be70ecfa90b7a753",
+          "pg_datarow_bytes_removed": 0,
+          "shipped": {
+            "samples_ms": [
+              73.390818,
+              73.535703,
+              73.486516,
+              73.798563,
+              84.647961,
+              73.90673,
+              72.818352,
+              73.575387,
+              92.060761,
+              74.77808,
+              73.780454,
+              73.608802,
+              72.708523,
+              90.504369,
+              73.364985,
+              74.667347,
+              73.486823,
+              73.726817,
+              91.479282,
+              73.901945
+            ],
+            "median_ms": 73.7536355,
+            "max_ms": 92.060761,
+            "p95_ms": 91.479282,
+            "p99_ms": null
+          },
+          "projected": {
+            "samples_ms": [
+              40.302475,
+              39.091768,
+              40.936377,
+              39.497641,
+              41.099323,
+              39.850194,
+              40.411928,
+              39.35933,
+              58.289582,
+              39.456227,
+              40.268487,
+              39.320268,
+              40.156453,
+              57.669493,
+              40.377565,
+              40.080902,
+              40.679021,
+              39.427859,
+              58.778392,
+              39.012806
+            ],
+            "median_ms": 40.212469999999996,
+            "max_ms": 58.778392,
+            "p95_ms": 58.289582,
+            "p99_ms": null
+          }
+        },
+        "acme/10": {
+          "verified_rows": 10,
+          "http_body_bytes": 4410,
+          "body_sha256": "6b17c316cd6f39f11d346a6e469dcc06ae7cee8c09f4805b6c4cdcdd3755491c",
+          "pg_datarow_bytes_removed": 0,
+          "shipped": {
+            "samples_ms": [
+              8.951052,
+              8.733482,
+              8.741801,
+              8.166922,
+              8.940151,
+              9.019599,
+              8.70992,
+              8.715914,
+              8.254161,
+              8.526092,
+              7.969677,
+              8.53658,
+              8.327888,
+              8.467586,
+              8.624882,
+              8.627203,
+              8.218849,
+              8.475755,
+              8.214308,
+              8.562394
+            ],
+            "median_ms": 8.549487,
+            "max_ms": 9.019599,
+            "p95_ms": 8.951052,
+            "p99_ms": null
+          },
+          "projected": {
+            "samples_ms": [
+              8.15949,
+              7.630242,
+              7.944666,
+              7.490049,
+              8.497796,
+              8.010343,
+              8.442859,
+              7.899127,
+              7.803508,
+              8.023873,
+              7.888259,
+              7.736587,
+              8.117184,
+              7.696342,
+              8.380764,
+              8.140786,
+              8.170328,
+              7.507915,
+              7.917238,
+              7.659021
+            ],
+            "median_ms": 7.930952,
+            "max_ms": 8.497796,
+            "p95_ms": 8.442859,
+            "p99_ms": null
+          }
+        },
+        "acme/100": {
+          "verified_rows": 100,
+          "http_body_bytes": 43721,
+          "body_sha256": "ed35952e8490592d2e174f65e4d7f8df786b1fa1294bccb21c16b63fe64d069d",
+          "pg_datarow_bytes_removed": 0,
+          "shipped": {
+            "samples_ms": [
+              13.010549,
+              12.76659,
+              12.951104,
+              12.585094,
+              13.841206,
+              12.794605,
+              13.337788,
+              12.911324,
+              12.988765,
+              12.846674,
+              13.286385,
+              12.588163,
+              12.789599,
+              12.654224,
+              12.993637,
+              12.96717,
+              13.530362,
+              12.560172,
+              12.651267,
+              12.73908
+            ],
+            "median_ms": 12.878999,
+            "max_ms": 13.841206,
+            "p95_ms": 13.530362,
+            "p99_ms": null
+          },
+          "projected": {
+            "samples_ms": [
+              9.438876,
+              8.984686,
+              9.357739,
+              9.031506,
+              10.110226,
+              9.655841,
+              10.190252,
+              9.411873,
+              9.712061,
+              9.29973,
+              9.796421,
+              8.957741,
+              9.482882,
+              9.009063,
+              9.915324,
+              9.464352,
+              10.50659,
+              9.01705,
+              9.437053,
+              9.228378
+            ],
+            "median_ms": 9.4379645,
+            "max_ms": 10.50659,
+            "p95_ms": 10.190252,
+            "p99_ms": null
+          }
+        },
+        "acme/1000": {
+          "verified_rows": 1000,
+          "http_body_bytes": 437618,
+          "body_sha256": "81fb3d450c352914c91e998183445dba00650ab14c9625a0a7a5243bcd9ebbe6",
+          "pg_datarow_bytes_removed": 0,
+          "shipped": {
+            "samples_ms": [
+              62.162459,
+              60.978823,
+              80.589512,
+              60.752241,
+              62.153892,
+              61.612077,
+              61.700187,
+              60.642396,
+              62.326029,
+              61.164754,
+              62.308495,
+              61.042825,
+              62.532629,
+              60.722918,
+              62.822949,
+              60.735826,
+              62.39855,
+              61.3655,
+              61.594916,
+              60.587365
+            ],
+            "median_ms": 61.6034965,
+            "max_ms": 80.589512,
+            "p95_ms": 62.822949,
+            "p99_ms": null
+          },
+          "projected": {
+            "samples_ms": [
+              26.90018,
+              28.761448,
+              45.235388,
+              28.509405,
+              27.888442,
+              29.135509,
+              27.625292,
+              28.748358,
+              27.004744,
+              28.556145,
+              27.533321,
+              28.641675,
+              27.080512,
+              31.917815,
+              27.53572,
+              28.592416,
+              27.66759,
+              28.625227,
+              26.834675,
+              28.558367
+            ],
+            "median_ms": 28.532775,
+            "max_ms": 45.235388,
+            "p95_ms": 31.917815,
+            "p99_ms": null
+          }
+        }
+      }
+    },
+    "stock_100k": {
+      "schema": 1,
+      "source": "317457e5d530a49e02811e50101fc9eb5123ed30",
+      "shipped_http_source": "ed6795f5515b4aee264535214e05400fa332f0e1",
+      "projection_commit": "83922364889a91faeff4c02ef523212601ec58d9",
+      "candidate_commit": "5e6c99290b54c6cfe1d78c49a392026fd789bf09",
+      "postgres": "postgres (PostgreSQL) 16.16 (Ubuntu 16.16-1.pgdg24.04+1)",
+      "python": "3.12.16",
+      "rows": 100000,
+      "pairs": 6,
+      "history_limit": 100,
+      "application_factories": {
+        "shipped": "alerta.app",
+        "projected": "alerta.fastpath"
+      },
+      "method": "Two exported Flask/Gunicorn backends, one synchronous worker per arm, direct PostgreSQL. Same fixed synthetic database and two read keys. Finite history timestamps are unique. Full HTTP bodies, scopes and seed order verified before timing. Cases rotate; arms alternate first by pair. One sequential client opens a loopback connection per request. Timing ends after reading the identity-encoded body, before JSON or digest processing. PostgreSQL DataRow savings are calculated from the text values and per-field length, excluding metadata and framing. HTTP bytes exclude headers. Tail estimates are nearest rank and omitted below 20/100 samples for p95/p99.",
+      "emitted_shipped_sql": {
+        "admin": "\n            SELECT resource, environment, service, \"group\", tags, attributes, origin, customer, history, h.*\n              FROM alerts, unnest(history[1:100]) h\n             WHERE 1=1\n          ORDER BY update_time DESC\n        ",
+        "acme": "\n            SELECT resource, environment, service, \"group\", tags, attributes, origin, customer, history, h.*\n              FROM alerts, unnest(history[1:100]) h\n             WHERE 1=1\nAND customer=ANY(ARRAY['acme'])\n          ORDER BY update_time DESC\n        "
+      },
+      "results": {
+        "admin/10": {
+          "verified_rows": 10,
+          "http_body_bytes": 4445,
+          "body_sha256": "cb476deff1de2e5cc562c42e809f4a4cf895c19ff79665b2db6869429a562a6c",
+          "pg_datarow_bytes_removed": 40221,
+          "shipped": {
+            "samples_ms": [
+              574.898841,
+              568.472926,
+              567.728571,
+              564.297208,
+              571.886398,
+              561.513773
+            ],
+            "median_ms": 568.1007485,
+            "max_ms": 574.898841,
+            "p95_ms": null,
+            "p99_ms": null
+          },
+          "projected": {
+            "samples_ms": [
+              544.519739,
+              551.985854,
+              540.477938,
+              541.952315,
+              551.30795,
+              535.835192
+            ],
+            "median_ms": 543.2360269999999,
+            "max_ms": 551.985854,
+            "p95_ms": null,
+            "p99_ms": null
+          }
+        },
+        "admin/100": {
+          "verified_rows": 100,
+          "http_body_bytes": 44220,
+          "body_sha256": "a96d2f6937731009231e5d0baea61cdd4f7135ef77717502186b2719a6a56fb2",
+          "pg_datarow_bytes_removed": 290512,
+          "shipped": {
+            "samples_ms": [
+              605.258651,
+              619.626111,
+              607.271203,
+              600.852363,
+              602.912541,
+              599.877089
+            ],
+            "median_ms": 604.085596,
+            "max_ms": 619.626111,
+            "p95_ms": null,
+            "p99_ms": null
+          },
+          "projected": {
+            "samples_ms": [
+              550.374117,
+              551.48725,
+              549.873793,
+              547.059406,
+              551.392168,
+              555.268707
+            ],
+            "median_ms": 550.8831425,
+            "max_ms": 555.268707,
+            "p95_ms": null,
+            "p99_ms": null
+          }
+        },
+        "admin/1000": {
+          "verified_rows": 1000,
+          "http_body_bytes": 441969,
+          "body_sha256": "a1fa7fb92e8d3d91dbc55a326c154dd69ac96058bce4c34f3b1748567cc27ad9",
+          "pg_datarow_bytes_removed": 2978164,
+          "shipped": {
+            "samples_ms": [
+              1003.108157,
+              988.27289,
+              1007.709243,
+              985.301675,
+              985.410962,
+              1001.346135
+            ],
+            "median_ms": 994.8095125,
+            "max_ms": 1007.709243,
+            "p95_ms": null,
+            "p99_ms": null
+          },
+          "projected": {
+            "samples_ms": [
+              650.689187,
+              658.969973,
+              649.547608,
+              655.054739,
+              656.252749,
+              641.783838
+            ],
+            "median_ms": 652.871963,
+            "max_ms": 658.969973,
+            "p95_ms": null,
+            "p99_ms": null
+          }
+        },
+        "acme/10": {
+          "verified_rows": 10,
+          "http_body_bytes": 4476,
+          "body_sha256": "d8e81a1554e837eda162718009c4dbf1e7fa61f09e0edfbd91206ab96f687c96",
+          "pg_datarow_bytes_removed": 25165,
+          "shipped": {
+            "samples_ms": [
+              102.345912,
+              103.008327,
+              102.096867,
+              102.133914,
+              102.212347,
+              102.425092
+            ],
+            "median_ms": 102.2791295,
+            "max_ms": 103.008327,
+            "p95_ms": null,
+            "p99_ms": null
+          },
+          "projected": {
+            "samples_ms": [
+              95.243514,
+              94.405467,
+              93.900763,
+              94.122207,
+              95.143572,
+              94.328167
+            ],
+            "median_ms": 94.366817,
+            "max_ms": 95.243514,
+            "p95_ms": null,
+            "p99_ms": null
+          }
+        },
+        "acme/100": {
+          "verified_rows": 100,
+          "http_body_bytes": 44341,
+          "body_sha256": "ec49ac8d8d07b40f0a163568f3e3d629381eda89cc7273abf924ef7ab85e5124",
+          "pg_datarow_bytes_removed": 266909,
+          "shipped": {
+            "samples_ms": [
+              134.743037,
+              133.423028,
+              132.792945,
+              132.617791,
+              133.732292,
+              134.200748
+            ],
+            "median_ms": 133.57765999999998,
+            "max_ms": 134.743037,
+            "p95_ms": null,
+            "p99_ms": null
+          },
+          "projected": {
+            "samples_ms": [
+              100.424971,
+              98.979226,
+              100.817351,
+              98.905101,
+              101.109031,
+              99.585715
+            ],
+            "median_ms": 100.005343,
+            "max_ms": 101.109031,
+            "p95_ms": null,
+            "p99_ms": null
+          }
+        },
+        "acme/1000": {
+          "verified_rows": 1000,
+          "http_body_bytes": 443716,
+          "body_sha256": "89e33f6b868c74d4429ea664b098c6767a41734922c465ae29b77e840d4fc737",
+          "pg_datarow_bytes_removed": 3406336,
+          "shipped": {
+            "samples_ms": [
+              491.096598,
+              492.669052,
+              500.298271,
+              517.109904,
+              508.675037,
+              485.427338
+            ],
+            "median_ms": 496.48366150000004,
+            "max_ms": 517.109904,
+            "p95_ms": null,
+            "p99_ms": null
+          },
+          "projected": {
+            "samples_ms": [
+              130.715651,
+              131.762363,
+              146.991551,
+              130.478772,
+              130.222473,
+              130.359244
+            ],
+            "median_ms": 130.59721150000001,
+            "max_ms": 146.991551,
+            "p95_ms": null,
+            "p99_ms": null
+          }
+        }
+      }
+    }
+  }
+}
