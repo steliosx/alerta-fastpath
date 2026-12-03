@@ -35,18 +35,18 @@ jobs:
           fi
           echo 'create_main_cluster = false' | sudo tee -a /etc/postgresql-common/createcluster.conf >/dev/null
           sudo apt-get install -y --no-install-recommends postgresql-18 pgbouncer
-      - name: Compare rows and full count refreshes for eight mixed desks
+      - name: Compare independent badges with the same eight HTTP slots
         env:
           BENCH_ORDER: ${{ matrix.order }}
         run: |
           set -euo pipefail
           mkdir -m 700 "$RUNNER_TEMP/desk"
           bash bench/queue_cadence/build.sh "$RUNNER_TEMP/desk" "$BENCH_ORDER"
-          gzip -nc "$RUNNER_TEMP/desk/result.json" | base64 -w 512 | sed 's/^/QUEUE_CADENCE_GZIP /'
+          gzip -nc "$RUNNER_TEMP/desk/result.json" | base64 -w 512 | sed 's/^/INDEPENDENT_BADGE_GZIP /'
       - name: Retain raw response times and statement counters
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: queue-cadence-${{ matrix.order }}
+          name: independent-badge-${{ matrix.order }}
           path: ${{ runner.temp }}/desk/result.json
           if-no-files-found: error
           retention-days: 14

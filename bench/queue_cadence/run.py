@@ -18,6 +18,9 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / 'concurrent_pages'))
 import run as pages
 
+sys.path.insert(0,str(HERE))
+import independent
+
 SOURCE = 'bfdeeb817ded5052e2b246566ad5eb8a1aa3f95c'
 MODES = ('full', 'eighth', 'each', 'rows')
 WAVES = 24
@@ -176,17 +179,19 @@ def experiment(args, lab, env, admin, cmd, sql, base, driver):
             cur.execute('UPDATE alerts SET status=%s WHERE id=%s',(original,ident))
             check_counts(port,token,target,'full')
             freshness=dict(customer=role,id=ident,original=target['status'],changed=fresh['statusCounts'],restored=True)
+            replay=independent.proof(port,tokens,targets,check_counts)
             cells=[]
             for visit in range(2):
                 reverse=(args.order=='reverse')!=(visit==1)
-                for mode, rate in (reversed(list(product(MODES,(32,96)))) if reverse else product(MODES,(32,96))):
-                    cell=load(port,tokens,targets,cur,rate,mode)
+                for mode in (('rows','detached','eighth') if reverse else ('eighth','detached','rows')):
+                    rate=96
+                    cell=independent.load({'queue':check_queue,'count':check_counts,'offsets':pages.OFFSETS},port,tokens,targets,cur,mode)
                     cells.append(dict(visit=visit+1,**cell))
                     print('qualified',visit+1,mode,rate,cell['sql'],file=sys.stderr,flush=True)
                     (args.source.parent/'completed-cells.json').write_text(json.dumps(cells))
         oracles={f'{r}/{c}':dict(full=t['digest'],queue=encoded(t['projection']),total=t['total']) for (r,c),t in targets.items()}
     return dict(source=SOURCE,wheel=pages.WHEEL,fixture=driver,seed=seed,order=args.order,oracles=oracles,
-                freshness=freshness,postgres=cmd('postgres','--version'),results=cells)
+                freshness=freshness,generation_proof=replay,postgres=cmd('postgres','--version'),results=cells)
 
 
 if __name__=='__main__':
