@@ -1,0 +1,485 @@
+{
+  "verdict": "PASS",
+  "profiles": [
+    {
+      "interval_ms": 500,
+      "repetition": 1,
+      "issues": [],
+      "windows": {
+        "idle": {
+          "seconds": 18.007,
+          "db_readiness_calls": 240,
+          "db_calls_per_second": 13.328,
+          "server_exec_total_ms": 0.77458,
+          "mean_server_exec_us": 3.227,
+          "http": {
+            "200": 240
+          },
+          "role_down": 0,
+          "app_churn": {}
+        },
+        "before": {
+          "seconds": 7.009,
+          "db_readiness_calls": 91,
+          "db_calls_per_second": 12.983,
+          "server_exec_total_ms": 0.25714,
+          "mean_server_exec_us": 2.826,
+          "http": {
+            "200": 91
+          },
+          "role_down": 0,
+          "app_churn": {}
+        },
+        "fault_through_drain": {
+          "seconds": 7.325,
+          "db_readiness_calls": 75,
+          "db_calls_per_second": 10.239,
+          "server_exec_total_ms": 0.23644,
+          "mean_server_exec_us": 3.152,
+          "http": {
+            "200": 75
+          },
+          "role_down": 0,
+          "app_churn": {
+            "b/apps_a/app1": {
+              "down": 1,
+              "failed_checks": 2
+            },
+            "b/senders_a/app2": {
+              "down": 1,
+              "failed_checks": 2
+            }
+          }
+        },
+        "after": {
+          "seconds": 7.009,
+          "db_readiness_calls": 92,
+          "db_calls_per_second": 13.126,
+          "server_exec_total_ms": 0.26672,
+          "mean_server_exec_us": 2.899,
+          "http": {
+            "200": 92
+          },
+          "role_down": 0,
+          "app_churn": {}
+        }
+      },
+      "remote_proxy_observations": {
+        "apps_a/app1": {
+          "cut_to_first_observed_down_ms": 624.403,
+          "restore_to_first_observed_up_ms": 663.408
+        },
+        "senders_a/app2": {
+          "cut_to_first_observed_down_ms": 624.403,
+          "restore_to_first_observed_up_ms": 663.408
+        }
+      },
+      "receiver_ready_from_restore_ms": 807.251,
+      "desk_first_confirmed_from_restore_ms": {
+        "a": 72.051,
+        "b": 824.829
+      },
+      "max_sampled_connections": 4
+    },
+    {
+      "interval_ms": 1000,
+      "repetition": 1,
+      "issues": [],
+      "windows": {
+        "idle": {
+          "seconds": 18.007,
+          "db_readiness_calls": 131,
+          "db_calls_per_second": 7.275,
+          "server_exec_total_ms": 0.49801,
+          "mean_server_exec_us": 3.802,
+          "http": {
+            "200": 131
+          },
+          "role_down": 0,
+          "app_churn": {}
+        },
+        "before": {
+          "seconds": 7.009,
+          "db_readiness_calls": 49,
+          "db_calls_per_second": 6.991,
+          "server_exec_total_ms": 0.17115,
+          "mean_server_exec_us": 3.493,
+          "http": {
+            "200": 49
+          },
+          "role_down": 0,
+          "app_churn": {}
+        },
+        "fault_through_drain": {
+          "seconds": 8.225,
+          "db_readiness_calls": 47,
+          "db_calls_per_second": 5.715,
+          "server_exec_total_ms": 0.18365,
+          "mean_server_exec_us": 3.907,
+          "http": {
+            "200": 47
+          },
+          "role_down": 0,
+          "app_churn": {
+            "b/apps_a/app1": {
+              "down": 1,
+              "failed_checks": 2
+            },
+            "b/senders_a/app2": {
+              "down": 1,
+              "failed_checks": 2
+            }
+          }
+        },
+        "after": {
+          "seconds": 7.007,
+          "db_readiness_calls": 51,
+          "db_calls_per_second": 7.278,
+          "server_exec_total_ms": 0.15881,
+          "mean_server_exec_us": 3.114,
+          "http": {
+            "200": 51
+          },
+          "role_down": 0,
+          "app_churn": {}
+        }
+      },
+      "remote_proxy_observations": {
+        "apps_a/app1": {
+          "cut_to_first_observed_down_ms": 1987.987,
+          "restore_to_first_observed_up_ms": 2026.987
+        },
+        "senders_a/app2": {
+          "cut_to_first_observed_down_ms": 1082.114,
+          "restore_to_first_observed_up_ms": 1272.563
+        }
+      },
+      "receiver_ready_from_restore_ms": 1259.766,
+      "desk_first_confirmed_from_restore_ms": {
+        "a": 98.421,
+        "b": 2252.002
+      },
+      "max_sampled_connections": 4
+    },
+    {
+      "interval_ms": 2000,
+      "repetition": 1,
+      "issues": [],
+      "windows": {
+        "idle": {
+          "seconds": 18.007,
+          "db_readiness_calls": 68,
+          "db_calls_per_second": 3.776,
+          "server_exec_total_ms": 0.32246,
+          "mean_server_exec_us": 4.742,
+          "http": {
+            "200": 68
+          },
+          "role_down": 0,
+          "app_churn": {}
+        },
+        "before": {
+          "seconds": 7.01,
+          "db_readiness_calls": 26,
+          "db_calls_per_second": 3.709,
+          "server_exec_total_ms": 0.09294,
+          "mean_server_exec_us": 3.575,
+          "http": {
+            "200": 26
+          },
+          "role_down": 0,
+          "app_churn": {}
+        },
+        "fault_through_drain": {
+          "seconds": 8.984,
+          "db_readiness_calls": 30,
+          "db_calls_per_second": 3.339,
+          "server_exec_total_ms": 0.12287,
+          "mean_server_exec_us": 4.096,
+          "http": {
+            "200": 30
+          },
+          "role_down": 0,
+          "app_churn": {
+            "b/apps_a/app1": {
+              "down": 1,
+              "failed_checks": 2
+            },
+            "b/senders_a/app2": {
+              "down": 1,
+              "failed_checks": 2
+            }
+          }
+        },
+        "after": {
+          "seconds": 7.008,
+          "db_readiness_calls": 27,
+          "db_calls_per_second": 3.853,
+          "server_exec_total_ms": 0.09784,
+          "mean_server_exec_us": 3.624,
+          "http": {
+            "200": 27
+          },
+          "role_down": 0,
+          "app_churn": {}
+        }
+      },
+      "remote_proxy_observations": {
+        "apps_a/app1": {
+          "cut_to_first_observed_down_ms": 2141.475,
+          "restore_to_first_observed_up_ms": 2182.052
+        },
+        "senders_a/app2": {
+          "cut_to_first_observed_down_ms": 2292.392,
+          "restore_to_first_observed_up_ms": 2484.117
+        }
+      },
+      "receiver_ready_from_restore_ms": 2465.309,
+      "desk_first_confirmed_from_restore_ms": {
+        "a": 31.86,
+        "b": 2365.608
+      },
+      "max_sampled_connections": 4
+    },
+    {
+      "interval_ms": 2000,
+      "repetition": 2,
+      "issues": [],
+      "windows": {
+        "idle": {
+          "seconds": 18.007,
+          "db_readiness_calls": 68,
+          "db_calls_per_second": 3.776,
+          "server_exec_total_ms": 0.27998,
+          "mean_server_exec_us": 4.117,
+          "http": {
+            "200": 68
+          },
+          "role_down": 0,
+          "app_churn": {}
+        },
+        "before": {
+          "seconds": 7.01,
+          "db_readiness_calls": 27,
+          "db_calls_per_second": 3.852,
+          "server_exec_total_ms": 0.09107,
+          "mean_server_exec_us": 3.373,
+          "http": {
+            "200": 27
+          },
+          "role_down": 0,
+          "app_churn": {}
+        },
+        "fault_through_drain": {
+          "seconds": 10.19,
+          "db_readiness_calls": 33,
+          "db_calls_per_second": 3.238,
+          "server_exec_total_ms": 0.12172,
+          "mean_server_exec_us": 3.688,
+          "http": {
+            "200": 33
+          },
+          "role_down": 0,
+          "app_churn": {
+            "b/apps_a/app1": {
+              "down": 1,
+              "failed_checks": 2
+            },
+            "b/senders_a/app2": {
+              "down": 1,
+              "failed_checks": 2
+            }
+          }
+        },
+        "after": {
+          "seconds": 7.008,
+          "db_readiness_calls": 26,
+          "db_calls_per_second": 3.71,
+          "server_exec_total_ms": 0.09102,
+          "mean_server_exec_us": 3.501,
+          "http": {
+            "200": 26
+          },
+          "role_down": 0,
+          "app_churn": {}
+        }
+      },
+      "remote_proxy_observations": {
+        "apps_a/app1": {
+          "cut_to_first_observed_down_ms": 3951.153,
+          "restore_to_first_observed_up_ms": 4145.076
+        },
+        "senders_a/app2": {
+          "cut_to_first_observed_down_ms": 2287.232,
+          "restore_to_first_observed_up_ms": 2332.059
+        }
+      },
+      "receiver_ready_from_restore_ms": 2463.766,
+      "desk_first_confirmed_from_restore_ms": {
+        "a": 26.342,
+        "b": 4286.032
+      },
+      "max_sampled_connections": 4
+    },
+    {
+      "interval_ms": 1000,
+      "repetition": 2,
+      "issues": [],
+      "windows": {
+        "idle": {
+          "seconds": 18.006,
+          "db_readiness_calls": 131,
+          "db_calls_per_second": 7.275,
+          "server_exec_total_ms": 0.51587,
+          "mean_server_exec_us": 3.938,
+          "http": {
+            "200": 131
+          },
+          "role_down": 0,
+          "app_churn": {}
+        },
+        "before": {
+          "seconds": 7.009,
+          "db_readiness_calls": 49,
+          "db_calls_per_second": 6.991,
+          "server_exec_total_ms": 0.16801,
+          "mean_server_exec_us": 3.429,
+          "http": {
+            "200": 49
+          },
+          "role_down": 0,
+          "app_churn": {}
+        },
+        "fault_through_drain": {
+          "seconds": 8.23,
+          "db_readiness_calls": 49,
+          "db_calls_per_second": 5.954,
+          "server_exec_total_ms": 0.18186,
+          "mean_server_exec_us": 3.712,
+          "http": {
+            "200": 49
+          },
+          "role_down": 0,
+          "app_churn": {
+            "b/apps_a/app1": {
+              "down": 1,
+              "failed_checks": 2
+            },
+            "b/senders_a/app2": {
+              "down": 1,
+              "failed_checks": 2
+            }
+          }
+        },
+        "after": {
+          "seconds": 7.008,
+          "db_readiness_calls": 50,
+          "db_calls_per_second": 7.134,
+          "server_exec_total_ms": 0.17179,
+          "mean_server_exec_us": 3.436,
+          "http": {
+            "200": 50
+          },
+          "role_down": 0,
+          "app_churn": {}
+        }
+      },
+      "remote_proxy_observations": {
+        "apps_a/app1": {
+          "cut_to_first_observed_down_ms": 1983.798,
+          "restore_to_first_observed_up_ms": 2025.339
+        },
+        "senders_a/app2": {
+          "cut_to_first_observed_down_ms": 1077.864,
+          "restore_to_first_observed_up_ms": 1117.767
+        }
+      },
+      "receiver_ready_from_restore_ms": 1260.383,
+      "desk_first_confirmed_from_restore_ms": {
+        "a": 35.737,
+        "b": 2155.054
+      },
+      "max_sampled_connections": 4
+    },
+    {
+      "interval_ms": 500,
+      "repetition": 2,
+      "issues": [],
+      "windows": {
+        "idle": {
+          "seconds": 18.007,
+          "db_readiness_calls": 237,
+          "db_calls_per_second": 13.161,
+          "server_exec_total_ms": 0.96498,
+          "mean_server_exec_us": 4.072,
+          "http": {
+            "200": 237
+          },
+          "role_down": 0,
+          "app_churn": {}
+        },
+        "before": {
+          "seconds": 7.009,
+          "db_readiness_calls": 92,
+          "db_calls_per_second": 13.126,
+          "server_exec_total_ms": 0.30049,
+          "mean_server_exec_us": 3.266,
+          "http": {
+            "200": 92
+          },
+          "role_down": 0,
+          "app_churn": {}
+        },
+        "fault_through_drain": {
+          "seconds": 7.322,
+          "db_readiness_calls": 76,
+          "db_calls_per_second": 10.38,
+          "server_exec_total_ms": 0.27174,
+          "mean_server_exec_us": 3.576,
+          "http": {
+            "200": 76
+          },
+          "role_down": 0,
+          "app_churn": {
+            "b/apps_a/app1": {
+              "down": 1,
+              "failed_checks": 2
+            },
+            "b/senders_a/app2": {
+              "down": 1,
+              "failed_checks": 2
+            }
+          }
+        },
+        "after": {
+          "seconds": 7.008,
+          "db_readiness_calls": 93,
+          "db_calls_per_second": 13.271,
+          "server_exec_total_ms": 0.26541,
+          "mean_server_exec_us": 2.854,
+          "http": {
+            "200": 93
+          },
+          "role_down": 0,
+          "app_churn": {}
+        }
+      },
+      "remote_proxy_observations": {
+        "apps_a/app1": {
+          "cut_to_first_observed_down_ms": 777.341,
+          "restore_to_first_observed_up_ms": 968.819
+        },
+        "senders_a/app2": {
+          "cut_to_first_observed_down_ms": 626.118,
+          "restore_to_first_observed_up_ms": 817.715
+        }
+      },
+      "receiver_ready_from_restore_ms": 808.308,
+      "desk_first_confirmed_from_restore_ms": {
+        "a": 54.311,
+        "b": 1042.766
+      },
+      "max_sampled_connections": 4
+    }
+  ]
+}

@@ -43,3 +43,31 @@ A’s desk completed 52 ACKs plus readbacks during each six-second cut, with p95
 | Unaffected tenant and writer | The east control stayed open with a single history entry. Site A stayed on timeline 1 with all three voters present. Each run sampled at most four total database connections. |
 
 For this topology, monitor desk recovery with an authenticated read and action readback independently of sender readiness or primary health. Immediate replay drained these **48 proven-absent** events about two seconds sooner than fixed spacing. The experiment sets no production retry rate and covers neither an unknown in-flight write nor a larger backlog. A missing reply is reason to reconcile the operation before repeating it.
+
+## Readiness interval and the cost of checking
+
+A separate comparison holds the immediate 48-event replay, six-second outage, two-worker layout, and all writer-role checks fixed. Both HAProxy instances run the real `/management/gtg` against each of the four app workers. Only the application check interval changes, from 500 to 1,000 to 2,000 ms and back in reverse order. Every arm starts a fresh cluster with two consecutive good checks required for recovery and two bad checks required to mark a path down. The independent writer-role checks run every 500 ms in all six arms.
+
+Eighteen seconds before opening the desks gives a quiet measurement of background probe load. PostgreSQL `pg_stat_statements` counts the typed boolean `SELECT true` under the application role, using a query ID identified independently under the observer role. The report also includes statement classes across the pool's complete check-out, query and return cycle. A Gunicorn post-request hook counts completed `/management/gtg` responses on each of the four workers. HAProxy's private read-only runtime sockets supply per-route health check failures, transitions to DOWN, and sampled states every 150 ms. Neither the HTTP counters nor the runtime sockets issue extra health checks. Only synthetic worker identity and numeric counts are retained.
+
+A first instrumented run recorded six sets of valid database counts and HAProxy states. All six arms failed the paired HTTP-count gate because Alerta disabled the pre-existing Gunicorn access logger. The repeat uses the post-request counter, which also avoids logging regular queue and action requests. The initial run is excluded from the accepted comparisons. [Initial instrumentation run](https://github.com/steliosx/alerta-fastpath/actions/runs/47055560515)
+
+```sh
+gh workflow run check.yml --repo steliosx/alerta-fastpath --ref bench/stable-writer-app-link -f app_link=probe-intervals
+python bench/audit_ha_app_link.py bench/results/2026-12-03-ha-readiness-periods.json.gz
+python bench/audit_ha_probe_intervals.py bench/results/2026-12-03-ha-readiness-periods.json.gz
+```
+
+All six completed clusters passed both independent audits. The figures below show the range of the two observations at each interval. Healthy SQL workload includes all application-role queries on the writer database during the quiet period. The desk and receiver columns measure from the instant both remote application links were restored. [Hosted comparison at af0bd85](https://github.com/steliosx/alerta-fastpath/actions/runs/47057445425) · [Per-route counters, source samples and request rows](../bench/results/2026-12-03-ha-readiness-periods.json.gz) · [Phase journal](../bench/results/2026-12-03-ha-readiness-periods.jsonl.gz) · [Receipt audit](../bench/results/2026-12-03-ha-readiness-periods.audit.json) · [Probe audit](../bench/results/2026-12-03-ha-readiness-periods.probes.json)
+
+| App check interval | Successful DB probes/s | All app SQL statements/s at idle | B desk marked down, from cut | B desk ACK plus readback, from restore | B sender ready, from restore |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 2 s | 3.78 | 26.4–26.5 | 2.14–3.95 s | 2.37–4.29 s | 2.46–2.47 s |
+| 1 s | 7.28 | 50.8 | 1.98–1.99 s | 2.16–2.25 s | 1.26 s |
+| 500 ms | 13.16–13.33 | 92.4–93.4 | 0.62–0.78 s | 0.82–1.04 s | 0.81 s |
+
+Across the six 18-second quiet windows, the application workers reported exactly as many 200 responses as PostgreSQL recorded typed readiness queries. The quiet database saw approximately seven statements per successful health check. Its counters include `BEGIN`, the two session `SET` statements, the writer-validation query, `SELECT true`, `ROLLBACK` and `DISCARD ALL`. These are statement counts. Several statements can share a protocol round trip. The boolean readiness SELECT itself averaged 3.23–4.74 µs of server execution. That measure excludes database checkout, network time, worker occupancy and cleanup.
+
+During each cut the local desk completed 51–52 ACKs plus readback and the remote desk had zero successes. Only the two deliberately cut remote HAProxy application routes recorded a transition to DOWN. All eight application routes had zero failed health checks and zero transitions to DOWN in the idle, pre-fault and recovered observation windows. Every writer-role counter stayed stable. The six clusters reproduced all 1,485 returned ACKs, seven further ACKs with uncertain client responses, and all 306 provider events on both physical members. The highest sampled database connection count was four in each cluster.
+
+For a deployment targeting roughly one second for operator recovery after a transient application-path fault, the 500 ms check is worth qualifying first. It cost about 66 additional idle SQL statements per second across this layout versus 2 s. The 1 s check nearly doubled background SQL volume, and its two desk samples both exceeded two seconds. Two trials per setting on a dedicated runner do not establish an outage percentile or false-positive rate under jitter, overload or real WAN congestion. Compare recovery, failed health checks, worker occupancy and database headroom at the site's own load before choosing an interval.
