@@ -54,9 +54,10 @@ def summarize(arm):
     def interval(start, end):
         finished = [b for b in arm['batches'] if start <= b['finish'] < end]
         busy_slot_ms = sum(max(0, min(end, b['finish']) - max(start, b['dispatch'])) for b in arm['batches'])
+        slots = 4 if arm['policy'] == 'short4' else 2
         return dict(acknowledged=sum(len(b['ids']) for b in finished),
                     receipts_per_s=round(sum(len(b['ids']) for b in finished) * 1000 / (end - start), 2),
-                    occupied_slot_time_pct=round(100 * busy_slot_ms / (2 * (end - start)), 2))
+                    occupied_slot_time_pct=round(100 * busy_slot_ms / (slots * (end - start)), 2))
 
     ranges = {'quiet_start': (0, 10000), 'busy': (10000, 22000), 'quiet_return': (22000, 32000),
               'quiet_last5': (27000, 32000), 'all': (0, 32000)}
@@ -79,11 +80,13 @@ def summarize(arm):
 
 def analyze(raw):
     require(raw['source'] == SOURCE and raw['wheel'] == WHEEL and raw['files'] == 124, 'wheel')
-    require(raw['events'] == len(OFFERS) and raw['slots'] == 2 and raw['budget_ms'] == 250, 'schedule')
-    require(raw['policies'] == {'short':[4,24], 'available':[4,None]}, 'policies')
+    require(raw['events'] == len(OFFERS) and raw['slots'] in (2,[2,4]) and raw['budget_ms'] == 250, 'schedule')
+    slot_study = raw['slots'] == [2,4]
+    policies = {'short':[4,24], 'short4':[4,24]} if slot_study else {'short':[4,24], 'available':[4,None]}
+    require(raw['policies'] == policies, 'policies')
     require(abs(raw['calibration']['remote'] - raw['calibration']['local'] - 50) <= 15, 'WAN calibration')
     order = raw['order']
-    wanted = ['short','available'] if order == 'forward' else ['available','short']
+    wanted = list(policies) if order == 'forward' else list(reversed(policies))
     require(order in ('forward','reverse') and [a['policy'] for a in raw['arms']] == wanted, 'order')
     require(all(a['rate']=='sustained' and a['site']=='b' for a in raw['arms']), 'remote schedule')
     return dict(order=order, arms=[summarize(a) for a in raw['arms']])

@@ -71,7 +71,7 @@ def check_arm(arm, expected_due=None, critical_due=None):
         expected_due = [i * every for i in range(N)]
         critical_due = [(0.5, 18.5, 34.5)[i] * every for i in range(3)]
     n = len(expected_due)
-    size, timer = (4, None) if policy == 'available' else POLICIES[policy]
+    size, timer = (4, None) if policy == 'available' else POLICIES['short' if policy == 'short4' else policy]
     events, batches, urgent, db = (arm[k] for k in ('events', 'batches', 'urgent', 'rows'))
     if policy == 'available':
         audit_reservations(events, batches)
@@ -119,10 +119,13 @@ def check_arm(arm, expected_due=None, critical_due=None):
             for k, v in zip(('jitter','fill','backlog','rest'),[y-x for x,y in zip(stamps,stamps[1:])]):
                 parts[k].append(v)
             parts['total'].append(b['finish'] - e['due'])
-    running = 0
+    running = peak = 0
     for _, delta in sorted(durations):
         running += delta
-        check(0 <= running <= 2, 'generic dispatch concurrency')
+        peak = max(peak, running)
+        check(0 <= running <= (4 if policy == 'short4' else 2), 'generic dispatch concurrency')
+    if policy == 'short4':
+        check(peak == 4, 'four generic requests never simultaneously in flight')
     check(running == 0 and len(seen) == n, 'drain')
     urgent_latency, urgent_write, urgent_get = [], [], []
     overlapping_post = overlapping_roundtrip = 0

@@ -164,11 +164,12 @@ def schedule(lab, site, prefix, rate, policy, offers=None, critical_due=None, or
     every = RATES_MS.get(rate)
     if offers is None:
         offers = [i * every for i in range(N)]
-    size, deadline_ms = POLICIES[policy]
+    size, deadline_ms = POLICIES['short' if policy == 'short4' else policy]
+    slots = 4 if policy == 'short4' else SLOTS
     if origin is None:
         origin = time.monotonic() + .08
     events, pending, jobs = [], [], []
-    with ThreadPoolExecutor(SLOTS) as sender, ThreadPoolExecutor(1) as urgent_lane:
+    with ThreadPoolExecutor(slots) as sender, ThreadPoolExecutor(1) as urgent_lane:
         urgent_future = urgent_lane.submit(urgent, lab, site, prefix, origin, every, critical_due)
         deadline = None
 
@@ -292,6 +293,9 @@ def run(path, args):
         if args.policy_set == 'sustained':
             policies = {'short': POLICIES['short'], AVAILABLE_POLICY: (AVAILABLE_CAP, None)}
             arms = [('b', 'sustained', policy) for policy in policies]
+        if args.policy_set == 'slots':
+            policies = {'short': POLICIES['short'], 'short4': POLICIES['short']}
+            arms = [('b', 'sustained', policy) for policy in policies]
         if args.order == 'reverse':
             arms.reverse()
         output = []
@@ -304,7 +308,7 @@ def run(path, args):
         assert wait_pair(lab, 'a') == '00000001' and lab.voters() == list(VOTERS)
         return dict(source=SOURCE, wheel=WHEEL, files=files, harness=subprocess.check_output(
             ['git','-C',ROOT,'rev-parse','HEAD'],text=True).strip(), order=args.order, pg=lab.sql('a','SHOW server_version')[0][0],
-            rates=RATES_MS, policies=policies, slots=SLOTS, events=len(SUSTAINED) if args.policy_set == 'sustained' else N, budget_ms=BUDGET_MS,
+            rates=RATES_MS, policies=policies, slots=[2,4] if args.policy_set == 'slots' else SLOTS, events=len(SUSTAINED) if args.policy_set in ('slots','sustained') else N, budget_ms=BUDGET_MS,
             calibration=calibration, http_calibration=http_cal, arms=output)
 
 
@@ -312,7 +316,7 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     add_lab_options(parser)
     parser.add_argument('--wheel', type=Path, required=True)
-    parser.add_argument('--policy-set', choices=('timed', 'available', 'sustained'), default='timed')
+    parser.add_argument('--policy-set', choices=('timed', 'available', 'sustained', 'slots'), default='timed')
     parser.add_argument('--partial', type=Path, help='Preserve each completed arm if another one fails')
     parser.add_argument('--order', choices=('forward', 'reverse'), required=True)
     args = parser.parse_args()
