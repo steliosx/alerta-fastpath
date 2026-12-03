@@ -27,3 +27,5 @@ python bench/duplicate_history_trial.py --disposable-local --pairs 24 --reverse 
 ```
 
 The raw reports contain every request duration and WAL measurement, HTTP body size, TOAST replacement result, live chunk count, SHA-256 of the binary history and correctness gates. [Forward run](2026-12-03-duplicate-history-forward.json.gz) · [Reverse run](2026-12-03-duplicate-history-reverse.json.gz)
+
+A follow-up used an actual physical standby and a calibrated 128 KiB/s WAL channel to measure the replay gap after identical authenticated bursts. [Physical replica measurements](2026-12-03-duplicate-replay.md)
