@@ -18,6 +18,7 @@ from alerta.models.heartbeat import HeartbeatStatus
 from alerta.utils.format import DateTime
 from alerta.utils.response import absolute_url
 
+from .history_page import configure_indexed_history, indexed_page
 from .utils import Query
 
 MAX_RETRIES = 5
@@ -81,6 +82,8 @@ class Backend(Database):
                     if raise_on_error:
                         raise
                     app.logger.warning(e)
+
+            configure_indexed_history(app, conn)
 
         register_adapter(dict, Json)
         register_adapter(datetime, self._adapt_datetime)
@@ -491,6 +494,14 @@ class Backend(Database):
           ORDER BY update_time DESC
         """.format(where=query.where, limit=current_app.config['HISTORY_LIMIT'])
 
+        indexed = None
+        if current_app.extensions.get('fastpath.indexed_history'):
+            indexed = indexed_page(query, page, page_size, current_app.config['HISTORY_LIMIT'])
+        if indexed is None:
+            rows = self._fetchall(select, query.vars, limit=page_size, offset=(page - 1) * page_size)
+        else:
+            rows = self._fetchall(*indexed)
+
         return [
             Record(
                 id=h.id,
@@ -511,7 +522,7 @@ class Backend(Database):
                 timeout=getattr(h, 'timeout', None),
                 type=h.type,
                 customer=h.customer
-            ) for h in self._fetchall(select, query.vars, limit=page_size, offset=(page - 1) * page_size)
+            ) for h in rows
         ]
 
     # COUNTS
