@@ -141,15 +141,19 @@ class SummaryTrialTests(unittest.TestCase):
         named = trial.source_identity(trial.ROOT, trial.ROOT, "HEAD")
         self.assertEqual(named, {"mode": "commit", "given": "HEAD", "commit": head, "modified": False})
         folder = trial.source_identity(trial.ROOT, trial.ROOT, None)
-        self.assertEqual((folder["mode"], folder["commit"]), ("folder", head))
+        self.assertEqual((folder["mode"], folder["given"], folder["commit"]), ("folder", ".", head))
         self.assertIn(folder["modified"], (True, False))
         with self.assertRaisesRegex(RuntimeError, "no commit"):
             trial.source_identity(trial.ROOT, trial.ROOT, "no-such-ref-for-the-trial")
         with tempfile.TemporaryDirectory() as other:
             self.assertEqual(trial.source_identity(trial.ROOT, other, None),
-                             {"mode": "folder", "given": other, "commit": None, "modified": None})
+                             {"mode": "folder", "given": Path(other).name, "commit": None, "modified": None})
         # A folder inside a repository is not that repository's commit.
-        self.assertIsNone(trial.source_identity(trial.ROOT, trial.ROOT / "bench", None)["commit"])
+        inside = trial.source_identity(trial.ROOT, trial.ROOT / "bench", None)
+        self.assertEqual(inside, {"mode": "folder", "given": "bench", "commit": None, "modified": None})
+        # A report is published: no form of the identity holds a full local path.
+        for identity in (named, folder, inside):
+            self.assertNotIn(str(trial.ROOT.parent), trial.json.dumps(identity))
 
     def test_the_fenced_form_differs_from_the_read_time_form_by_the_fence_only(self):
         self.assertEqual(trial.READ_ONCE, trial.READ_TIME.replace("WHERE {where})", "WHERE {where} OFFSET 0)"))
