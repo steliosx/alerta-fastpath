@@ -151,6 +151,11 @@ class SummaryTrialTests(unittest.TestCase):
         # A folder inside a repository is not that repository's commit.
         self.assertIsNone(trial.source_identity(trial.ROOT, trial.ROOT / "bench", None)["commit"])
 
+    def test_the_fenced_form_differs_from_the_read_time_form_by_the_fence_only(self):
+        self.assertEqual(trial.READ_ONCE, trial.READ_TIME.replace("WHERE {where})", "WHERE {where} OFFSET 0)"))
+        self.assertEqual(trial.READ_ONCE.format(where="1=1").count("count(*)"), 1)
+        self.assertEqual(set(trial.STORAGE_FREE) | {"existing", "counted"}, set(trial.FORMS))
+
     def test_standing_sorts_by_life_time(self):
         rows = [row("a", 1, life_time="02:00:00"), row("b", 9, life_time="01:00:00")]
         self.assertEqual(trial.sort_key("x/standing"), "life_time")
@@ -211,10 +216,13 @@ class SummaryTrialTests(unittest.TestCase):
             rows = good[:1] + [row("b", 4)] if bad and bad in statement and db == "counted" else good
             return "\n".join(trial.json.dumps(r) for r in rows)
 
-        statements = {"tenant_x/flapping": {"existing": "EXISTING", "read_time": "READ", "counted": "COUNTED"}}
+        statements = {"tenant_x/flapping": {"existing": "EXISTING", "read_time": "READ", "read_once": "ONCE",
+                                            "counted": "COUNTED"}}
         facts = trial.check_cases(sql, statements)
         self.assertEqual(sorted(facts["tenant_x/flapping"]),
-                         ["counted_on_counted", "existing_on_counted", "read_time_on_counted", "read_time_on_plain"])
+                         ["counted_on_counted", "existing_on_counted", "read_once_on_counted", "read_once_on_plain",
+                          "read_time_on_counted", "read_time_on_plain"])
+        self.assertTrue(any(db == "plain" and s.startswith("SELECT to_jsonb(t) FROM (ONCE LIMIT") for db, s in calls))
         self.assertTrue(any(db == "plain" and "EXISTING" in s for db, s in calls))
         self.assertEqual(sum("customer IS DISTINCT" in s for _, s in calls), 2)
         with self.assertRaisesRegex(RuntimeError, "complete result"):
@@ -225,7 +233,7 @@ class SummaryTrialTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "not the tenant's"):
             trial.check_cases(
                 lambda db, s: "1" if "customer IS DISTINCT" in s else trial.json.dumps(good[0]),
-                {"tenant_x/flapping": {"existing": "E", "read_time": "R", "counted": "C"}})
+                {"tenant_x/flapping": {"existing": "E", "read_time": "R", "read_once": "O", "counted": "C"}})
 
     def test_the_lab_needs_the_disposable_flag(self):
         with self.assertRaises(SystemExit):

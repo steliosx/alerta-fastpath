@@ -8,8 +8,11 @@ computes the count again at each place that uses the number (a 1,000-alert run
 on PostgreSQL 18.6 showed three and four count subplans with 1,000, 814 and 814
 executions), so the text does not make it one count for each alert. The trial
 records the executions of each subplan and of each scan of the history from
-the plan. Proposal "counted" reads the number from a lab table that a trigger
-keeps current. Every form must return the
+the plan. Proposal "read_once" is the same text with OFFSET 0 at the end of the
+subquery, which PostgreSQL does not put into the outer statement; whether that
+gives one count for each matching alert is for the recorded executions to show,
+not for this text. Proposal "counted" reads the number from a lab table that a
+trigger keeps current. Every form must return the
 same groups, the same numbers and the same order of sort keys, before and after
 a fixed set of appends, late entries, tenant transfers, group changes and deletions.
 """
@@ -34,7 +37,8 @@ TOPN = 10
 HISTORY_LIMIT = 100  # The default that add_history() applies; the trial fails if the source differs.
 EXPLAIN = "EXPLAIN (ANALYZE, BUFFERS, TIMING OFF, FORMAT JSON) "
 SIZES = (1000, 100000)
-FORMS = ("existing", "read_time", "counted")
+FORMS = ("existing", "read_time", "read_once", "counted")
+STORAGE_FREE = ("read_time", "read_once")  # Checked on both clones
 APPENDS = 64  # One commit each, spread over distinct alerts
 DUPLICATES = 64  # One commit each, with no new history entry
 BUSY_APPENDS = 120  # One commit each on one alert, so entries pass the history limit
@@ -50,6 +54,8 @@ CASES = {
 
 READ_TIME = "(SELECT alerts.*, (SELECT count(*) FROM UNNEST (history) hist WHERE hist.type='severity') AS n" \
             " FROM alerts WHERE {where})"
+# No storage. OFFSET 0 changes no row; it keeps the subquery, and so the count, in one place of the plan.
+READ_ONCE = READ_TIME[:-1] + " OFFSET 0)"
 COUNTED = "(SELECT alerts.*, lab_alert_severity.n FROM alerts" \
           " JOIN lab_alert_severity ON lab_alert_severity.alert_id = alerts.id WHERE {where})"
 
@@ -241,6 +247,8 @@ def _capture(source_root):
                 "existing": capture.statement,
                 "read_time": render(proposal.format(
                     group=column, label=label, source=READ_TIME.format(where=query.where)), query.vars),
+                "read_once": render(proposal.format(
+                    group=column, label=label, source=READ_ONCE.format(where=query.where)), query.vars),
                 "counted": render(proposal.format(
                     group=column, label=label, source=COUNTED.format(where=query.where)), query.vars),
             }
@@ -372,7 +380,9 @@ def check_cases(sql, statements):
         reference = read("plain", forms["existing"])
         reference_top = read("plain", forms["existing"] + limit)
         case = {}
-        for db, form in (("counted", "existing"), ("plain", "read_time"), ("counted", "read_time"), ("counted", "counted")):
+        pairs = [("counted", "existing"), ("counted", "counted")]
+        pairs += [(db, form) for form in STORAGE_FREE for db in ("plain", "counted")]
+        for db, form in pairs:
             case[f"{form}_on_{db}"] = compare(
                 name, reference, read(db, forms[form]), reference_top, read(db, forms[form] + limit))
         if name.startswith("tenant_"):
@@ -411,7 +421,7 @@ def wal_summary(wal):
 
 
 def run_summary_trial(sql, *, rows, samples, statements):
-    """Check every case, change both databases, check again, then time the three forms."""
+    """Check every case, change both databases, check again, then time the forms."""
     foreign = int(sql("plain", "SELECT count(*) FROM alerts WHERE customer = 'other'"))
     if not foreign:
         raise RuntimeError("The fixture has no foreign-tenant decoy")
@@ -444,7 +454,7 @@ def run_summary_trial(sql, *, rows, samples, statements):
         "method": "Two clones of one analyzed seed: 'plain' and 'counted' (with the lab table and its trigger). "
                   "Sequential psql calls, each in a new session. Every form is compared with the existing "
                   "statement on 'plain', before and after the same single-commit changes on both clones. "
-                  "Then EXPLAIN ANALYZE samples of the limited statements rotate over the three forms on "
+                  "Then EXPLAIN ANALYZE samples of the limited statements rotate over the forms on "
                   "'counted', after the changes and one VACUUM ANALYZE. Times exclude connection setup, "
                   "HTTP and the conversion of rows in Python.",
         "wal_method": "WAL insert positions around each commit in one session. On this cluster only, "
