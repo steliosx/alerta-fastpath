@@ -1,4 +1,4 @@
-name: Rebuild the qualified pilot wheel and verify both reads through physical promotion
+name: Reconcile every installed pilot cutover action on both physical members
 on:
   workflow_dispatch:
 permissions:
@@ -6,7 +6,7 @@ permissions:
 jobs:
   compare:
     runs-on: ubuntu-24.04
-    timeout-minutes: 52
+    timeout-minutes: 23
     strategy:
       fail-fast: false
       matrix:
@@ -43,6 +43,7 @@ jobs:
           PYTHONPATH=bench python -m unittest discover -s bench -p test_ha_relay_shutdown.py
           python -m unittest discover -s fastpath_tests -p test_ha_sender_burst.py
           python -m unittest discover -s fastpath_tests -p test_ha_capacity.py
+          PYTHONPATH=bench python -m unittest discover -s bench -p test_ha_page_diagnostics.py
           git cat-file -e '8a3dc6ee93218a8cb7a207516fdb227d637d58c6^{commit}'
           curl --proto '=https' --fail --silent --show-error --location \
             https://www.haproxy.org/download/3.4/src/haproxy-3.4.7.tar.gz -o "$RUNNER_TEMP/haproxy-3.4.7.tar.gz"
@@ -59,4 +60,11 @@ jobs:
           wheel="$RUNNER_TEMP/pilot-wheel/alerta_fastpath-9.1.0+fastpath.1-py3-none-any.whl"
           .venv/bin/python bench/installed_pilot_promotion.py --disposable-local --pg-bin /usr/lib/postgresql/16/bin \
             --haproxy "$RUNNER_TEMP/haproxy-3.4.7/haproxy" --rtt-ms 50 --pool "$POOL" --wheel "$wheel" > "$RUNNER_TEMP/receipts.json"
-          gzip -nc "$RUNNER_TEMP/receipts.json" | base64 -w 512 | sed "s/^/FASTPATH_PILOT_HA_GZIP /"
+      - name: Store the complete physical and client journals
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: installed-ack-${{ matrix.pool }}
+          path: ${{ runner.temp }}/receipts.json
+          if-no-files-found: warn
+          retention-days: 7

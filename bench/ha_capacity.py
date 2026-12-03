@@ -202,14 +202,14 @@ def check_tenant(lab, key, east, leader):
         until(lambda: expected(site), f"tenant-isolated ingress {site} through writer site {leader}", 30, lab.procs)
 
 
-def switch(lab, leader, following, key, first_id, zero):
+def switch(lab, leader, following, key, first_id, zero, action=ack):
     start = time.monotonic()
     trigger_ms = elapsed(zero)
 
     def desk(site, start_ix):
         attempts = []
         for i in range(CUTOVER_LIMIT):
-            entry = ack(lab, site, key, row_id(start_ix + i), zero)
+            entry = action(lab, site, key, row_id(start_ix + i), zero)
             attempts.append(entry)
             if routed(entry, following):
                 break

@@ -14,8 +14,10 @@ from zipfile import ZipFile
 
 from ha_capacity import add_lab_options, check_tenant, prepare_lab, switch, wait_pair, wait_replay
 from ha_page_placement import digest, expected
+from ha_page_diagnostics import initial_rows, reconcile_both
+from ha_pilot_actions import denied_control, journal_ack, retries
 from ha_sender_burst import PATH, PROFILE
-from ha_topology import ROOT, SITES, VOTERS, Topology, http, until
+from ha_topology import ROOT, SITES, USER, VOTERS, Topology, http, until
 from pool_matrix import row_id
 
 SOURCE = 'bfdeeb817ded5052e2b246566ad5eb8a1aa3f95c'
@@ -185,8 +187,11 @@ def run(location,args):
         assert locale==('C','C'),locale
         index_ddl(lab,'a')
         # Give both customers a substantial list; sender rows must later appear at the top.
-        lab.sql('a',"UPDATE alerts SET customer='east' WHERE substring(resource FROM 6)::int%5=0")
+        lab.sql('a',"UPDATE alerts SET customer='east' WHERE substring(resource FROM 6)::int>1600 AND substring(resource FROM 6)::int%5=0")
         lab.sql('a','VACUUM ANALYZE alerts')
+        wait_replay(lab,'a')
+        baseline = initial_rows(lab, row_id)
+        journal = []
         n=0
         for i,leader in enumerate(('a','b','a')):
             assert wait_pair(lab,leader)==f'{i+1:08X}' and lab.voters()==list(VOTERS)
@@ -210,8 +215,17 @@ def run(location,args):
                 wait_replay(lab,leader)
                 report['blocks'].append(read_contracts(lab,leader,led,True,'1-rebuilt'))
             if i<2:
-                change,attempts=switch(lab,leader,'b' if leader=='a' else 'a',key,1+i*800,time.monotonic())
-                report['switches'].append(dict(facts=change,accepted=sum(a.accepted for a in attempts),confirmed=sum(a.confirmed for a in attempts)))
+                following = 'b' if leader == 'a' else 'a'
+                denied = denied_control(lab,key,leader,following,row_id(2000 if i == 0 else 2100))
+                zero = time.monotonic()
+                change,attempts=switch(lab,leader,following,key,1+i*800,zero,action=journal_ack)
+                journal.extend(attempts)
+                repeat_reads = retries(lab,key,attempts,following,zero)
+                fence = wait_replay(lab,following)
+                physical = reconcile_both(lab,baseline,journal,row_id,USER,fence)
+                report['switches'].append(dict(facts=change,accepted=sum(a.accepted for a in attempts),
+                         confirmed=sum(a.confirmed for a in attempts),denied=denied,retries=repeat_reads,physical=physical))
+        report['final_physical'] = reconcile_both(lab,baseline,journal,row_id,USER,wait_replay(lab,'a'))
         report['receipts']=led
     return report
 
@@ -224,4 +238,6 @@ if __name__=='__main__':
     options=parser.parse_args()
     prepare_lab(parser,options,need_pgbouncer=options.pool=='pgbouncer')
     with TemporaryDirectory(prefix='installed-pilot-ha-') as private:
-        print(json.dumps(run(Path(private),options),separators=(',',':')))
+        result = run(Path(private),options)
+        print(json.dumps(result,separators=(',',':')))
+        assert result['final_physical']['valid'] and all(s['physical']['valid'] for s in result['switches'])
