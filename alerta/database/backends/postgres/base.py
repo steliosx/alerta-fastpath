@@ -26,6 +26,7 @@ from .utils import Alerts, Query
 
 # Status hooks triggered during intake share the locked alert transaction.
 _ingest_hook_connection = ContextVar('ingest_hook_connection', default=None)
+_desk_ack_connection = ContextVar('desk_ack_connection', default=None)
 
 MAX_RETRIES = 5
 CANONICAL_UUID = re.compile(r'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}')
@@ -82,6 +83,9 @@ class Backend(Database):
             with app.open_resource('sql/schema.sql') as f, conn.cursor() as cur:
                 try:
                     cur.execute(f.read())
+                    if 'operator_ack' in app.blueprints:
+                        with app.open_resource('sql/desk_ack.sql') as ack_schema:
+                            cur.execute(ack_schema.read())
                     conn.commit()
                 except Exception as e:
                     if raise_on_error:
@@ -298,13 +302,21 @@ class Backend(Database):
         repeat=True, and keep track of last receive id and time but don't append to history unless status changes.
         """
         alert.history = history
+        limit = current_app.config['HISTORY_LIMIT']
+        history_update = f'(%(history)s || history)[1:{limit}]'
+        if history is None and type(limit) is int and 0 < limit <= 2**31 - 1:
+            # Keep the original TOAST datum when the ordinary slice would be identical.
+            # PostgreSQL checks the current row inside UPDATE, including after a lock wait.
+            history_update = f"""CASE WHEN array_ndims(history)=1 AND array_lower(history,1)=1
+                                       AND array_upper(history,1)<={limit}
+                                      THEN history ELSE {history_update} END"""
         update = """
             UPDATE alerts
                SET status=%(status)s, service=%(service)s, value=%(value)s, text=%(text)s,
                    timeout=%(timeout)s, raw_data=%(raw_data)s, repeat=%(repeat)s,
                    last_receive_id=%(last_receive_id)s, last_receive_time=%(last_receive_time)s,
                    tags=ARRAY(SELECT DISTINCT UNNEST(tags || %(tags)s)), attributes=attributes || %(attributes)s,
-                   duplicate_count=duplicate_count + 1, {update_time}, history=(%(history)s || history)[1:{limit}]
+                   duplicate_count=duplicate_count + 1, {update_time}, history={history_update}
              WHERE environment=%(environment)s
                AND resource=%(resource)s
                AND event=%(event)s
@@ -312,7 +324,7 @@ class Backend(Database):
                AND {customer}
          RETURNING *
         """.format(
-            limit=current_app.config['HISTORY_LIMIT'],
+            history_update=history_update,
             update_time='update_time=%(update_time)s' if alert.update_time else 'update_time=update_time',
             customer='customer=%(customer)s' if alert.customer else 'customer IS NULL'
         )
@@ -364,7 +376,7 @@ class Backend(Database):
              WHERE id=%(id)s OR id LIKE %(like_id)s
          RETURNING *
         """.format(limit=current_app.config['HISTORY_LIMIT'])
-        return self._updateone(update, {'id': id, 'like_id': id + '%', 'severity': severity, 'status': status,
+        return self._updateone(update, {'id': id, 'like_id': self._action_id_pattern(id), 'severity': severity, 'status': status,
                                         'tags': tags, 'attributes': attributes, 'timeout': timeout,
                                         'previous_severity': previous_severity, 'update_time': update_time,
                                         'change': history}, returning=True)
@@ -403,7 +415,7 @@ class Backend(Database):
             WHERE id=%(id)s OR id LIKE %(like_id)s
             RETURNING *
         """
-        return self._updateone(update, {'id': id, 'like_id': id + '%', 'tags': tags}, returning=True)
+        return self._updateone(update, {'id': id, 'like_id': self._action_id_pattern(id), 'tags': tags}, returning=True)
 
     def untag_alert(self, id, tags):
         update = """
@@ -433,7 +445,7 @@ class Backend(Database):
             WHERE id=%(id)s OR id LIKE %(like_id)s
             RETURNING attributes
         """
-        return self._updateone(update, {'id': id, 'like_id': id + '%', 'attrs': attrs}, returning=True).attributes
+        return self._updateone(update, {'id': id, 'like_id': self._action_id_pattern(id), 'attrs': attrs}, returning=True).attributes
 
     def action_metadata_matches(self, alert):
         # Database.init_db mixes the selected backend into DatabaseImpl. A site
@@ -667,7 +679,7 @@ class Backend(Database):
             query.vars['id'] = self._fetchone(select, query.vars)
 
         select = """
-            SELECT resource, environment, service, "group", tags, attributes, origin, customer, history, h.*
+            SELECT resource, environment, service, "group", tags, attributes, origin, customer, h.*
               FROM alerts, unnest(history[1:{limit}]) h
              WHERE {where}
           ORDER BY update_time DESC
@@ -1778,9 +1790,21 @@ class Backend(Database):
             _ingest_hook_connection.reset(token)
         # The enclosing deduplication or correlation commits the complete transition.
 
+    @contextmanager
+    def atomic_desk_ack(self):
+        """The caller owns the transaction and has locked one exact alert."""
+        token = _desk_ack_connection.set(self.get_db())
+        try:
+            yield
+        finally:
+            _desk_ack_connection.reset(token)
+
+    def _action_id_pattern(self, id):
+        return id if _desk_ack_connection.get() is not None else id + '%'
+
     def _commit_statement(self):
         conn = self.get_db()
-        if _ingest_hook_connection.get() is not conn:
+        if _ingest_hook_connection.get() is not conn and _desk_ack_connection.get() is not conn:
             conn.commit()
 
     # SQL HELPERS

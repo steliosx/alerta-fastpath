@@ -39,6 +39,7 @@ MONGO_RAISE_ON_ERROR = True
 
 # PostgreSQL (deprecated, use DATABASE_URL setting)
 POSTGRES_URI = 'postgres://localhost:5432/monitoring'  # not used (use DATABASE_URL)
+FASTPATH_OPERATOR_REPLAY_ACK = False  # opt-in transactional operator-console ACK
 POSTGRES_DB = None
 
 # Database

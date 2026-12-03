@@ -1,0 +1,28 @@
+{
+  "source": "b57d4600770f79c48618f3f6bfabd4be5c1de2b1",
+  "working_tree": false,
+  "prior_control": {
+    "application_commit": "f2caa7c2f9246040aea1c8f18960d3165227f2b6",
+    "harness_commit": "b57d4600770f79c48618f3f6bfabd4be5c1de2b1",
+    "outcome": "failed",
+    "stage": "keep acknowledgement disabled on the stale open row after a failed refresh",
+    "assertion": "assert(await ackButton.isDisabled())",
+    "record": "Original PR 11 test report; the earlier console left ACK enabled after the reconciliation read failed."
+  },
+  "rows": 1000,
+  "postgres": "postgres (PostgreSQL) 18.6",
+  "chromium": "158.0.8127.107",
+  "superseded_search_overwrites": 0,
+  "ambiguous_action_requests": 1,
+  "dropped_before_forward_requests": 1,
+  "total_action_requests": 2,
+  "failed_reconciliation_kept_ack_disabled": true,
+  "explicit_retry_after_open_read": true,
+  "reconciled_status": "ack",
+  "observed_subsequent_unchanged_poll": true,
+  "blocked_duplicate_while_reconciling": true,
+  "colleague_reconciled": true,
+  "persisted_ack_rows": 1,
+  "target_ack_history_entries": 1,
+  "unchanged_foreign_decoys": 1
+}
