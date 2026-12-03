@@ -68,6 +68,10 @@ class DateTime:
 
     @staticmethod
     def iso8601(dt: dt) -> str:
+        # PostgreSQL normally returns naive timestamps. isoformat truncates to
+        # milliseconds in C. Keep the historical timezone and early-year formatting.
+        if type(dt) is datetime.datetime and dt.tzinfo is None and dt.year >= 1000:
+            return dt.isoformat(timespec='milliseconds') + 'Z'
         return dt.replace(microsecond=0).strftime('%Y-%m-%dT%H:%M:%S') + f'.{int(dt.microsecond // 1000):03}Z'
 
 
