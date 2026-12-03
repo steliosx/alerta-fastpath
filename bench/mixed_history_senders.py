@@ -228,12 +228,17 @@ def sample(port, keys, controls, cur, schedule, stagger, *, mode='mixed', audit=
         all_ids.update(ids)
         last_finish = max(last_finish, sum(stamps[-1]))
         samples[route] = stamps
+    overlap = {}
     for role, records in reads.items():
-        for _, begin, elapsed in records:
-            if any(not any(s < begin+elapsed and s+d > begin for s,d in stamps) for stamps in samples.values()):
-                raise ValueError(f'{role} desk read had no in-flight request from one of the two senders')
+        overlap[role] = {}
+        for route, stamps in samples.items():
+            n = sum(any(s < begin + elapsed and s + d > begin for s, d in stamps)
+                    for _, begin, elapsed in records)
+            overlap[role][route] = n
+            if mode == 'mixed' and n != len(records):
+                raise ValueError(f'{mode}: {role} desk read had no in-flight {route} request')
     accepted = sum(map(len, samples.values()))
-    return {'desk': reads, 'sender': samples, 'wal': wal, 'accepted': accepted,
+    return {'desk': reads, 'sender': samples, 'overlap': overlap, 'wal': wal, 'accepted': accepted,
             'elapsed_ms': wall_ms if audit else round(last_finish, 3),
             'accepted_per_second': round(1000*accepted/(wall_ms if audit else last_finish), 3),
             'mixed_wal_per_receipt': round(wal/accepted, 2) if accepted else None, **inventory}

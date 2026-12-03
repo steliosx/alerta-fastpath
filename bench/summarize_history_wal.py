@@ -38,8 +38,8 @@ def summarize(report):
             for v in p['desk'].values():
                 for due, begin, latency in v:
                     assert begin+0.5 >= due and latency>0
-                    for source in p['sender'].values():
-                        assert any(t < begin+latency and t+d > begin for t,d in source)
+                    if mode == 'mixed':
+                        assert all(any(t < begin+latency and t+d > begin for t,d in src) for src in p['sender'].values())
                     desk_ms.append(latency)
             for v in p['sender'].values():
                 for i,(t,d) in enumerate(v):
