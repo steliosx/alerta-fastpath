@@ -1,19 +1,18 @@
-name: Installed stock and Fastpath Gunicorn worker budgets
-on:
-  workflow_dispatch:
-    inputs:
-      full:
-        type: boolean
-        description: Run two counterbalanced 100,000-alert repetitions after the smoke
-        default: false
+name: Essential receiver shared-parent contention
+on: workflow_dispatch
 permissions:
   contents: read
 jobs:
-  stock-duplicates:
+  receiver:
+    strategy:
+      fail-fast: false
+      matrix:
+        route: [generic, zabbix]
     runs-on: ubuntu-24.04
-    timeout-minutes: 65
+    timeout-minutes: 18
     env:
       FASTPATH_PG_BINDIR: /usr/lib/postgresql/16/bin
+      ROUTE: ${{ matrix.route }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -22,22 +21,20 @@ jobs:
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
           python-version: '3.12'
-          cache: ''
-      - name: Install the two wheels and disposable database tools
+      - name: Install qualified wheel and tools
         run: |
           set -euo pipefail
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends postgresql-16 pgbouncer
           mkdir -m 700 "$RUNNER_TEMP/rig"
           bash bench/stock_shift/build.sh "$RUNNER_TEMP/rig"
-      - name: Verify all smoke arms with both key arrangements
+      - name: Record verified and failed receiver arms with complete per-event evidence
         run: |
           set -euo pipefail
-          timeout 12m "$RUNNER_TEMP/rig/fastpath/venv/bin/python" -I bench/stock_shift/duplicates.py --disposable-local --rig "$RUNNER_TEMP/rig" --smoke > "$RUNNER_TEMP/smoke.json"
-          gzip -nc "$RUNNER_TEMP/smoke.json" | base64 -w 512 | sed 's/^/FASTPATH_WORKERS_SMOKE_GZIP /'
-      - name: Run the 100,000-row matched panel
-        if: inputs.full
-        run: |
-          set -euo pipefail
-          timeout 53m "$RUNNER_TEMP/rig/fastpath/venv/bin/python" -I bench/stock_shift/duplicates.py --disposable-local --rig "$RUNNER_TEMP/rig" > "$RUNNER_TEMP/full.json"
-          gzip -nc "$RUNNER_TEMP/full.json" | base64 -w 512 | sed 's/^/FASTPATH_WORKERS_FULL_GZIP /'
+          for size in smoke full; do
+            args=()
+            if [[ "$size" == smoke ]]; then args+=(--smoke); fi
+            file="$RUNNER_TEMP/$size.json"
+            timeout 9m "$RUNNER_TEMP/rig/fastpath/venv/bin/python" -I bench/stock_shift/receiver_contention.py --disposable-local --rig "$RUNNER_TEMP/rig" --route "$ROUTE" "${args[@]}" > "$file"
+            gzip -nc "$file" | base64 -w 1024 | sed "s/^/FASTPATH_RECEIVERS_${size^^}_GZIP /"
+          done
