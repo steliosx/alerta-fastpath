@@ -1,0 +1,2198 @@
+[
+  {
+    "arm": "stock",
+    "key_mode": "individual",
+    "repetition": 1,
+    "elapsed_seconds": 24.03523,
+    "accepted_and_reconciled": 3732,
+    "writes_per_second": 155.272,
+    "latency_ms": {
+      "p50": 49.656,
+      "p95": 68.655,
+      "p99": 85.953
+    },
+    "wal_bytes": 3301576,
+    "sql": {
+      "alert update": {
+        "calls": 11196,
+        "execution_ms": 543.782,
+        "shared_blocks": 94432
+      },
+      "blackout": {
+        "calls": 3732,
+        "execution_ms": 63.987,
+        "shared_blocks": 0
+      },
+      "credential": {
+        "calls": 7464,
+        "execution_ms": 299.467,
+        "shared_blocks": 29856
+      },
+      "metrics": {
+        "calls": 3732,
+        "execution_ms": 2223.607,
+        "shared_blocks": 21243
+      },
+      "other alert SQL": {
+        "calls": 3732,
+        "execution_ms": 215.113,
+        "shared_blocks": 48528
+      },
+      "transaction and other": {
+        "calls": 48517,
+        "execution_ms": 86.164,
+        "shared_blocks": 0
+      },
+      "transition history": {
+        "calls": 3732,
+        "execution_ms": 249.375,
+        "shared_blocks": 26124
+      }
+    },
+    "per_client_completions": [
+      468,
+      471,
+      462,
+      460,
+      467,
+      466,
+      469,
+      469
+    ]
+  },
+  {
+    "arm": "stock_index",
+    "key_mode": "individual",
+    "repetition": 1,
+    "elapsed_seconds": 24.02743,
+    "accepted_and_reconciled": 3741,
+    "writes_per_second": 155.697,
+    "latency_ms": {
+      "p50": 49.566,
+      "p95": 69.474,
+      "p99": 92.273
+    },
+    "wal_bytes": 3205464,
+    "sql": {
+      "alert update": {
+        "calls": 11223,
+        "execution_ms": 538.606,
+        "shared_blocks": 95616
+      },
+      "blackout": {
+        "calls": 3741,
+        "execution_ms": 62.115,
+        "shared_blocks": 0
+      },
+      "credential": {
+        "calls": 7482,
+        "execution_ms": 276.793,
+        "shared_blocks": 29928
+      },
+      "metrics": {
+        "calls": 3741,
+        "execution_ms": 2465.098,
+        "shared_blocks": 21284
+      },
+      "other alert SQL": {
+        "calls": 3741,
+        "execution_ms": 232.25,
+        "shared_blocks": 48647
+      },
+      "transaction and other": {
+        "calls": 48634,
+        "execution_ms": 84.165,
+        "shared_blocks": 0
+      },
+      "transition history": {
+        "calls": 3741,
+        "execution_ms": 223.532,
+        "shared_blocks": 26187
+      }
+    },
+    "per_client_completions": [
+      469,
+      467,
+      467,
+      465,
+      472,
+      473,
+      464,
+      464
+    ]
+  },
+  {
+    "arm": "fastpath_direct",
+    "key_mode": "individual",
+    "repetition": 1,
+    "elapsed_seconds": 24.034648,
+    "accepted_and_reconciled": 4411,
+    "writes_per_second": 183.527,
+    "latency_ms": {
+      "p50": 42.091,
+      "p95": 58.59,
+      "p99": 88.503
+    },
+    "wal_bytes": 2731872,
+    "sql": {
+      "alert update": {
+        "calls": 4411,
+        "execution_ms": 277.121,
+        "shared_blocks": 26528
+      },
+      "blackout": {
+        "calls": 4411,
+        "execution_ms": 47.532,
+        "shared_blocks": 0
+      },
+      "credential": {
+        "calls": 8822,
+        "execution_ms": 345.747,
+        "shared_blocks": 34300
+      },
+      "metrics": {
+        "calls": 4411,
+        "execution_ms": 3372.492,
+        "shared_blocks": 25853
+      },
+      "other alert SQL": {
+        "calls": 4411,
+        "execution_ms": 405.001,
+        "shared_blocks": 57351
+      },
+      "transaction and other": {
+        "calls": 35289,
+        "execution_ms": 107.086,
+        "shared_blocks": 0
+      },
+      "transition history": {
+        "calls": 4411,
+        "execution_ms": 361.684,
+        "shared_blocks": 30877
+      }
+    },
+    "per_client_completions": [
+      558,
+      545,
+      552,
+      550,
+      554,
+      552,
+      547,
+      553
+    ]
+  },
+  {
+    "arm": "stock_pgb",
+    "key_mode": "individual",
+    "repetition": 1,
+    "elapsed_seconds": 24.020589,
+    "accepted_and_reconciled": 2825,
+    "writes_per_second": 117.607,
+    "latency_ms": {
+      "p50": 58.971,
+      "p95": 128.27,
+      "p99": 238.588
+    },
+    "wal_bytes": 2388720,
+    "sql": {
+      "alert update": {
+        "calls": 8475,
+        "execution_ms": 258.123,
+        "shared_blocks": 72785
+      },
+      "blackout": {
+        "calls": 2825,
+        "execution_ms": 19.627,
+        "shared_blocks": 0
+      },
+      "credential": {
+        "calls": 5650,
+        "execution_ms": 98.039,
+        "shared_blocks": 16392
+      },
+      "metrics": {
+        "calls": 2825,
+        "execution_ms": 8287.027,
+        "shared_blocks": 17476
+      },
+      "other alert SQL": {
+        "calls": 2825,
+        "execution_ms": 67.714,
+        "shared_blocks": 11350
+      },
+      "transaction and other": {
+        "calls": 36726,
+        "execution_ms": 26.693,
+        "shared_blocks": 0
+      },
+      "transition history": {
+        "calls": 2825,
+        "execution_ms": 73.038,
+        "shared_blocks": 11324
+      }
+    },
+    "per_client_completions": [
+      354,
+      354,
+      350,
+      354,
+      352,
+      352,
+      355,
+      354
+    ]
+  },
+  {
+    "arm": "fastpath_pgb",
+    "key_mode": "individual",
+    "repetition": 1,
+    "elapsed_seconds": 24.016713,
+    "accepted_and_reconciled": 3431,
+    "writes_per_second": 142.859,
+    "latency_ms": {
+      "p50": 49.709,
+      "p95": 101.306,
+      "p99": 188.9
+    },
+    "wal_bytes": 2251400,
+    "sql": {
+      "alert update": {
+        "calls": 3431,
+        "execution_ms": 107.764,
+        "shared_blocks": 20648
+      },
+      "blackout": {
+        "calls": 3431,
+        "execution_ms": 22.34,
+        "shared_blocks": 0
+      },
+      "credential": {
+        "calls": 6862,
+        "execution_ms": 108.608,
+        "shared_blocks": 27448
+      },
+      "metrics": {
+        "calls": 3431,
+        "execution_ms": 6940.591,
+        "shared_blocks": 19618
+      },
+      "other alert SQL": {
+        "calls": 3431,
+        "execution_ms": 71.89,
+        "shared_blocks": 17219
+      },
+      "transaction and other": {
+        "calls": 27449,
+        "execution_ms": 29.416,
+        "shared_blocks": 0
+      },
+      "transition history": {
+        "calls": 3431,
+        "execution_ms": 86.777,
+        "shared_blocks": 13748
+      }
+    },
+    "per_client_completions": [
+      429,
+      432,
+      429,
+      424,
+      426,
+      429,
+      435,
+      427
+    ]
+  },
+  {
+    "arm": "fastpath_native",
+    "key_mode": "individual",
+    "repetition": 1,
+    "elapsed_seconds": 24.027291,
+    "accepted_and_reconciled": 5574,
+    "writes_per_second": 231.986,
+    "latency_ms": {
+      "p50": 22.947,
+      "p95": 84.807,
+      "p99": 268.166
+    },
+    "wal_bytes": 3405024,
+    "sql": {
+      "alert update": {
+        "calls": 5574,
+        "execution_ms": 160.639,
+        "shared_blocks": 33505
+      },
+      "blackout": {
+        "calls": 5574,
+        "execution_ms": 19.1,
+        "shared_blocks": 0
+      },
+      "credential": {
+        "calls": 11148,
+        "execution_ms": 162.171,
+        "shared_blocks": 28138
+      },
+      "metrics": {
+        "calls": 5574,
+        "execution_ms": 9613.928,
+        "shared_blocks": 28577
+      },
+      "other alert SQL": {
+        "calls": 5574,
+        "execution_ms": 107.714,
+        "shared_blocks": 27934
+      },
+      "transaction and other": {
+        "calls": 55741,
+        "execution_ms": 92.7,
+        "shared_blocks": 0
+      },
+      "transition history": {
+        "calls": 5574,
+        "execution_ms": 130.948,
+        "shared_blocks": 22320
+      }
+    },
+    "per_client_completions": [
+      695,
+      697,
+      692,
+      700,
+      694,
+      699,
+      693,
+      704
+    ]
+  },
+  {
+    "arm": "stock",
+    "key_mode": "shared",
+    "repetition": 1,
+    "elapsed_seconds": 24.027724,
+    "accepted_and_reconciled": 2217,
+    "writes_per_second": 92.268,
+    "latency_ms": {
+      "p50": 61.103,
+      "p95": 211.19,
+      "p99": 290.797
+    },
+    "wal_bytes": 1890288,
+    "sql": {
+      "alert update": {
+        "calls": 6651,
+        "execution_ms": 285.507,
+        "shared_blocks": 56619
+      },
+      "blackout": {
+        "calls": 2217,
+        "execution_ms": 30.261,
+        "shared_blocks": 0
+      },
+      "credential": {
+        "calls": 4434,
+        "execution_ms": 31825.549,
+        "shared_blocks": 28956
+      },
+      "metrics": {
+        "calls": 2217,
+        "execution_ms": 9563.388,
+        "shared_blocks": 13118
+      },
+      "other alert SQL": {
+        "calls": 2217,
+        "execution_ms": 123.692,
+        "shared_blocks": 28837
+      },
+      "transaction and other": {
+        "calls": 28822,
+        "execution_ms": 43.185,
+        "shared_blocks": 0
+      },
+      "transition history": {
+        "calls": 2217,
+        "execution_ms": 142.532,
+        "shared_blocks": 15519
+      }
+    },
+    "per_client_completions": [
+      278,
+      279,
+      274,
+      275,
+      279,
+      278,
+      277,
+      277
+    ]
+  },
+  {
+    "arm": "stock_index",
+    "key_mode": "shared",
+    "repetition": 1,
+    "elapsed_seconds": 24.097213,
+    "accepted_and_reconciled": 2244,
+    "writes_per_second": 93.123,
+    "latency_ms": {
+      "p50": 61.903,
+      "p95": 207.056,
+      "p99": 308.53
+    },
+    "wal_bytes": 1980928,
+    "sql": {
+      "alert update": {
+        "calls": 6732,
+        "execution_ms": 285.81,
+        "shared_blocks": 57943
+      },
+      "blackout": {
+        "calls": 2244,
+        "execution_ms": 30.143,
+        "shared_blocks": 0
+      },
+      "credential": {
+        "calls": 4488,
+        "execution_ms": 30426.927,
+        "shared_blocks": 33005
+      },
+      "metrics": {
+        "calls": 2244,
+        "execution_ms": 7293.423,
+        "shared_blocks": 13556
+      },
+      "other alert SQL": {
+        "calls": 2244,
+        "execution_ms": 125.696,
+        "shared_blocks": 29190
+      },
+      "transaction and other": {
+        "calls": 29173,
+        "execution_ms": 45.709,
+        "shared_blocks": 0
+      },
+      "transition history": {
+        "calls": 2244,
+        "execution_ms": 130.835,
+        "shared_blocks": 15708
+      }
+    },
+    "per_client_completions": [
+      281,
+      277,
+      280,
+      280,
+      283,
+      280,
+      281,
+      282
+    ]
+  },
+  {
+    "arm": "fastpath_direct",
+    "key_mode": "shared",
+    "repetition": 1,
+    "elapsed_seconds": 24.076331,
+    "accepted_and_reconciled": 3638,
+    "writes_per_second": 151.103,
+    "latency_ms": {
+      "p50": 42.703,
+      "p95": 124.41,
+      "p99": 238.841
+    },
+    "wal_bytes": 2300816,
+    "sql": {
+      "alert update": {
+        "calls": 3638,
+        "execution_ms": 212.054,
+        "shared_blocks": 21903
+      },
+      "blackout": {
+        "calls": 3638,
+        "execution_ms": 27.928,
+        "shared_blocks": 0
+      },
+      "credential": {
+        "calls": 7276,
+        "execution_ms": 23674.974,
+        "shared_blocks": 44053
+      },
+      "metrics": {
+        "calls": 3638,
+        "execution_ms": 5238.892,
+        "shared_blocks": 21564
+      },
+      "other alert SQL": {
+        "calls": 3638,
+        "execution_ms": 307.342,
+        "shared_blocks": 47304
+      },
+      "transaction and other": {
+        "calls": 29105,
+        "execution_ms": 83.956,
+        "shared_blocks": 0
+      },
+      "transition history": {
+        "calls": 3638,
+        "execution_ms": 294.349,
+        "shared_blocks": 25466
+      }
+    },
+    "per_client_completions": [
+      458,
+      457,
+      458,
+      450,
+      448,
+      460,
+      453,
+      454
+    ]
+  },
+  {
+    "arm": "stock_pgb",
+    "key_mode": "shared",
+    "repetition": 1,
+    "elapsed_seconds": 24.020582,
+    "accepted_and_reconciled": 2016,
+    "writes_per_second": 83.928,
+    "latency_ms": {
+      "p50": 63.091,
+      "p95": 294.542,
+      "p99": 522.91
+    },
+    "wal_bytes": 1800872,
+    "sql": {
+      "alert update": {
+        "calls": 6048,
+        "execution_ms": 181.756,
+        "shared_blocks": 51815
+      },
+      "blackout": {
+        "calls": 2016,
+        "execution_ms": 12.569,
+        "shared_blocks": 0
+      },
+      "credential": {
+        "calls": 4032,
+        "execution_ms": 26027.69,
+        "shared_blocks": 20106
+      },
+      "metrics": {
+        "calls": 2016,
+        "execution_ms": 8006.094,
+        "shared_blocks": 12037
+      },
+      "other alert SQL": {
+        "calls": 2016,
+        "execution_ms": 47.972,
+        "shared_blocks": 8132
+      },
+      "transaction and other": {
+        "calls": 26209,
+        "execution_ms": 18.61,
+        "shared_blocks": 0
+      },
+      "transition history": {
+        "calls": 2016,
+        "execution_ms": 51.815,
+        "shared_blocks": 8088
+      }
+    },
+    "per_client_completions": [
+      253,
+      253,
+      248,
+      255,
+      252,
+      251,
+      251,
+      253
+    ]
+  },
+  {
+    "arm": "fastpath_pgb",
+    "key_mode": "shared",
+    "repetition": 1,
+    "elapsed_seconds": 24.022727,
+    "accepted_and_reconciled": 3349,
+    "writes_per_second": 139.41,
+    "latency_ms": {
+      "p50": 51.349,
+      "p95": 102.247,
+      "p99": 134.403
+    },
+    "wal_bytes": 2173144,
+    "sql": {
+      "alert update": {
+        "calls": 3349,
+        "execution_ms": 106.66,
+        "shared_blocks": 20155
+      },
+      "blackout": {
+        "calls": 3349,
+        "execution_ms": 20.477,
+        "shared_blocks": 0
+      },
+      "credential": {
+        "calls": 6698,
+        "execution_ms": 14742.962,
+        "shared_blocks": 49787
+      },
+      "metrics": {
+        "calls": 3349,
+        "execution_ms": 5788.068,
+        "shared_blocks": 18095
+      },
+      "other alert SQL": {
+        "calls": 3349,
+        "execution_ms": 70.327,
+        "shared_blocks": 16809
+      },
+      "transaction and other": {
+        "calls": 26793,
+        "execution_ms": 28.825,
+        "shared_blocks": 0
+      },
+      "transition history": {
+        "calls": 3349,
+        "execution_ms": 83.823,
+        "shared_blocks": 13420
+      }
+    },
+    "per_client_completions": [
+      421,
+      416,
+      419,
+      423,
+      418,
+      421,
+      416,
+      415
+    ]
+  },
+  {
+    "arm": "fastpath_native",
+    "key_mode": "shared",
+    "repetition": 1,
+    "elapsed_seconds": 24.015677,
+    "accepted_and_reconciled": 6603,
+    "writes_per_second": 274.945,
+    "latency_ms": {
+      "p50": 23.073,
+      "p95": 60.569,
+      "p99": 102.265
+    },
+    "wal_bytes": 4123232,
+    "sql": {
+      "alert update": {
+        "calls": 6603,
+        "execution_ms": 192.71,
+        "shared_blocks": 39679
+      },
+      "blackout": {
+        "calls": 6603,
+        "execution_ms": 23.808,
+        "shared_blocks": 0
+      },
+      "credential": {
+        "calls": 13206,
+        "execution_ms": 22030.716,
+        "shared_blocks": 81605
+      },
+      "metrics": {
+        "calls": 6603,
+        "execution_ms": 5113.788,
+        "shared_blocks": 32981
+      },
+      "other alert SQL": {
+        "calls": 6603,
+        "execution_ms": 128.445,
+        "shared_blocks": 33079
+      },
+      "transaction and other": {
+        "calls": 66031,
+        "execution_ms": 112.38,
+        "shared_blocks": 0
+      },
+      "transition history": {
+        "calls": 6603,
+        "execution_ms": 156.796,
+        "shared_blocks": 26436
+      }
+    },
+    "per_client_completions": [
+      829,
+      823,
+      825,
+      826,
+      827,
+      823,
+      824,
+      826
+    ]
+  },
+  {
+    "arm": "fastpath_native",
+    "key_mode": "shared",
+    "repetition": 2,
+    "elapsed_seconds": 24.015008,
+    "accepted_and_reconciled": 7464,
+    "writes_per_second": 310.806,
+    "latency_ms": {
+      "p50": 22.572,
+      "p95": 42.791,
+      "p99": 105.372
+    },
+    "wal_bytes": 4592648,
+    "sql": {
+      "alert update": {
+        "calls": 7464,
+        "execution_ms": 214.732,
+        "shared_blocks": 44846
+      },
+      "blackout": {
+        "calls": 7464,
+        "execution_ms": 26.189,
+        "shared_blocks": 0
+      },
+      "credential": {
+        "calls": 14928,
+        "execution_ms": 14693.927,
+        "shared_blocks": 89516
+      },
+      "metrics": {
+        "calls": 7464,
+        "execution_ms": 3534.872,
+        "shared_blocks": 36414
+      },
+      "other alert SQL": {
+        "calls": 7464,
+        "execution_ms": 141.082,
+        "shared_blocks": 37384
+      },
+      "transaction and other": {
+        "calls": 74641,
+        "execution_ms": 122.286,
+        "shared_blocks": 0
+      },
+      "transition history": {
+        "calls": 7464,
+        "execution_ms": 173.49,
+        "shared_blocks": 29880
+      }
+    },
+    "per_client_completions": [
+      929,
+      933,
+      940,
+      928,
+      939,
+      935,
+      933,
+      927
+    ]
+  },
+  {
+    "arm": "fastpath_pgb",
+    "key_mode": "shared",
+    "repetition": 2,
+    "elapsed_seconds": 24.017469,
+    "accepted_and_reconciled": 3689,
+    "writes_per_second": 153.597,
+    "latency_ms": {
+      "p50": 48.55,
+      "p95": 69.325,
+      "p99": 156.93
+    },
+    "wal_bytes": 2375296,
+    "sql": {
+      "alert update": {
+        "calls": 3689,
+        "execution_ms": 113.026,
+        "shared_blocks": 22194
+      },
+      "blackout": {
+        "calls": 3689,
+        "execution_ms": 23.018,
+        "shared_blocks": 0
+      },
+      "credential": {
+        "calls": 7378,
+        "execution_ms": 7782.404,
+        "shared_blocks": 41637
+      },
+      "metrics": {
+        "calls": 3689,
+        "execution_ms": 3999.82,
+        "shared_blocks": 19269
+      },
+      "other alert SQL": {
+        "calls": 3689,
+        "execution_ms": 74.064,
+        "shared_blocks": 18509
+      },
+      "transaction and other": {
+        "calls": 29513,
+        "execution_ms": 29.654,
+        "shared_blocks": 0
+      },
+      "transition history": {
+        "calls": 3689,
+        "execution_ms": 91.24,
+        "shared_blocks": 14780
+      }
+    },
+    "per_client_completions": [
+      461,
+      462,
+      457,
+      460,
+      467,
+      463,
+      459,
+      460
+    ]
+  },
+  {
+    "arm": "stock_pgb",
+    "key_mode": "shared",
+    "repetition": 2,
+    "elapsed_seconds": 24.023783,
+    "accepted_and_reconciled": 2550,
+    "writes_per_second": 106.145,
+    "latency_ms": {
+      "p50": 58.136,
+      "p95": 185.632,
+      "p99": 415.215
+    },
+    "wal_bytes": 2235512,
+    "sql": {
+      "alert update": {
+        "calls": 7650,
+        "execution_ms": 223.062,
+        "shared_blocks": 65146
+      },
+      "blackout": {
+        "calls": 2550,
+        "execution_ms": 15.905,
+        "shared_blocks": 0
+      },
+      "credential": {
+        "calls": 5100,
+        "execution_ms": 16772.198,
+        "shared_blocks": 35976
+      },
+      "metrics": {
+        "calls": 2550,
+        "execution_ms": 7774.204,
+        "shared_blocks": 14904
+      },
+      "other alert SQL": {
+        "calls": 2550,
+        "execution_ms": 59.2,
+        "shared_blocks": 10263
+      },
+      "transaction and other": {
+        "calls": 33151,
+        "execution_ms": 21.988,
+        "shared_blocks": 0
+      },
+      "transition history": {
+        "calls": 2550,
+        "execution_ms": 63.47,
+        "shared_blocks": 10224
+      }
+    },
+    "per_client_completions": [
+      322,
+      314,
+      321,
+      316,
+      319,
+      326,
+      317,
+      315
+    ]
+  },
+  {
+    "arm": "fastpath_direct",
+    "key_mode": "shared",
+    "repetition": 2,
+    "elapsed_seconds": 24.02229,
+    "accepted_and_reconciled": 3977,
+    "writes_per_second": 165.555,
+    "latency_ms": {
+      "p50": 41.65,
+      "p95": 87.767,
+      "p99": 150.529
+    },
+    "wal_bytes": 2518640,
+    "sql": {
+      "alert update": {
+        "calls": 3977,
+        "execution_ms": 215.83,
+        "shared_blocks": 23937
+      },
+      "blackout": {
+        "calls": 3977,
+        "execution_ms": 18.962,
+        "shared_blocks": 0
+      },
+      "credential": {
+        "calls": 7954,
+        "execution_ms": 19158.722,
+        "shared_blocks": 45666
+      },
+      "metrics": {
+        "calls": 3977,
+        "execution_ms": 4406.674,
+        "shared_blocks": 23404
+      },
+      "other alert SQL": {
+        "calls": 3977,
+        "execution_ms": 310.475,
+        "shared_blocks": 51711
+      },
+      "transaction and other": {
+        "calls": 31817,
+        "execution_ms": 83.921,
+        "shared_blocks": 0
+      },
+      "transition history": {
+        "calls": 3977,
+        "execution_ms": 300.51,
+        "shared_blocks": 27839
+      }
+    },
+    "per_client_completions": [
+      498,
+      496,
+      496,
+      492,
+      497,
+      497,
+      498,
+      503
+    ]
+  },
+  {
+    "arm": "stock_index",
+    "key_mode": "shared",
+    "repetition": 2,
+    "elapsed_seconds": 24.021349,
+    "accepted_and_reconciled": 2952,
+    "writes_per_second": 122.891,
+    "latency_ms": {
+      "p50": 51.248,
+      "p95": 133.117,
+      "p99": 221.962
+    },
+    "wal_bytes": 2521928,
+    "sql": {
+      "alert update": {
+        "calls": 8856,
+        "execution_ms": 375.877,
+        "shared_blocks": 75706
+      },
+      "blackout": {
+        "calls": 2952,
+        "execution_ms": 39.625,
+        "shared_blocks": 0
+      },
+      "credential": {
+        "calls": 5904,
+        "execution_ms": 19745.868,
+        "shared_blocks": 38953
+      },
+      "metrics": {
+        "calls": 2952,
+        "execution_ms": 4929.682,
+        "shared_blocks": 17064
+      },
+      "other alert SQL": {
+        "calls": 2952,
+        "execution_ms": 178.2,
+        "shared_blocks": 38390
+      },
+      "transaction and other": {
+        "calls": 38377,
+        "execution_ms": 64.025,
+        "shared_blocks": 0
+      },
+      "transition history": {
+        "calls": 2952,
+        "execution_ms": 183.846,
+        "shared_blocks": 20664
+      }
+    },
+    "per_client_completions": [
+      371,
+      369,
+      368,
+      366,
+      365,
+      372,
+      364,
+      377
+    ]
+  },
+  {
+    "arm": "stock",
+    "key_mode": "shared",
+    "repetition": 2,
+    "elapsed_seconds": 24.042151,
+    "accepted_and_reconciled": 2236,
+    "writes_per_second": 93.003,
+    "latency_ms": {
+      "p50": 57.582,
+      "p95": 216.515,
+      "p99": 257.189
+    },
+    "wal_bytes": 1906752,
+    "sql": {
+      "alert update": {
+        "calls": 6708,
+        "execution_ms": 283.433,
+        "shared_blocks": 57073
+      },
+      "blackout": {
+        "calls": 2236,
+        "execution_ms": 28.666,
+        "shared_blocks": 0
+      },
+      "credential": {
+        "calls": 4472,
+        "execution_ms": 33974.493,
+        "shared_blocks": 35768
+      },
+      "metrics": {
+        "calls": 2236,
+        "execution_ms": 9278.162,
+        "shared_blocks": 13206
+      },
+      "other alert SQL": {
+        "calls": 2236,
+        "execution_ms": 124.17,
+        "shared_blocks": 29082
+      },
+      "transaction and other": {
+        "calls": 29069,
+        "execution_ms": 46.497,
+        "shared_blocks": 0
+      },
+      "transition history": {
+        "calls": 2236,
+        "execution_ms": 139.314,
+        "shared_blocks": 15652
+      }
+    },
+    "per_client_completions": [
+      282,
+      277,
+      283,
+      281,
+      275,
+      281,
+      278,
+      279
+    ]
+  },
+  {
+    "arm": "fastpath_native",
+    "key_mode": "individual",
+    "repetition": 2,
+    "elapsed_seconds": 24.069984,
+    "accepted_and_reconciled": 7113,
+    "writes_per_second": 295.513,
+    "latency_ms": {
+      "p50": 22.835,
+      "p95": 55.632,
+      "p99": 116.701
+    },
+    "wal_bytes": 4318200,
+    "sql": {
+      "alert update": {
+        "calls": 7113,
+        "execution_ms": 206.342,
+        "shared_blocks": 42740
+      },
+      "blackout": {
+        "calls": 7113,
+        "execution_ms": 24.514,
+        "shared_blocks": 0
+      },
+      "credential": {
+        "calls": 14226,
+        "execution_ms": 210.475,
+        "shared_blocks": 39647
+      },
+      "metrics": {
+        "calls": 7113,
+        "execution_ms": 5325.435,
+        "shared_blocks": 35778
+      },
+      "other alert SQL": {
+        "calls": 7113,
+        "execution_ms": 137.826,
+        "shared_blocks": 35629
+      },
+      "transaction and other": {
+        "calls": 71131,
+        "execution_ms": 124.184,
+        "shared_blocks": 0
+      },
+      "transition history": {
+        "calls": 7113,
+        "execution_ms": 168.298,
+        "shared_blocks": 28476
+      }
+    },
+    "per_client_completions": [
+      891,
+      885,
+      890,
+      884,
+      895,
+      891,
+      893,
+      884
+    ]
+  },
+  {
+    "arm": "fastpath_pgb",
+    "key_mode": "individual",
+    "repetition": 2,
+    "elapsed_seconds": 24.024149,
+    "accepted_and_reconciled": 3149,
+    "writes_per_second": 131.076,
+    "latency_ms": {
+      "p50": 51.48,
+      "p95": 118.194,
+      "p99": 209.777
+    },
+    "wal_bytes": 1971560,
+    "sql": {
+      "alert update": {
+        "calls": 3149,
+        "execution_ms": 97.675,
+        "shared_blocks": 18956
+      },
+      "blackout": {
+        "calls": 3149,
+        "execution_ms": 19.874,
+        "shared_blocks": 0
+      },
+      "credential": {
+        "calls": 6298,
+        "execution_ms": 108.027,
+        "shared_blocks": 18666
+      },
+      "metrics": {
+        "calls": 3149,
+        "execution_ms": 8380.325,
+        "shared_blocks": 18533
+      },
+      "other alert SQL": {
+        "calls": 3149,
+        "execution_ms": 67.355,
+        "shared_blocks": 15809
+      },
+      "transaction and other": {
+        "calls": 25193,
+        "execution_ms": 27.202,
+        "shared_blocks": 0
+      },
+      "transition history": {
+        "calls": 3149,
+        "execution_ms": 80.889,
+        "shared_blocks": 12620
+      }
+    },
+    "per_client_completions": [
+      388,
+      394,
+      395,
+      395,
+      395,
+      395,
+      392,
+      395
+    ]
+  },
+  {
+    "arm": "stock_pgb",
+    "key_mode": "individual",
+    "repetition": 2,
+    "elapsed_seconds": 24.024306,
+    "accepted_and_reconciled": 2899,
+    "writes_per_second": 120.669,
+    "latency_ms": {
+      "p50": 60.717,
+      "p95": 104.324,
+      "p99": 144.215
+    },
+    "wal_bytes": 2435024,
+    "sql": {
+      "alert update": {
+        "calls": 8697,
+        "execution_ms": 258.142,
+        "shared_blocks": 73250
+      },
+      "blackout": {
+        "calls": 2899,
+        "execution_ms": 19.213,
+        "shared_blocks": 0
+      },
+      "credential": {
+        "calls": 5798,
+        "execution_ms": 103.856,
+        "shared_blocks": 12452
+      },
+      "metrics": {
+        "calls": 2899,
+        "execution_ms": 8778.685,
+        "shared_blocks": 17883
+      },
+      "other alert SQL": {
+        "calls": 2899,
+        "execution_ms": 69.218,
+        "shared_blocks": 11669
+      },
+      "transaction and other": {
+        "calls": 37688,
+        "execution_ms": 27.435,
+        "shared_blocks": 0
+      },
+      "transition history": {
+        "calls": 2899,
+        "execution_ms": 74.268,
+        "shared_blocks": 11620
+      }
+    },
+    "per_client_completions": [
+      364,
+      361,
+      362,
+      364,
+      362,
+      360,
+      364,
+      362
+    ]
+  },
+  {
+    "arm": "fastpath_direct",
+    "key_mode": "individual",
+    "repetition": 2,
+    "elapsed_seconds": 24.017522,
+    "accepted_and_reconciled": 3741,
+    "writes_per_second": 155.761,
+    "latency_ms": {
+      "p50": 41.951,
+      "p95": 91.584,
+      "p99": 219.391
+    },
+    "wal_bytes": 2345136,
+    "sql": {
+      "alert update": {
+        "calls": 3741,
+        "execution_ms": 200.249,
+        "shared_blocks": 22521
+      },
+      "blackout": {
+        "calls": 3741,
+        "execution_ms": 22.151,
+        "shared_blocks": 0
+      },
+      "credential": {
+        "calls": 7482,
+        "execution_ms": 307.994,
+        "shared_blocks": 18868
+      },
+      "metrics": {
+        "calls": 3741,
+        "execution_ms": 4815.294,
+        "shared_blocks": 22556
+      },
+      "other alert SQL": {
+        "calls": 3741,
+        "execution_ms": 316.814,
+        "shared_blocks": 48643
+      },
+      "transaction and other": {
+        "calls": 29929,
+        "execution_ms": 70.22,
+        "shared_blocks": 0
+      },
+      "transition history": {
+        "calls": 3741,
+        "execution_ms": 285.624,
+        "shared_blocks": 26187
+      }
+    },
+    "per_client_completions": [
+      464,
+      467,
+      469,
+      469,
+      465,
+      464,
+      471,
+      472
+    ]
+  },
+  {
+    "arm": "stock_index",
+    "key_mode": "individual",
+    "repetition": 2,
+    "elapsed_seconds": 24.048119,
+    "accepted_and_reconciled": 2841,
+    "writes_per_second": 118.138,
+    "latency_ms": {
+      "p50": 49.016,
+      "p95": 207.329,
+      "p99": 276.003
+    },
+    "wal_bytes": 2467912,
+    "sql": {
+      "alert update": {
+        "calls": 8523,
+        "execution_ms": 352.623,
+        "shared_blocks": 72113
+      },
+      "blackout": {
+        "calls": 2841,
+        "execution_ms": 41.253,
+        "shared_blocks": 0
+      },
+      "credential": {
+        "calls": 5682,
+        "execution_ms": 203.57,
+        "shared_blocks": 15784
+      },
+      "metrics": {
+        "calls": 2841,
+        "execution_ms": 4998.366,
+        "shared_blocks": 16290
+      },
+      "other alert SQL": {
+        "calls": 2841,
+        "execution_ms": 162.382,
+        "shared_blocks": 36945
+      },
+      "transaction and other": {
+        "calls": 36934,
+        "execution_ms": 64.331,
+        "shared_blocks": 0
+      },
+      "transition history": {
+        "calls": 2841,
+        "execution_ms": 172.375,
+        "shared_blocks": 19887
+      }
+    },
+    "per_client_completions": [
+      348,
+      352,
+      358,
+      364,
+      351,
+      352,
+      358,
+      358
+    ]
+  },
+  {
+    "arm": "stock",
+    "key_mode": "individual",
+    "repetition": 2,
+    "elapsed_seconds": 24.047881,
+    "accepted_and_reconciled": 3107,
+    "writes_per_second": 129.201,
+    "latency_ms": {
+      "p50": 48.164,
+      "p95": 140.574,
+      "p99": 362.227
+    },
+    "wal_bytes": 2573832,
+    "sql": {
+      "alert update": {
+        "calls": 9321,
+        "execution_ms": 416.959,
+        "shared_blocks": 78494
+      },
+      "blackout": {
+        "calls": 3107,
+        "execution_ms": 49.25,
+        "shared_blocks": 0
+      },
+      "credential": {
+        "calls": 6214,
+        "execution_ms": 236.526,
+        "shared_blocks": 20618
+      },
+      "metrics": {
+        "calls": 3107,
+        "execution_ms": 5329.341,
+        "shared_blocks": 17847
+      },
+      "other alert SQL": {
+        "calls": 3107,
+        "execution_ms": 176.188,
+        "shared_blocks": 40403
+      },
+      "transaction and other": {
+        "calls": 40392,
+        "execution_ms": 64.74,
+        "shared_blocks": 0
+      },
+      "transition history": {
+        "calls": 3107,
+        "execution_ms": 193.759,
+        "shared_blocks": 21749
+      }
+    },
+    "per_client_completions": [
+      386,
+      385,
+      395,
+      388,
+      393,
+      384,
+      390,
+      386
+    ]
+  },
+  {
+    "arm": "fastpath_direct",
+    "key_mode": "individual",
+    "repetition": 3,
+    "elapsed_seconds": 24.04847,
+    "accepted_and_reconciled": 3270,
+    "writes_per_second": 135.975,
+    "latency_ms": {
+      "p50": 42.097,
+      "p95": 156.266,
+      "p99": 376.349
+    },
+    "wal_bytes": 2045136,
+    "sql": {
+      "alert update": {
+        "calls": 3270,
+        "execution_ms": 166.134,
+        "shared_blocks": 19682
+      },
+      "blackout": {
+        "calls": 3270,
+        "execution_ms": 13.515,
+        "shared_blocks": 0
+      },
+      "credential": {
+        "calls": 6540,
+        "execution_ms": 254.415,
+        "shared_blocks": 14668
+      },
+      "metrics": {
+        "calls": 3270,
+        "execution_ms": 6944.007,
+        "shared_blocks": 20145
+      },
+      "other alert SQL": {
+        "calls": 3270,
+        "execution_ms": 238.148,
+        "shared_blocks": 42518
+      },
+      "transaction and other": {
+        "calls": 26161,
+        "execution_ms": 68.773,
+        "shared_blocks": 0
+      },
+      "transition history": {
+        "calls": 3270,
+        "execution_ms": 257.38,
+        "shared_blocks": 22890
+      }
+    },
+    "per_client_completions": [
+      406,
+      413,
+      405,
+      407,
+      417,
+      401,
+      409,
+      412
+    ]
+  },
+  {
+    "arm": "stock_pgb",
+    "key_mode": "individual",
+    "repetition": 3,
+    "elapsed_seconds": 24.036468,
+    "accepted_and_reconciled": 2824,
+    "writes_per_second": 117.488,
+    "latency_ms": {
+      "p50": 58.069,
+      "p95": 134.342,
+      "p99": 233.874
+    },
+    "wal_bytes": 2385128,
+    "sql": {
+      "alert update": {
+        "calls": 8472,
+        "execution_ms": 247.115,
+        "shared_blocks": 71291
+      },
+      "blackout": {
+        "calls": 2824,
+        "execution_ms": 20.18,
+        "shared_blocks": 0
+      },
+      "credential": {
+        "calls": 5648,
+        "execution_ms": 94.564,
+        "shared_blocks": 14136
+      },
+      "metrics": {
+        "calls": 2824,
+        "execution_ms": 7427.327,
+        "shared_blocks": 16734
+      },
+      "other alert SQL": {
+        "calls": 2824,
+        "execution_ms": 65.569,
+        "shared_blocks": 11342
+      },
+      "transaction and other": {
+        "calls": 36713,
+        "execution_ms": 24.583,
+        "shared_blocks": 0
+      },
+      "transition history": {
+        "calls": 2824,
+        "execution_ms": 80.043,
+        "shared_blocks": 11320
+      }
+    },
+    "per_client_completions": [
+      352,
+      353,
+      352,
+      353,
+      355,
+      356,
+      349,
+      354
+    ]
+  },
+  {
+    "arm": "fastpath_pgb",
+    "key_mode": "individual",
+    "repetition": 3,
+    "elapsed_seconds": 24.024772,
+    "accepted_and_reconciled": 3323,
+    "writes_per_second": 138.316,
+    "latency_ms": {
+      "p50": 49.466,
+      "p95": 81.732,
+      "p99": 278.823
+    },
+    "wal_bytes": 2073832,
+    "sql": {
+      "alert update": {
+        "calls": 3323,
+        "execution_ms": 103.152,
+        "shared_blocks": 20000
+      },
+      "blackout": {
+        "calls": 3323,
+        "execution_ms": 25.044,
+        "shared_blocks": 0
+      },
+      "credential": {
+        "calls": 6646,
+        "execution_ms": 121.108,
+        "shared_blocks": 19076
+      },
+      "metrics": {
+        "calls": 3323,
+        "execution_ms": 7658.326,
+        "shared_blocks": 18855
+      },
+      "other alert SQL": {
+        "calls": 3323,
+        "execution_ms": 74.16,
+        "shared_blocks": 16679
+      },
+      "transaction and other": {
+        "calls": 26585,
+        "execution_ms": 29.618,
+        "shared_blocks": 0
+      },
+      "transition history": {
+        "calls": 3323,
+        "execution_ms": 84.422,
+        "shared_blocks": 13316
+      }
+    },
+    "per_client_completions": [
+      417,
+      416,
+      418,
+      416,
+      411,
+      416,
+      417,
+      412
+    ]
+  },
+  {
+    "arm": "fastpath_native",
+    "key_mode": "individual",
+    "repetition": 3,
+    "elapsed_seconds": 24.0165,
+    "accepted_and_reconciled": 7103,
+    "writes_per_second": 295.755,
+    "latency_ms": {
+      "p50": 22.663,
+      "p95": 52.22,
+      "p99": 127.051
+    },
+    "wal_bytes": 4271848,
+    "sql": {
+      "alert update": {
+        "calls": 7103,
+        "execution_ms": 205.67,
+        "shared_blocks": 42689
+      },
+      "blackout": {
+        "calls": 7103,
+        "execution_ms": 26.115,
+        "shared_blocks": 0
+      },
+      "credential": {
+        "calls": 14206,
+        "execution_ms": 211.988,
+        "shared_blocks": 56824
+      },
+      "metrics": {
+        "calls": 7103,
+        "execution_ms": 4661.459,
+        "shared_blocks": 35742
+      },
+      "other alert SQL": {
+        "calls": 7103,
+        "execution_ms": 136.297,
+        "shared_blocks": 35581
+      },
+      "transaction and other": {
+        "calls": 71031,
+        "execution_ms": 122.579,
+        "shared_blocks": 0
+      },
+      "transition history": {
+        "calls": 7103,
+        "execution_ms": 167.543,
+        "shared_blocks": 28436
+      }
+    },
+    "per_client_completions": [
+      886,
+      882,
+      894,
+      888,
+      885,
+      887,
+      889,
+      892
+    ]
+  },
+  {
+    "arm": "stock",
+    "key_mode": "individual",
+    "repetition": 3,
+    "elapsed_seconds": 24.022272,
+    "accepted_and_reconciled": 3351,
+    "writes_per_second": 139.496,
+    "latency_ms": {
+      "p50": 49.453,
+      "p95": 109.085,
+      "p99": 232.717
+    },
+    "wal_bytes": 2760704,
+    "sql": {
+      "alert update": {
+        "calls": 10053,
+        "execution_ms": 444.578,
+        "shared_blocks": 84579
+      },
+      "blackout": {
+        "calls": 3351,
+        "execution_ms": 48.069,
+        "shared_blocks": 0
+      },
+      "credential": {
+        "calls": 6702,
+        "execution_ms": 252.187,
+        "shared_blocks": 15216
+      },
+      "metrics": {
+        "calls": 3351,
+        "execution_ms": 3604.382,
+        "shared_blocks": 19529
+      },
+      "other alert SQL": {
+        "calls": 3351,
+        "execution_ms": 200.251,
+        "shared_blocks": 43577
+      },
+      "transaction and other": {
+        "calls": 43564,
+        "execution_ms": 76.792,
+        "shared_blocks": 0
+      },
+      "transition history": {
+        "calls": 3351,
+        "execution_ms": 218.749,
+        "shared_blocks": 23457
+      }
+    },
+    "per_client_completions": [
+      419,
+      422,
+      419,
+      416,
+      416,
+      421,
+      424,
+      414
+    ]
+  },
+  {
+    "arm": "stock_index",
+    "key_mode": "individual",
+    "repetition": 3,
+    "elapsed_seconds": 24.0281,
+    "accepted_and_reconciled": 3444,
+    "writes_per_second": 143.332,
+    "latency_ms": {
+      "p50": 49.038,
+      "p95": 83.83,
+      "p99": 238.427
+    },
+    "wal_bytes": 2892552,
+    "sql": {
+      "alert update": {
+        "calls": 10332,
+        "execution_ms": 458.101,
+        "shared_blocks": 87669
+      },
+      "blackout": {
+        "calls": 3444,
+        "execution_ms": 53.385,
+        "shared_blocks": 0
+      },
+      "credential": {
+        "calls": 6888,
+        "execution_ms": 267.85,
+        "shared_blocks": 17948
+      },
+      "metrics": {
+        "calls": 3444,
+        "execution_ms": 4107.528,
+        "shared_blocks": 19998
+      },
+      "other alert SQL": {
+        "calls": 3444,
+        "execution_ms": 207.045,
+        "shared_blocks": 44786
+      },
+      "transaction and other": {
+        "calls": 44773,
+        "execution_ms": 74.586,
+        "shared_blocks": 0
+      },
+      "transition history": {
+        "calls": 3444,
+        "execution_ms": 210.628,
+        "shared_blocks": 24108
+      }
+    },
+    "per_client_completions": [
+      424,
+      433,
+      427,
+      431,
+      432,
+      431,
+      430,
+      436
+    ]
+  },
+  {
+    "arm": "fastpath_direct",
+    "key_mode": "shared",
+    "repetition": 3,
+    "elapsed_seconds": 24.023971,
+    "accepted_and_reconciled": 4561,
+    "writes_per_second": 189.852,
+    "latency_ms": {
+      "p50": 40.056,
+      "p95": 58.048,
+      "p99": 94.064
+    },
+    "wal_bytes": 2874944,
+    "sql": {
+      "alert update": {
+        "calls": 4561,
+        "execution_ms": 249.446,
+        "shared_blocks": 27428
+      },
+      "blackout": {
+        "calls": 4561,
+        "execution_ms": 26.577,
+        "shared_blocks": 0
+      },
+      "credential": {
+        "calls": 9122,
+        "execution_ms": 7776.989,
+        "shared_blocks": 46075
+      },
+      "metrics": {
+        "calls": 4561,
+        "execution_ms": 3406.183,
+        "shared_blocks": 26507
+      },
+      "other alert SQL": {
+        "calls": 4561,
+        "execution_ms": 342.347,
+        "shared_blocks": 59301
+      },
+      "transaction and other": {
+        "calls": 36489,
+        "execution_ms": 101.282,
+        "shared_blocks": 0
+      },
+      "transition history": {
+        "calls": 4561,
+        "execution_ms": 363.404,
+        "shared_blocks": 31927
+      }
+    },
+    "per_client_completions": [
+      569,
+      571,
+      567,
+      570,
+      572,
+      568,
+      572,
+      572
+    ]
+  },
+  {
+    "arm": "stock_pgb",
+    "key_mode": "shared",
+    "repetition": 3,
+    "elapsed_seconds": 24.01816,
+    "accepted_and_reconciled": 2659,
+    "writes_per_second": 110.708,
+    "latency_ms": {
+      "p50": 60.101,
+      "p95": 140.103,
+      "p99": 267.102
+    },
+    "wal_bytes": 2292312,
+    "sql": {
+      "alert update": {
+        "calls": 7977,
+        "execution_ms": 233.89,
+        "shared_blocks": 68331
+      },
+      "blackout": {
+        "calls": 2659,
+        "execution_ms": 17.206,
+        "shared_blocks": 0
+      },
+      "credential": {
+        "calls": 5318,
+        "execution_ms": 15222.87,
+        "shared_blocks": 34652
+      },
+      "metrics": {
+        "calls": 2659,
+        "execution_ms": 7775.758,
+        "shared_blocks": 15681
+      },
+      "other alert SQL": {
+        "calls": 2659,
+        "execution_ms": 61.677,
+        "shared_blocks": 10697
+      },
+      "transaction and other": {
+        "calls": 34568,
+        "execution_ms": 23.499,
+        "shared_blocks": 0
+      },
+      "transition history": {
+        "calls": 2659,
+        "execution_ms": 66.451,
+        "shared_blocks": 10660
+      }
+    },
+    "per_client_completions": [
+      335,
+      334,
+      327,
+      330,
+      335,
+      334,
+      335,
+      329
+    ]
+  },
+  {
+    "arm": "fastpath_pgb",
+    "key_mode": "shared",
+    "repetition": 3,
+    "elapsed_seconds": 24.024885,
+    "accepted_and_reconciled": 3460,
+    "writes_per_second": 144.017,
+    "latency_ms": {
+      "p50": 49.936,
+      "p95": 99.097,
+      "p99": 164.328
+    },
+    "wal_bytes": 2232264,
+    "sql": {
+      "alert update": {
+        "calls": 3460,
+        "execution_ms": 107.175,
+        "shared_blocks": 20821
+      },
+      "blackout": {
+        "calls": 3460,
+        "execution_ms": 21.339,
+        "shared_blocks": 0
+      },
+      "credential": {
+        "calls": 6920,
+        "execution_ms": 12054.642,
+        "shared_blocks": 61709
+      },
+      "metrics": {
+        "calls": 3460,
+        "execution_ms": 5564.497,
+        "shared_blocks": 18329
+      },
+      "other alert SQL": {
+        "calls": 3460,
+        "execution_ms": 75.356,
+        "shared_blocks": 17364
+      },
+      "transaction and other": {
+        "calls": 27681,
+        "execution_ms": 30.573,
+        "shared_blocks": 0
+      },
+      "transition history": {
+        "calls": 3460,
+        "execution_ms": 89.528,
+        "shared_blocks": 13864
+      }
+    },
+    "per_client_completions": [
+      433,
+      430,
+      436,
+      437,
+      429,
+      430,
+      431,
+      434
+    ]
+  },
+  {
+    "arm": "fastpath_native",
+    "key_mode": "shared",
+    "repetition": 3,
+    "elapsed_seconds": 24.045845,
+    "accepted_and_reconciled": 7062,
+    "writes_per_second": 293.689,
+    "latency_ms": {
+      "p50": 22.856,
+      "p95": 48.213,
+      "p99": 143.802
+    },
+    "wal_bytes": 4399128,
+    "sql": {
+      "alert update": {
+        "calls": 7062,
+        "execution_ms": 205.024,
+        "shared_blocks": 42434
+      },
+      "blackout": {
+        "calls": 7062,
+        "execution_ms": 24.904,
+        "shared_blocks": 0
+      },
+      "credential": {
+        "calls": 14124,
+        "execution_ms": 17937.071,
+        "shared_blocks": 67824
+      },
+      "metrics": {
+        "calls": 7062,
+        "execution_ms": 3955.669,
+        "shared_blocks": 34235
+      },
+      "other alert SQL": {
+        "calls": 7062,
+        "execution_ms": 137.326,
+        "shared_blocks": 35374
+      },
+      "transaction and other": {
+        "calls": 70621,
+        "execution_ms": 126.753,
+        "shared_blocks": 0
+      },
+      "transition history": {
+        "calls": 7062,
+        "execution_ms": 168.918,
+        "shared_blocks": 28272
+      }
+    },
+    "per_client_completions": [
+      879,
+      880,
+      886,
+      883,
+      885,
+      883,
+      882,
+      884
+    ]
+  },
+  {
+    "arm": "stock",
+    "key_mode": "shared",
+    "repetition": 3,
+    "elapsed_seconds": 24.021656,
+    "accepted_and_reconciled": 3221,
+    "writes_per_second": 134.087,
+    "latency_ms": {
+      "p50": 50.406,
+      "p95": 114.759,
+      "p99": 219.374
+    },
+    "wal_bytes": 2697576,
+    "sql": {
+      "alert update": {
+        "calls": 9663,
+        "execution_ms": 427.528,
+        "shared_blocks": 81364
+      },
+      "blackout": {
+        "calls": 3221,
+        "execution_ms": 47.413,
+        "shared_blocks": 0
+      },
+      "credential": {
+        "calls": 6442,
+        "execution_ms": 12811.138,
+        "shared_blocks": 36653
+      },
+      "metrics": {
+        "calls": 3221,
+        "execution_ms": 4524.114,
+        "shared_blocks": 18834
+      },
+      "other alert SQL": {
+        "calls": 3221,
+        "execution_ms": 170.562,
+        "shared_blocks": 41883
+      },
+      "transaction and other": {
+        "calls": 41874,
+        "execution_ms": 73.468,
+        "shared_blocks": 0
+      },
+      "transition history": {
+        "calls": 3221,
+        "execution_ms": 198.756,
+        "shared_blocks": 22547
+      }
+    },
+    "per_client_completions": [
+      403,
+      400,
+      405,
+      408,
+      401,
+      398,
+      406,
+      400
+    ]
+  },
+  {
+    "arm": "stock_index",
+    "key_mode": "shared",
+    "repetition": 3,
+    "elapsed_seconds": 24.027124,
+    "accepted_and_reconciled": 2589,
+    "writes_per_second": 107.753,
+    "latency_ms": {
+      "p50": 50.672,
+      "p95": 206.072,
+      "p99": 433.192
+    },
+    "wal_bytes": 2215624,
+    "sql": {
+      "alert update": {
+        "calls": 7767,
+        "execution_ms": 333.344,
+        "shared_blocks": 67229
+      },
+      "blackout": {
+        "calls": 2589,
+        "execution_ms": 36.18,
+        "shared_blocks": 0
+      },
+      "credential": {
+        "calls": 5178,
+        "execution_ms": 21853.539,
+        "shared_blocks": 22140
+      },
+      "metrics": {
+        "calls": 2589,
+        "execution_ms": 7311.658,
+        "shared_blocks": 15082
+      },
+      "other alert SQL": {
+        "calls": 2589,
+        "execution_ms": 157.033,
+        "shared_blocks": 33673
+      },
+      "transaction and other": {
+        "calls": 33658,
+        "execution_ms": 57.092,
+        "shared_blocks": 0
+      },
+      "transition history": {
+        "calls": 2589,
+        "execution_ms": 160.382,
+        "shared_blocks": 18123
+      }
+    },
+    "per_client_completions": [
+      327,
+      323,
+      328,
+      321,
+      330,
+      320,
+      316,
+      324
+    ]
+  }
+]
