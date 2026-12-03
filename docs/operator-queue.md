@@ -95,3 +95,32 @@ The table gives ranges of the two run medians in milliseconds. Each median cover
 In the forward run, the rare page touched 5,729 shared blocks with the ordering index and 164 with the GIN candidate. The miss fell to 11 blocks. For `main`, the planner used both indexes; touches fell to 5,210 while execution time rose. The service search still had to check every candidate against its individual array members. The trial makes no latency-percentile claim beyond the recorded medians. [Forward plans and samples](../bench/results/2026-12-03-service-label-100k-hosted-forward.json) · [Reverse plans and samples](../bench/results/2026-12-03-service-label-100k-hosted-reverse.json) · [Hosted run](https://github.com/steliosx/alerta-fastpath/actions/runs/47038103228)
 
 On the 100k fixture the B-tree occupied 7.36 MiB and the GIN added 2.58 MiB. After a checkpoint, 256 updates including tenant transfers, one delete and one insert generated about 2.62 MiB of WAL on stock, 2.69 MiB with ordering alone, and 2.84 MiB with both indexes. Explicitly flushing the remaining GIN pending entries generated another 0.08 MiB. Including that flush, the GIN arm generated about 8.6% more WAL than the ordering-only arm. Deployments considering this index should repeat both directions with the desk's common terms, misses, tenant sizes and real label-update frequency. Where operators select a known service, the existing exact `service=` filter avoids the need for substring matching.
+
+### Ordered pages for a single authorized customer
+
+The broad candidate for the built-in PostgreSQL query builder supplements a principal scoped to one customer with a redundant scalar equality along with the original customer-array visibility check. Both values come from the authenticated principal. A B-tree on `(customer, last_receive_time DESC, id DESC)` can then deliver rows for that customer in the cursor's order. The application creates no index during a request. The multi-customer and global paths retain their original SQL and bindings. A custom query builder that implements different visibility rules also retains its existing predicate.
+
+In the controlled experiment each database contained 100,000 alerts. The fixed cutoff admitted 49,434 alerts for each single-tenant desk, 98,868 for the two-tenant token and 99,030 for the global desk, including 162 with no customer. The empty tenant saw zero. Each arm checked every matching ID in order, severity/status totals, the first two pages with tied receipt times and rejection of a cursor issued to another principal. Both versions used the original per-service-member `EXISTS`. None of the four arms contained a GIN index.
+
+On PostgreSQL 16.16, with the receipt-order B-tree present, the trials measured the following times for the first ten alerts.
+
+| Single-tenant filter | Matches | Shipped median range | Scalar-equality median range |
+| --- | ---: | ---: | ---: |
+| No filter | 49,434 | 25.72–25.82 ms | 2.57–2.84 ms |
+| Common service substring | 27,693 | 61.94–62.20 ms | 2.79–3.02 ms |
+| Rare service substring | 99 | 59.56–59.85 ms | 8.19–8.33 ms |
+| Single-character substring | 27,693 | 71.23–71.76 ms | 2.91–3.29 ms |
+| Missing substring | 0 | 59.37–59.44 ms | 54.40–55.39 ms |
+| Service, free-text, severity and status together | 26,766 | 68.43–68.78 ms | 3.92–4.34 ms |
+
+The common page touched 17 shared blocks with the scalar equality versus 5,364 before. The unfiltered page fell from 14,088 to 11. An absent substring exhausted the ordered tenant scan and increased touches from 5,364 to 37,753, even though its warm median improved. The shared-block counters include repeat visits. Measure cold I/O separately if missing terms are common on a larger working set. The common count still visited every matching alert, and its indexed median moved from 56.50–57.26 to 55.54–55.89 ms. The single-tenant cases with stock indexes generally cost about 0–1 ms more on this runner. The large first-page gains depend on the composite B-tree. [PG16 forward](../bench/results/2026-12-03-singleton-queue-pg16-forward.json) · [PG16 reverse](../bench/results/2026-12-03-singleton-queue-pg16-reverse.json) · [Hosted run](https://github.com/steliosx/alerta-fastpath/actions/runs/47039388337)
+
+PostgreSQL 18.7 produced the same complete ID digests and authorization results as PostgreSQL 16.16. With the B-tree, the common page fell from 59.85–64.62 to 3.05–3.06 ms, the plain page from 33.90–34.05 to 2.85–3.20 ms, and the rare page from 60.84–61.54 to 8.81–9.14 ms. Missing substrings increased from 57.18–58.72 to 63.99–66.54 ms. Common counts stayed near 56–57 ms. On this evidence, the unfiltered singleton page is the lowest-risk default. Leave arbitrary search predicates on the shipped path where misses are frequent or the tenant-ordering index is unavailable. The two PostgreSQL majors ran on separate hosted machines. Compare query forms within each run. [PG18 forward](../bench/results/2026-12-03-singleton-queue-pg18-forward.json) · [PG18 reverse](../bench/results/2026-12-03-singleton-queue-pg18-reverse.json) · [Hosted run](https://github.com/steliosx/alerta-fastpath/actions/runs/47040304561)
+
+To repeat with the current application's worker and PostgreSQL version, keep the reference revision available to `git archive`. Each run creates fresh private databases and exercises both application versions with and without the B-tree. Each range above spans two medians from opposite orders, each based on five HTTP requests per case.
+
+```sh
+python -m unittest discover -s fastpath_tests -p 'test_singleton_queue_bench.py'
+python bench/singleton_queue.py --disposable-local --rows 100000 --order forward > singleton-forward.json
+python bench/singleton_queue.py --disposable-local --rows 100000 --order reverse > singleton-reverse.json
+```
