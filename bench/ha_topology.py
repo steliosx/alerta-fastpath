@@ -75,7 +75,7 @@ def until(check, label, seconds=60, processes=()):
     raise RuntimeError(f"Timed out waiting for {label}")
 
 
-def haproxy_config(site, ports, remote, app_check_ms=2000, app_probe="keep-alive", app_ready="/_lab_ready"):
+def haproxy_config(site, ports, remote, app_check_ms=2000, app_probe="keep-alive", app_ready="/_lab_ready", reserve_workers=False):
     app_check = (f"option httpchk GET {app_ready}" if app_probe == "close" else
                  f"option httpchk\n    http-check send meth GET uri {app_ready} ver HTTP/1.1 "
                  "hdr Host fastpath hdr Connection keep-alive")
@@ -104,22 +104,28 @@ defaults
                   """    acl writer_a str(writable/a),srv_is_up -m bool
     acl writer_b str(writable/b),srv_is_up -m bool
     http-request return status 503 if writer_a writer_b
-    http-request return status 503 unless writer_a or writer_b
-    use_backend apps_a if writer_a
-    default_backend apps_b"""])
-    for other in SITES:
-        lines.extend([f"backend apps_{other}", f"""    mode http
+    http-request return status 503 unless writer_a or writer_b"""])
+    groups = {"apps": ("app1", "app2")}
+    if reserve_workers:
+        groups = {"apps": ("app1",), "senders": ("app2",)}
+        lines.extend(["    acl is_sender path_beg /webhooks/", "    use_backend senders_a if is_sender writer_a",
+                      "    use_backend senders_b if is_sender writer_b"])
+    lines.extend(["    use_backend apps_a if writer_a", "    default_backend apps_b"])
+    for other, prefix, slots in ((s, name, slots) for s in SITES for name, slots in groups.items()):
+        lines.extend([f"backend {prefix}_{other}", f"""    mode http
     balance roundrobin
     {app_check}
     http-check expect status 200
     default-server inter {app_check_ms}ms fall 2 rise 2 init-state fully-down"""])
-        for slot in ("app1", "app2"):
+        for slot in slots:
             lines.append(f"    server {slot} {endpoint(other, slot)} check")
     return "\n".join(lines) + "\n"
 
 
 class Topology:
-    def __init__(self, directory, args):
+    def __init__(self, directory, args, *, reserve_workers=False, inbound_profile=None):
+        self.reserve_workers = reserve_workers
+        self.inbound_profile = inbound_profile
         self.root = directory
         self.args = args
         self.ports = allocate_ports()
@@ -222,7 +228,7 @@ class Topology:
         for site in SITES:
             path = self.root / f"haproxy-{site}.cfg"
             path.write_text(haproxy_config(site, self.ports, remote, self.args.app_check_ms,
-                                           self.args.app_probe, "/management/gtg"))
+                                           self.args.app_probe, "/management/gtg", self.reserve_workers))
             self.run(stack, "haproxy-" + site, [self.args.haproxy, "-db", "-f", path])
         # Measure the actual observer-to-remote REST relay independently of its direct endpoint.
         probe = lambda port: http(port, "GET", "/primary")[0]
@@ -253,6 +259,9 @@ ADMIN_USERS = [{USER!r}]
 FASTPATH_POOL_SIZE = int(os.getenv('LAB_POOL_SIZE', 0))
 FASTPATH_POOL_TIMEOUT = 3
 """)
+        if self.inbound_profile:
+            with conf.open("a") as handle:
+                handle.write(f"FASTPATH_INBOUND_PROFILES = {self.inbound_profile!r}\nCUSTOMER_VIEWS = True\n")
         (self.root / "lab_app.py").write_text("""import os
 from pathlib import Path
 import alerta
@@ -277,6 +286,15 @@ def create_app():
                    DATABASE_URL=f"postgresql://{address(self.ports['a', 'pg'])}/fastpath?sslmode=disable")
         key = command([str(Path(sys.executable).parent / "alertad"), "key", "--username", USER, "--scope", "read:alerts",
                        "--scope", "write:alerts", "--customer", "west", "--duration", "3600"], env, self.root)
+        self.sender_keys = {}
+        if self.inbound_profile:
+            for customer in ("west", "east"):
+                token = command([str(Path(sys.executable).parent / "alertad"), "key", "--force", "--username", USER,
+                                 "--scope", "write:webhooks", "--scope", "read:alerts", "--customer", customer,
+                                 "--duration", "3600"], env, self.root)
+                if len(token) != 40:
+                    raise RuntimeError("Sender key bootstrap failed")
+                self.sender_keys[customer] = token
         if len(key) != 40:
             raise RuntimeError("Scoped key bootstrap failed")
         # The Fastpath schema can already have the lookup index. No extra index is part of this trial.
@@ -290,14 +308,19 @@ def create_app():
             auth.write_text(f'"fp_app" "{self.secret["app"]}"\n')
             for site in SITES:
                 config = self.root / f"pgbouncer-{site}.ini"
+                target = f"host={HOST} port={self.ports[site, 'writer']} dbname=fastpath"
+                aliases = (f"fastpath = {target}" if not self.reserve_workers else
+                           f"fp_desk = {target} pool_size=1 max_db_connections=1\n"
+                           f"fp_sender = {target} pool_size=1 max_db_connections=1")
                 config.write_text(f"""[databases]
-fastpath = host={HOST} port={self.ports[site, 'writer']} dbname=fastpath
+{aliases}
 [pgbouncer]
 listen_addr = {HOST}
 listen_port = {self.ports[site, 'pool']}
 unix_socket_dir =
 auth_type = scram-sha-256
 auth_file = {auth}
+{"stats_users = fp_app" if self.inbound_profile else ""}
 pool_mode = transaction
 default_pool_size = 2
 max_db_connections = 2
@@ -312,8 +335,10 @@ query_wait_timeout = 3
             for slot in ("app1", "app2"):
                 appport = self.ports[site, slot]
                 instance = site + "-" + slot
+                database = ("fp_desk" if slot == "app1" else "fp_sender") if (
+                    arm == "pgbouncer" and self.reserve_workers) else "fastpath"
                 app_env = dict(env, LAB_POOL_SIZE="0" if arm == "pgbouncer" else "1", LAB_APP=instance,
-                               DATABASE_URL=f"postgresql://{address(port)}/fastpath?sslmode=disable")
+                               DATABASE_URL=f"postgresql://{address(port)}/{database}?sslmode=disable")
                 self.run(stack, instance, [Path(sys.executable).parent / "gunicorn", "--no-control-socket", "--workers", "1", "--threads", "2",
                          "--bind", address(appport), "lab_app:create_app()"], app_env)
                 until(lambda: http(appport, "GET", "/_lab_ready")[2] == instance, instance, 35, self.procs)

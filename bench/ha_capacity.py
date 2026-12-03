@@ -307,29 +307,30 @@ def verdict(report):
     return "PASS" if all(checks) else "FAIL"
 
 
-def main():
-    p = argparse.ArgumentParser(description=__doc__)
+def add_lab_options(p):
     p.add_argument("--disposable-local", required=True, action="store_true")
     p.add_argument("--pg-bin", type=Path, default=os.environ.get("FASTPATH_PG_BINDIR"))
     for name in ("patroni", "etcd", "haproxy", "pgbouncer"):
         p.add_argument("--" + name, default=shutil.which(name))
-    p.add_argument("--samples", type=int, default=24, help="Healthy ACKs per desk in each of A, B, A")
     p.add_argument("--rtt-ms", type=int, default=50)
     p.add_argument("--app-probe", choices=("keep-alive", "close"), default="keep-alive",
                    help="Wire format for the real /management/gtg readiness request")
     p.add_argument("--app-check-ms", type=int, default=2000, help="Application readiness interval per HAProxy")
     p.add_argument("--desk-timeout", type=int, default=10, help="Client timeout per HTTP operation in seconds")
-    p.add_argument("--order", choices=("native-first", "pgbouncer-first"), default="native-first")
     p.add_argument("--private-logs", type=Path, help="New private directory for daemon logs when diagnosis is needed")
-    args = p.parse_args()
-    if not (1 <= args.samples <= 1000 and 0 <= args.rtt_ms <= 150):
-        p.error("samples must be 1..1000 and rtt-ms 0..150")
+
+
+def prepare_lab(p, args, *, need_pgbouncer=True):
+    if not 0 <= args.rtt_ms <= 150:
+        p.error("rtt-ms must be 0..150")
     if not (250 <= args.app_check_ms <= 10000 and 1 <= args.desk_timeout <= 15):
         p.error("app-check-ms must be 250..10000 and desk-timeout 1..15")
     if not args.pg_bin or not (args.pg_bin / "postgres").is_file():
         p.error("supply the PostgreSQL server binary directory with --pg-bin")
     args.pg_bin = args.pg_bin.resolve()
     for name in ("patroni", "etcd", "haproxy", "pgbouncer"):
+        if name == "pgbouncer" and not need_pgbouncer:
+            continue
         value = getattr(args, name)
         exe = shutil.which(value) if value else None
         if not exe:
@@ -340,6 +341,18 @@ def main():
     logs = args.private_logs
     if logs:
         logs.mkdir(mode=0o700, exist_ok=False)
+    return logs
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    add_lab_options(p)
+    p.add_argument("--samples", type=int, default=24, help="Healthy ACKs per desk in each of A, B, A")
+    p.add_argument("--order", choices=("native-first", "pgbouncer-first"), default="native-first")
+    args = p.parse_args()
+    if not 1 <= args.samples <= 1000:
+        p.error("samples must be 1..1000")
+    logs = prepare_lab(p, args)
     version = lambda exe, *flags: subprocess.check_output([str(exe), *flags], text=True,
                                                            stderr=subprocess.STDOUT, timeout=10).splitlines()[0]
     output = dict(started_utc=datetime.now(timezone.utc).isoformat(), source=version("git", "-C", str(ROOT), "rev-parse", "HEAD"),

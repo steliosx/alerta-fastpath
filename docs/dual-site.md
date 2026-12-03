@@ -78,3 +78,30 @@ To repeat the isolated comparison with a different worker or proxy release, run 
 python bench/ha_probe_trial.py --disposable-local --haproxy "$(command -v haproxy)" \
   --samples 24 --repeat 2 > ha-probes.json
 ```
+
+## Measure a sender burst alongside two working desks
+
+The sender trial compares two placements on the same healthy, asynchronous A-primary topology and 50 ms inter-site link. Each data site has two one-process workers, two threads per worker and two PostgreSQL application slots. In the shared placement both workers take both workloads. In the reserved placement each HAProxy routes webhooks to worker 2 and desk operations to worker 1 at the active site. Both pools retain HTTP readiness checks and writer-role gates.
+
+With native pooling each worker gets one server connection. Shared PgBouncer uses one database pool with two connections per site. Reserved PgBouncer uses two database aliases pointing at the same Fastpath database, with a limit of one server connection per alias and site. The runner reads the pool sizes from PgBouncer, checks the application role’s four-connection limit and samples actual sessions on the writer. An asynchronous standby and the etcd-only witness are present throughout. The trial measures healthy service. Use the separate switchover trial for restoration and replay behavior across a promotion.
+
+Run these commands in the same disposable environment as the switchover experiment. A smoke over both pooling methods and both layouts starts four independent clusters. The second invocation offers a longer burst with enough overlap to measure desk tails on many machines. Repeat in reverse layout order with `--layout-order reserved-first`.
+
+```sh
+python bench/ha_sender_burst.py --disposable-local --pg-bin "$(pg_config --bindir)" \
+  --bursts 3 --events-per-burst 6 --interval-ms 250 --queue-depth 8 --senders 4 \
+  --deadline 20 > sender-smoke.json
+
+python bench/ha_sender_burst.py --disposable-local --pg-bin "$(pg_config --bindir)" \
+  --bursts 16 --events-per-burst 16 --interval-ms 750 --queue-depth 32 --senders 6 \
+  --duplicate-every 4 --desk-pause-ms 50 --deadline 120 > sender-full.json
+```
+
+The open-loop producer offers fixed-size bursts to a bounded FIFO. It records offered, queued, full-queue rejections, HTTP dispatch and HTTP completion separately. A deliberate replay carries the identical provider receipt and original source timestamp. Each west/east pair shares a resource name but uses distinct scoped credentials. The generic inbound mapper writes the provider receipt and timestamp through its normal production path. PostgreSQL generates separate receive IDs for each applied HTTP delivery. The observer reconciles canonical alert IDs, last receive IDs, counts, timestamps and tenant placement on both PostgreSQL members after an LSN fence. The two desks independently ACK fresh existing alerts and immediately read them back while the queue drains.
+
+Review these fields together before picking a layout.
+
+- `queue.peak_oldest_waiting_ms` measures the longest time an actually admitted item spent in the producer FIFO, with entry and exit recorded under the queue lock. `peak_oldest_unfinished_ms` includes HTTP service time. Queue overflow is counted explicitly and the producer continues offering at its scheduled rate.
+- `queue.http_accepted` counts verified 201 responses. `receiver_persistence.confirmed_accepted_copies` counts accepted copies independently reconciled to the replicated database. The original API and provider receipt IDs, UTC send timestamps and individual HTTP outcomes are in `receipts`. Reconciliation happens after the run, so these results do not time each individual database commit.
+- `desks_overlapping_burst` includes only ACK-plus-readback requests overlapping offered or outstanding sender work. Read both desk populations, the confirmed counts and the error counts before comparing tails. The runner omits p95 below 20 successful overlapping samples and p99 below 100.
+- `observer`, `database_pools`, `role_cap` and `wal_samples` show whether a layout stays within the four-backend budget and what replication lag was visible. A run can pass with local queue drops. Compare drops, oldest age and verified throughput alongside desk latency before increasing the dispatch concurrency or queue limit. [Sender benchmark](../bench/ha_sender_burst.py)
