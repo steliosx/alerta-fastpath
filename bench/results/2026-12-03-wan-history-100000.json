@@ -1,0 +1,3361 @@
+{
+  "schema": 1,
+  "stock": "ed6795f5515b4aee264535214e05400fa332f0e1",
+  "integrated": "b8bd741adaecc9a5a2874ee0d7c83933a8f73173",
+  "pairs": 30,
+  "rows": 100000,
+  "http": "HTTP/1.1 plaintext inside isolated veth pair",
+  "python": "3.12.16",
+  "postgres": "postgres (PostgreSQL) 16.16 (Ubuntu 16.16-1.pgdg24.04+1)",
+  "fixture": {
+    "all_rows": 100000,
+    "tenant_rows": 14139,
+    "foreign_rows": 14138
+  },
+  "calibration": {
+    "icmp_rtt_ms": [
+      100.0,
+      50.2,
+      50.3,
+      50.2,
+      50.2,
+      50.2,
+      50.2,
+      50.2,
+      50.2,
+      50.2,
+      50.2,
+      50.3
+    ],
+    "http_probe_bytes": 4194304,
+    "http_downlink_mbit_s": [
+      9.379,
+      9.57,
+      9.571
+    ]
+  },
+  "bodies": {
+    "stock/10/identity": {
+      "decoded_bytes": 4476,
+      "encoded_entity_bytes": 4476,
+      "decoded_sha256": "d8e81a1554e837eda162718009c4dbf1e7fa61f09e0edfbd91206ab96f687c96",
+      "vary": "Origin, Accept-Encoding",
+      "cache_control": ""
+    },
+    "stock/10/gzip": {
+      "decoded_bytes": 4476,
+      "encoded_entity_bytes": 486,
+      "decoded_sha256": "d8e81a1554e837eda162718009c4dbf1e7fa61f09e0edfbd91206ab96f687c96",
+      "vary": "Origin, Accept-Encoding",
+      "cache_control": ""
+    },
+    "stock/1000/identity": {
+      "decoded_bytes": 443716,
+      "encoded_entity_bytes": 443716,
+      "decoded_sha256": "89e33f6b868c74d4429ea664b098c6767a41734922c465ae29b77e840d4fc737",
+      "vary": "Origin, Accept-Encoding",
+      "cache_control": ""
+    },
+    "stock/1000/gzip": {
+      "decoded_bytes": 443716,
+      "encoded_entity_bytes": 14207,
+      "decoded_sha256": "89e33f6b868c74d4429ea664b098c6767a41734922c465ae29b77e840d4fc737",
+      "vary": "Origin, Accept-Encoding",
+      "cache_control": ""
+    },
+    "integrated/10/identity": {
+      "decoded_bytes": 4476,
+      "encoded_entity_bytes": 4476,
+      "decoded_sha256": "d8e81a1554e837eda162718009c4dbf1e7fa61f09e0edfbd91206ab96f687c96",
+      "vary": "Origin, Accept-Encoding",
+      "cache_control": "private, no-store"
+    },
+    "integrated/10/gzip": {
+      "decoded_bytes": 4476,
+      "encoded_entity_bytes": 486,
+      "decoded_sha256": "d8e81a1554e837eda162718009c4dbf1e7fa61f09e0edfbd91206ab96f687c96",
+      "vary": "Origin, Accept-Encoding",
+      "cache_control": "private, no-store"
+    },
+    "integrated/1000/identity": {
+      "decoded_bytes": 443716,
+      "encoded_entity_bytes": 443716,
+      "decoded_sha256": "89e33f6b868c74d4429ea664b098c6767a41734922c465ae29b77e840d4fc737",
+      "vary": "Origin, Accept-Encoding",
+      "cache_control": "private, no-store"
+    },
+    "integrated/1000/gzip": {
+      "decoded_bytes": 443716,
+      "encoded_entity_bytes": 14207,
+      "decoded_sha256": "89e33f6b868c74d4429ea664b098c6767a41734922c465ae29b77e840d4fc737",
+      "vary": "Origin, Accept-Encoding",
+      "cache_control": "private, no-store"
+    }
+  },
+  "measurements": {
+    "stock/10/identity/fresh": {
+      "samples": [
+        {
+          "headers_ms": 200.004,
+          "remaining_body_ms": 3.644,
+          "total_ms": 203.648,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 198.871,
+          "remaining_body_ms": 3.677,
+          "total_ms": 202.548,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 201.623,
+          "remaining_body_ms": 3.618,
+          "total_ms": 205.241,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 202.315,
+          "remaining_body_ms": 3.62,
+          "total_ms": 205.935,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 201.641,
+          "remaining_body_ms": 3.59,
+          "total_ms": 205.231,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 200.949,
+          "remaining_body_ms": 3.464,
+          "total_ms": 204.413,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 201.646,
+          "remaining_body_ms": 3.627,
+          "total_ms": 205.273,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 201.186,
+          "remaining_body_ms": 3.51,
+          "total_ms": 204.696,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 202.016,
+          "remaining_body_ms": 3.513,
+          "total_ms": 205.529,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 201.934,
+          "remaining_body_ms": 3.662,
+          "total_ms": 205.596,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 202.158,
+          "remaining_body_ms": 3.62,
+          "total_ms": 205.778,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 201.551,
+          "remaining_body_ms": 3.644,
+          "total_ms": 205.195,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 201.327,
+          "remaining_body_ms": 3.634,
+          "total_ms": 204.961,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 200.287,
+          "remaining_body_ms": 3.669,
+          "total_ms": 203.956,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 202.704,
+          "remaining_body_ms": 3.66,
+          "total_ms": 206.364,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 200.291,
+          "remaining_body_ms": 3.669,
+          "total_ms": 203.96,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 201.032,
+          "remaining_body_ms": 3.637,
+          "total_ms": 204.669,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 200.395,
+          "remaining_body_ms": 3.472,
+          "total_ms": 203.867,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 201.544,
+          "remaining_body_ms": 3.667,
+          "total_ms": 205.211,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 200.538,
+          "remaining_body_ms": 3.642,
+          "total_ms": 204.181,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 201.784,
+          "remaining_body_ms": 3.612,
+          "total_ms": 205.396,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 201.025,
+          "remaining_body_ms": 3.631,
+          "total_ms": 204.656,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 201.344,
+          "remaining_body_ms": 3.665,
+          "total_ms": 205.009,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 200.191,
+          "remaining_body_ms": 3.774,
+          "total_ms": 203.965,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 202.072,
+          "remaining_body_ms": 3.648,
+          "total_ms": 205.721,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 200.885,
+          "remaining_body_ms": 3.652,
+          "total_ms": 204.536,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 200.81,
+          "remaining_body_ms": 3.679,
+          "total_ms": 204.49,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 200.76,
+          "remaining_body_ms": 3.644,
+          "total_ms": 204.404,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 201.395,
+          "remaining_body_ms": 3.645,
+          "total_ms": 205.039,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 200.619,
+          "remaining_body_ms": 3.542,
+          "total_ms": 204.161,
+          "encoded_entity_bytes": 4476
+        }
+      ],
+      "summary": {
+        "total_ms": {
+          "median_ms": 204.82850000000002,
+          "max_ms": 206.364,
+          "p95_ms": 205.935,
+          "p99_ms": null
+        },
+        "headers_ms": {
+          "median_ms": 201.25650000000002,
+          "max_ms": 202.704,
+          "p95_ms": 202.315,
+          "p99_ms": null
+        },
+        "remaining_body_ms": {
+          "median_ms": 3.643,
+          "max_ms": 3.774,
+          "p95_ms": 3.679,
+          "p99_ms": null
+        }
+      }
+    },
+    "integrated/10/identity/fresh": {
+      "samples": [
+        {
+          "headers_ms": 191.802,
+          "remaining_body_ms": 3.632,
+          "total_ms": 195.435,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 190.967,
+          "remaining_body_ms": 3.692,
+          "total_ms": 194.659,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 193.389,
+          "remaining_body_ms": 3.619,
+          "total_ms": 197.008,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 194.665,
+          "remaining_body_ms": 3.623,
+          "total_ms": 198.288,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 193.676,
+          "remaining_body_ms": 3.479,
+          "total_ms": 197.154,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 194.094,
+          "remaining_body_ms": 3.557,
+          "total_ms": 197.651,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 193.794,
+          "remaining_body_ms": 3.662,
+          "total_ms": 197.456,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 194.696,
+          "remaining_body_ms": 3.523,
+          "total_ms": 198.219,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 193.888,
+          "remaining_body_ms": 3.627,
+          "total_ms": 197.514,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 193.679,
+          "remaining_body_ms": 3.648,
+          "total_ms": 197.328,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 193.947,
+          "remaining_body_ms": 3.638,
+          "total_ms": 197.585,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 193.918,
+          "remaining_body_ms": 3.645,
+          "total_ms": 197.563,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 193.213,
+          "remaining_body_ms": 3.586,
+          "total_ms": 196.799,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 192.143,
+          "remaining_body_ms": 3.635,
+          "total_ms": 195.778,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 193.027,
+          "remaining_body_ms": 3.667,
+          "total_ms": 196.695,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 192.377,
+          "remaining_body_ms": 3.672,
+          "total_ms": 196.049,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 192.605,
+          "remaining_body_ms": 3.553,
+          "total_ms": 196.158,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 193.891,
+          "remaining_body_ms": 3.491,
+          "total_ms": 197.382,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 193.206,
+          "remaining_body_ms": 3.65,
+          "total_ms": 196.856,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 192.256,
+          "remaining_body_ms": 3.66,
+          "total_ms": 195.915,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 192.936,
+          "remaining_body_ms": 3.62,
+          "total_ms": 196.556,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 193.393,
+          "remaining_body_ms": 3.587,
+          "total_ms": 196.98,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 193.614,
+          "remaining_body_ms": 3.653,
+          "total_ms": 197.267,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 192.525,
+          "remaining_body_ms": 3.551,
+          "total_ms": 196.076,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 193.866,
+          "remaining_body_ms": 3.633,
+          "total_ms": 197.499,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 192.252,
+          "remaining_body_ms": 3.677,
+          "total_ms": 195.929,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 192.574,
+          "remaining_body_ms": 3.671,
+          "total_ms": 196.245,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 193.148,
+          "remaining_body_ms": 3.659,
+          "total_ms": 196.807,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 192.473,
+          "remaining_body_ms": 3.64,
+          "total_ms": 196.113,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 193.106,
+          "remaining_body_ms": 3.644,
+          "total_ms": 196.749,
+          "encoded_entity_bytes": 4476
+        }
+      ],
+      "summary": {
+        "total_ms": {
+          "median_ms": 196.8315,
+          "max_ms": 198.288,
+          "p95_ms": 198.219,
+          "p99_ms": null
+        },
+        "headers_ms": {
+          "median_ms": 193.2095,
+          "max_ms": 194.696,
+          "p95_ms": 194.665,
+          "p99_ms": null
+        },
+        "remaining_body_ms": {
+          "median_ms": 3.6365,
+          "max_ms": 3.692,
+          "p95_ms": 3.677,
+          "p99_ms": null
+        }
+      }
+    },
+    "integrated/10/identity/reused": {
+      "samples": [
+        {
+          "headers_ms": 141.182,
+          "remaining_body_ms": 3.671,
+          "total_ms": 144.854,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 142.038,
+          "remaining_body_ms": 3.64,
+          "total_ms": 145.678,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 142.841,
+          "remaining_body_ms": 3.623,
+          "total_ms": 146.465,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 144.207,
+          "remaining_body_ms": 3.593,
+          "total_ms": 147.801,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 143.067,
+          "remaining_body_ms": 3.533,
+          "total_ms": 146.6,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 143.722,
+          "remaining_body_ms": 3.462,
+          "total_ms": 147.185,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 142.341,
+          "remaining_body_ms": 3.614,
+          "total_ms": 145.956,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 143.248,
+          "remaining_body_ms": 3.487,
+          "total_ms": 146.735,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 143.477,
+          "remaining_body_ms": 3.61,
+          "total_ms": 147.087,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 142.986,
+          "remaining_body_ms": 3.535,
+          "total_ms": 146.52,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 143.613,
+          "remaining_body_ms": 3.645,
+          "total_ms": 147.258,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 145.995,
+          "remaining_body_ms": 3.646,
+          "total_ms": 149.64,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 142.452,
+          "remaining_body_ms": 3.685,
+          "total_ms": 146.137,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 141.867,
+          "remaining_body_ms": 3.631,
+          "total_ms": 145.498,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 141.998,
+          "remaining_body_ms": 3.653,
+          "total_ms": 145.65,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 142.08,
+          "remaining_body_ms": 3.666,
+          "total_ms": 145.746,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 141.817,
+          "remaining_body_ms": 3.502,
+          "total_ms": 145.319,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 141.621,
+          "remaining_body_ms": 3.656,
+          "total_ms": 145.277,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 142.243,
+          "remaining_body_ms": 3.671,
+          "total_ms": 145.913,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 141.743,
+          "remaining_body_ms": 3.672,
+          "total_ms": 145.415,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 142.277,
+          "remaining_body_ms": 3.672,
+          "total_ms": 145.948,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 142.35,
+          "remaining_body_ms": 3.496,
+          "total_ms": 145.845,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 142.196,
+          "remaining_body_ms": 3.626,
+          "total_ms": 145.822,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 141.591,
+          "remaining_body_ms": 3.532,
+          "total_ms": 145.123,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 143.198,
+          "remaining_body_ms": 3.637,
+          "total_ms": 146.835,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 141.608,
+          "remaining_body_ms": 3.682,
+          "total_ms": 145.29,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 143.082,
+          "remaining_body_ms": 3.619,
+          "total_ms": 146.701,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 142.23,
+          "remaining_body_ms": 3.607,
+          "total_ms": 145.837,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 141.805,
+          "remaining_body_ms": 3.635,
+          "total_ms": 145.44,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 141.994,
+          "remaining_body_ms": 3.648,
+          "total_ms": 145.641,
+          "encoded_entity_bytes": 4476
+        }
+      ],
+      "summary": {
+        "total_ms": {
+          "median_ms": 145.87900000000002,
+          "max_ms": 149.64,
+          "p95_ms": 147.801,
+          "p99_ms": null
+        },
+        "headers_ms": {
+          "median_ms": 142.26,
+          "max_ms": 145.995,
+          "p95_ms": 144.207,
+          "p99_ms": null
+        },
+        "remaining_body_ms": {
+          "median_ms": 3.633,
+          "max_ms": 3.685,
+          "p95_ms": 3.682,
+          "p99_ms": null
+        }
+      }
+    },
+    "stock/10/identity/reused": {
+      "samples": [
+        {
+          "headers_ms": 149.27,
+          "remaining_body_ms": 3.885,
+          "total_ms": 153.155,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 151.328,
+          "remaining_body_ms": 3.666,
+          "total_ms": 154.993,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 149.806,
+          "remaining_body_ms": 3.668,
+          "total_ms": 153.474,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 152.176,
+          "remaining_body_ms": 3.63,
+          "total_ms": 155.806,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 150.595,
+          "remaining_body_ms": 3.514,
+          "total_ms": 154.109,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 150.251,
+          "remaining_body_ms": 3.653,
+          "total_ms": 153.905,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 150.027,
+          "remaining_body_ms": 3.648,
+          "total_ms": 153.675,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 151.0,
+          "remaining_body_ms": 3.585,
+          "total_ms": 154.585,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 151.157,
+          "remaining_body_ms": 3.635,
+          "total_ms": 154.793,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 151.498,
+          "remaining_body_ms": 3.6,
+          "total_ms": 155.098,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 152.024,
+          "remaining_body_ms": 3.497,
+          "total_ms": 155.521,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 150.552,
+          "remaining_body_ms": 3.645,
+          "total_ms": 154.197,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 150.588,
+          "remaining_body_ms": 3.625,
+          "total_ms": 154.213,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 149.516,
+          "remaining_body_ms": 3.637,
+          "total_ms": 153.153,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 150.222,
+          "remaining_body_ms": 3.595,
+          "total_ms": 153.818,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 149.207,
+          "remaining_body_ms": 3.631,
+          "total_ms": 152.838,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 151.092,
+          "remaining_body_ms": 3.54,
+          "total_ms": 154.632,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 150.014,
+          "remaining_body_ms": 3.677,
+          "total_ms": 153.691,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 149.262,
+          "remaining_body_ms": 3.678,
+          "total_ms": 152.939,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 148.731,
+          "remaining_body_ms": 3.668,
+          "total_ms": 152.399,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 149.722,
+          "remaining_body_ms": 3.66,
+          "total_ms": 153.381,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 150.777,
+          "remaining_body_ms": 3.534,
+          "total_ms": 154.31,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 149.785,
+          "remaining_body_ms": 3.657,
+          "total_ms": 153.442,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 149.485,
+          "remaining_body_ms": 3.65,
+          "total_ms": 153.134,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 151.107,
+          "remaining_body_ms": 3.728,
+          "total_ms": 154.834,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 150.458,
+          "remaining_body_ms": 3.701,
+          "total_ms": 154.158,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 148.876,
+          "remaining_body_ms": 3.678,
+          "total_ms": 152.555,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 150.056,
+          "remaining_body_ms": 3.664,
+          "total_ms": 153.72,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 149.962,
+          "remaining_body_ms": 3.611,
+          "total_ms": 153.573,
+          "encoded_entity_bytes": 4476
+        },
+        {
+          "headers_ms": 149.446,
+          "remaining_body_ms": 3.502,
+          "total_ms": 152.948,
+          "encoded_entity_bytes": 4476
+        }
+      ],
+      "summary": {
+        "total_ms": {
+          "median_ms": 153.769,
+          "max_ms": 155.806,
+          "p95_ms": 155.521,
+          "p99_ms": null
+        },
+        "headers_ms": {
+          "median_ms": 150.139,
+          "max_ms": 152.176,
+          "p95_ms": 152.024,
+          "p99_ms": null
+        },
+        "remaining_body_ms": {
+          "median_ms": 3.6465,
+          "max_ms": 3.885,
+          "p95_ms": 3.728,
+          "p99_ms": null
+        }
+      }
+    },
+    "stock/10/gzip/fresh": {
+      "samples": [
+        {
+          "headers_ms": 200.63,
+          "remaining_body_ms": 0.195,
+          "total_ms": 200.825,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 199.719,
+          "remaining_body_ms": 0.328,
+          "total_ms": 200.047,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 199.147,
+          "remaining_body_ms": 0.328,
+          "total_ms": 199.476,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 202.254,
+          "remaining_body_ms": 0.268,
+          "total_ms": 202.522,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 201.895,
+          "remaining_body_ms": 0.281,
+          "total_ms": 202.177,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 203.193,
+          "remaining_body_ms": 0.3,
+          "total_ms": 203.493,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 201.026,
+          "remaining_body_ms": 0.472,
+          "total_ms": 201.498,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 201.214,
+          "remaining_body_ms": 0.153,
+          "total_ms": 201.367,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 201.999,
+          "remaining_body_ms": 0.262,
+          "total_ms": 202.261,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 201.112,
+          "remaining_body_ms": 0.323,
+          "total_ms": 201.435,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 201.868,
+          "remaining_body_ms": 0.301,
+          "total_ms": 202.169,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 201.99,
+          "remaining_body_ms": 0.392,
+          "total_ms": 202.381,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 201.353,
+          "remaining_body_ms": 0.196,
+          "total_ms": 201.549,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 200.865,
+          "remaining_body_ms": 0.172,
+          "total_ms": 201.038,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 201.299,
+          "remaining_body_ms": 0.176,
+          "total_ms": 201.476,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 200.195,
+          "remaining_body_ms": 0.165,
+          "total_ms": 200.361,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 200.707,
+          "remaining_body_ms": 0.25,
+          "total_ms": 200.957,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 200.366,
+          "remaining_body_ms": 0.312,
+          "total_ms": 200.678,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 200.747,
+          "remaining_body_ms": 0.279,
+          "total_ms": 201.026,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 200.42,
+          "remaining_body_ms": 0.332,
+          "total_ms": 200.752,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 201.935,
+          "remaining_body_ms": 0.267,
+          "total_ms": 202.203,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 200.568,
+          "remaining_body_ms": 0.309,
+          "total_ms": 200.877,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 200.367,
+          "remaining_body_ms": 0.304,
+          "total_ms": 200.672,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 200.447,
+          "remaining_body_ms": 0.044,
+          "total_ms": 200.491,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 201.733,
+          "remaining_body_ms": 0.287,
+          "total_ms": 202.02,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 201.065,
+          "remaining_body_ms": 0.308,
+          "total_ms": 201.373,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 200.394,
+          "remaining_body_ms": 0.337,
+          "total_ms": 200.731,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 201.491,
+          "remaining_body_ms": 0.301,
+          "total_ms": 201.792,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 200.973,
+          "remaining_body_ms": 0.145,
+          "total_ms": 201.118,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 201.079,
+          "remaining_body_ms": 0.313,
+          "total_ms": 201.392,
+          "encoded_entity_bytes": 486
+        }
+      ],
+      "summary": {
+        "total_ms": {
+          "median_ms": 201.37,
+          "max_ms": 203.493,
+          "p95_ms": 202.522,
+          "p99_ms": null
+        },
+        "headers_ms": {
+          "median_ms": 201.0455,
+          "max_ms": 203.193,
+          "p95_ms": 202.254,
+          "p99_ms": null
+        },
+        "remaining_body_ms": {
+          "median_ms": 0.2935,
+          "max_ms": 0.472,
+          "p95_ms": 0.392,
+          "p99_ms": null
+        }
+      }
+    },
+    "integrated/10/gzip/fresh": {
+      "samples": [
+        {
+          "headers_ms": 192.114,
+          "remaining_body_ms": 0.306,
+          "total_ms": 192.42,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 192.217,
+          "remaining_body_ms": 0.296,
+          "total_ms": 192.514,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 191.228,
+          "remaining_body_ms": 0.331,
+          "total_ms": 191.558,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 194.306,
+          "remaining_body_ms": 0.276,
+          "total_ms": 194.582,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 194.021,
+          "remaining_body_ms": 0.288,
+          "total_ms": 194.309,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 194.133,
+          "remaining_body_ms": 0.143,
+          "total_ms": 194.277,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 193.442,
+          "remaining_body_ms": 0.334,
+          "total_ms": 193.777,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 193.445,
+          "remaining_body_ms": 0.227,
+          "total_ms": 193.672,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 194.077,
+          "remaining_body_ms": 0.26,
+          "total_ms": 194.337,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 193.47,
+          "remaining_body_ms": 0.25,
+          "total_ms": 193.72,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 192.794,
+          "remaining_body_ms": 0.315,
+          "total_ms": 193.109,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 194.442,
+          "remaining_body_ms": 0.215,
+          "total_ms": 194.657,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 192.493,
+          "remaining_body_ms": 0.258,
+          "total_ms": 192.751,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 192.624,
+          "remaining_body_ms": 0.283,
+          "total_ms": 192.908,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 193.164,
+          "remaining_body_ms": 0.267,
+          "total_ms": 193.431,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 192.997,
+          "remaining_body_ms": 0.284,
+          "total_ms": 193.281,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 193.085,
+          "remaining_body_ms": 0.275,
+          "total_ms": 193.36,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 191.895,
+          "remaining_body_ms": 0.288,
+          "total_ms": 192.183,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 193.399,
+          "remaining_body_ms": 0.233,
+          "total_ms": 193.633,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 191.915,
+          "remaining_body_ms": 0.288,
+          "total_ms": 192.203,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 192.656,
+          "remaining_body_ms": 0.29,
+          "total_ms": 192.947,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 193.152,
+          "remaining_body_ms": 0.29,
+          "total_ms": 193.441,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 193.213,
+          "remaining_body_ms": 0.274,
+          "total_ms": 193.487,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 192.314,
+          "remaining_body_ms": 0.285,
+          "total_ms": 192.599,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 194.592,
+          "remaining_body_ms": 0.069,
+          "total_ms": 194.661,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 191.91,
+          "remaining_body_ms": 0.294,
+          "total_ms": 192.204,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 192.272,
+          "remaining_body_ms": 0.263,
+          "total_ms": 192.536,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 193.591,
+          "remaining_body_ms": 0.288,
+          "total_ms": 193.879,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 192.579,
+          "remaining_body_ms": 0.285,
+          "total_ms": 192.863,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 191.79,
+          "remaining_body_ms": 0.297,
+          "total_ms": 192.087,
+          "encoded_entity_bytes": 486
+        }
+      ],
+      "summary": {
+        "total_ms": {
+          "median_ms": 193.3205,
+          "max_ms": 194.661,
+          "p95_ms": 194.657,
+          "p99_ms": null
+        },
+        "headers_ms": {
+          "median_ms": 193.041,
+          "max_ms": 194.592,
+          "p95_ms": 194.442,
+          "p99_ms": null
+        },
+        "remaining_body_ms": {
+          "median_ms": 0.2845,
+          "max_ms": 0.334,
+          "p95_ms": 0.331,
+          "p99_ms": null
+        }
+      }
+    },
+    "integrated/10/gzip/reused": {
+      "samples": [
+        {
+          "headers_ms": 141.088,
+          "remaining_body_ms": 0.269,
+          "total_ms": 141.357,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 141.755,
+          "remaining_body_ms": 0.287,
+          "total_ms": 142.041,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 141.621,
+          "remaining_body_ms": 0.322,
+          "total_ms": 141.943,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 141.956,
+          "remaining_body_ms": 0.3,
+          "total_ms": 142.255,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 142.89,
+          "remaining_body_ms": 0.251,
+          "total_ms": 143.142,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 143.411,
+          "remaining_body_ms": 0.301,
+          "total_ms": 143.713,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 142.29,
+          "remaining_body_ms": 0.279,
+          "total_ms": 142.569,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 142.742,
+          "remaining_body_ms": 0.287,
+          "total_ms": 143.029,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 143.573,
+          "remaining_body_ms": 0.233,
+          "total_ms": 143.806,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 142.623,
+          "remaining_body_ms": 0.308,
+          "total_ms": 142.931,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 143.222,
+          "remaining_body_ms": 0.294,
+          "total_ms": 143.516,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 143.323,
+          "remaining_body_ms": 0.238,
+          "total_ms": 143.561,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 141.555,
+          "remaining_body_ms": 0.316,
+          "total_ms": 141.871,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 141.588,
+          "remaining_body_ms": 0.277,
+          "total_ms": 141.865,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 142.867,
+          "remaining_body_ms": 0.24,
+          "total_ms": 143.107,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 141.667,
+          "remaining_body_ms": 0.248,
+          "total_ms": 141.915,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 142.017,
+          "remaining_body_ms": 0.306,
+          "total_ms": 142.323,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 141.565,
+          "remaining_body_ms": 0.322,
+          "total_ms": 141.886,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 141.556,
+          "remaining_body_ms": 0.129,
+          "total_ms": 141.685,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 141.294,
+          "remaining_body_ms": 0.295,
+          "total_ms": 141.588,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 141.68,
+          "remaining_body_ms": 0.312,
+          "total_ms": 141.992,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 142.194,
+          "remaining_body_ms": 0.269,
+          "total_ms": 142.463,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 141.636,
+          "remaining_body_ms": 0.28,
+          "total_ms": 141.917,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 142.174,
+          "remaining_body_ms": 0.304,
+          "total_ms": 142.478,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 143.925,
+          "remaining_body_ms": 0.232,
+          "total_ms": 144.157,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 141.089,
+          "remaining_body_ms": 0.296,
+          "total_ms": 141.385,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 141.914,
+          "remaining_body_ms": 0.31,
+          "total_ms": 142.224,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 141.694,
+          "remaining_body_ms": 0.235,
+          "total_ms": 141.929,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 140.943,
+          "remaining_body_ms": 0.302,
+          "total_ms": 141.245,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 142.21,
+          "remaining_body_ms": 0.281,
+          "total_ms": 142.491,
+          "encoded_entity_bytes": 486
+        }
+      ],
+      "summary": {
+        "total_ms": {
+          "median_ms": 142.2395,
+          "max_ms": 144.157,
+          "p95_ms": 143.806,
+          "p99_ms": null
+        },
+        "headers_ms": {
+          "median_ms": 141.935,
+          "max_ms": 143.925,
+          "p95_ms": 143.573,
+          "p99_ms": null
+        },
+        "remaining_body_ms": {
+          "median_ms": 0.287,
+          "max_ms": 0.322,
+          "p95_ms": 0.322,
+          "p99_ms": null
+        }
+      }
+    },
+    "stock/10/gzip/reused": {
+      "samples": [
+        {
+          "headers_ms": 148.982,
+          "remaining_body_ms": 0.397,
+          "total_ms": 149.379,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 149.489,
+          "remaining_body_ms": 0.301,
+          "total_ms": 149.79,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 148.957,
+          "remaining_body_ms": 0.308,
+          "total_ms": 149.265,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 149.263,
+          "remaining_body_ms": 0.305,
+          "total_ms": 149.568,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 151.144,
+          "remaining_body_ms": 0.283,
+          "total_ms": 151.427,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 151.247,
+          "remaining_body_ms": 0.301,
+          "total_ms": 151.548,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 149.875,
+          "remaining_body_ms": 0.296,
+          "total_ms": 150.171,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 150.241,
+          "remaining_body_ms": 0.272,
+          "total_ms": 150.512,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 151.576,
+          "remaining_body_ms": 0.23,
+          "total_ms": 151.805,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 150.613,
+          "remaining_body_ms": 0.279,
+          "total_ms": 150.892,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 150.752,
+          "remaining_body_ms": 0.316,
+          "total_ms": 151.068,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 151.388,
+          "remaining_body_ms": 0.259,
+          "total_ms": 151.647,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 150.694,
+          "remaining_body_ms": 0.26,
+          "total_ms": 150.954,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 148.869,
+          "remaining_body_ms": 0.294,
+          "total_ms": 149.163,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 150.537,
+          "remaining_body_ms": 0.263,
+          "total_ms": 150.8,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 149.494,
+          "remaining_body_ms": 0.274,
+          "total_ms": 149.768,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 150.632,
+          "remaining_body_ms": 0.152,
+          "total_ms": 150.783,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 149.424,
+          "remaining_body_ms": 0.308,
+          "total_ms": 149.732,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 149.533,
+          "remaining_body_ms": 0.286,
+          "total_ms": 149.82,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 148.971,
+          "remaining_body_ms": 0.33,
+          "total_ms": 149.301,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 149.184,
+          "remaining_body_ms": 0.326,
+          "total_ms": 149.51,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 150.041,
+          "remaining_body_ms": 0.281,
+          "total_ms": 150.322,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 150.37,
+          "remaining_body_ms": 0.262,
+          "total_ms": 150.632,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 149.987,
+          "remaining_body_ms": 0.28,
+          "total_ms": 150.267,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 151.338,
+          "remaining_body_ms": 0.257,
+          "total_ms": 151.595,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 149.823,
+          "remaining_body_ms": 0.304,
+          "total_ms": 150.127,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 149.878,
+          "remaining_body_ms": 0.254,
+          "total_ms": 150.132,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 149.419,
+          "remaining_body_ms": 0.26,
+          "total_ms": 149.679,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 149.762,
+          "remaining_body_ms": 0.188,
+          "total_ms": 149.95,
+          "encoded_entity_bytes": 486
+        },
+        {
+          "headers_ms": 149.449,
+          "remaining_body_ms": 0.307,
+          "total_ms": 149.756,
+          "encoded_entity_bytes": 486
+        }
+      ],
+      "summary": {
+        "total_ms": {
+          "median_ms": 150.1515,
+          "max_ms": 151.805,
+          "p95_ms": 151.647,
+          "p99_ms": null
+        },
+        "headers_ms": {
+          "median_ms": 149.8765,
+          "max_ms": 151.576,
+          "p95_ms": 151.388,
+          "p99_ms": null
+        },
+        "remaining_body_ms": {
+          "median_ms": 0.28200000000000003,
+          "max_ms": 0.397,
+          "p95_ms": 0.33,
+          "p99_ms": null
+        }
+      }
+    },
+    "stock/1000/identity/fresh": {
+      "samples": [
+        {
+          "headers_ms": 590.015,
+          "remaining_body_ms": 442.447,
+          "total_ms": 1032.462,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 604.692,
+          "remaining_body_ms": 442.868,
+          "total_ms": 1047.56,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 586.715,
+          "remaining_body_ms": 442.654,
+          "total_ms": 1029.37,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 589.25,
+          "remaining_body_ms": 442.72,
+          "total_ms": 1031.969,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 607.225,
+          "remaining_body_ms": 442.716,
+          "total_ms": 1049.941,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 605.775,
+          "remaining_body_ms": 442.738,
+          "total_ms": 1048.514,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 592.048,
+          "remaining_body_ms": 442.573,
+          "total_ms": 1034.621,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 611.229,
+          "remaining_body_ms": 442.599,
+          "total_ms": 1053.828,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 611.254,
+          "remaining_body_ms": 442.646,
+          "total_ms": 1053.9,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 608.533,
+          "remaining_body_ms": 442.675,
+          "total_ms": 1051.208,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 591.033,
+          "remaining_body_ms": 442.683,
+          "total_ms": 1033.716,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 590.559,
+          "remaining_body_ms": 442.643,
+          "total_ms": 1033.202,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 610.08,
+          "remaining_body_ms": 442.83,
+          "total_ms": 1052.91,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 612.139,
+          "remaining_body_ms": 442.828,
+          "total_ms": 1054.968,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 589.958,
+          "remaining_body_ms": 442.742,
+          "total_ms": 1032.7,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 590.817,
+          "remaining_body_ms": 442.516,
+          "total_ms": 1033.333,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 610.082,
+          "remaining_body_ms": 442.521,
+          "total_ms": 1052.603,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 591.75,
+          "remaining_body_ms": 442.64,
+          "total_ms": 1034.39,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 589.408,
+          "remaining_body_ms": 442.474,
+          "total_ms": 1031.881,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 606.852,
+          "remaining_body_ms": 442.691,
+          "total_ms": 1049.543,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 589.709,
+          "remaining_body_ms": 442.775,
+          "total_ms": 1032.484,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 591.137,
+          "remaining_body_ms": 442.468,
+          "total_ms": 1033.605,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 606.519,
+          "remaining_body_ms": 442.706,
+          "total_ms": 1049.225,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 588.915,
+          "remaining_body_ms": 442.685,
+          "total_ms": 1031.6,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 591.588,
+          "remaining_body_ms": 442.748,
+          "total_ms": 1034.335,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 587.73,
+          "remaining_body_ms": 442.636,
+          "total_ms": 1030.366,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 606.368,
+          "remaining_body_ms": 442.57,
+          "total_ms": 1048.938,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 610.359,
+          "remaining_body_ms": 442.673,
+          "total_ms": 1053.032,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 588.051,
+          "remaining_body_ms": 442.678,
+          "total_ms": 1030.728,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 589.469,
+          "remaining_body_ms": 442.595,
+          "total_ms": 1032.063,
+          "encoded_entity_bytes": 443716
+        }
+      ],
+      "summary": {
+        "total_ms": {
+          "median_ms": 1034.3625000000002,
+          "max_ms": 1054.968,
+          "p95_ms": 1053.9,
+          "p99_ms": null
+        },
+        "headers_ms": {
+          "median_ms": 591.669,
+          "max_ms": 612.139,
+          "p95_ms": 611.254,
+          "p99_ms": null
+        },
+        "remaining_body_ms": {
+          "median_ms": 442.674,
+          "max_ms": 442.868,
+          "p95_ms": 442.83,
+          "p99_ms": null
+        }
+      }
+    },
+    "integrated/1000/identity/fresh": {
+      "samples": [
+        {
+          "headers_ms": 228.918,
+          "remaining_body_ms": 442.685,
+          "total_ms": 671.603,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 227.622,
+          "remaining_body_ms": 442.653,
+          "total_ms": 670.276,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 229.199,
+          "remaining_body_ms": 442.722,
+          "total_ms": 671.921,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 228.013,
+          "remaining_body_ms": 442.71,
+          "total_ms": 670.723,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 229.443,
+          "remaining_body_ms": 442.687,
+          "total_ms": 672.13,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 229.223,
+          "remaining_body_ms": 442.478,
+          "total_ms": 671.701,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 229.638,
+          "remaining_body_ms": 442.62,
+          "total_ms": 672.258,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 229.455,
+          "remaining_body_ms": 442.592,
+          "total_ms": 672.047,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 229.975,
+          "remaining_body_ms": 442.683,
+          "total_ms": 672.658,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 228.803,
+          "remaining_body_ms": 442.621,
+          "total_ms": 671.425,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 229.31,
+          "remaining_body_ms": 442.666,
+          "total_ms": 671.976,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 229.549,
+          "remaining_body_ms": 442.63,
+          "total_ms": 672.179,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 229.811,
+          "remaining_body_ms": 442.619,
+          "total_ms": 672.43,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 226.575,
+          "remaining_body_ms": 442.832,
+          "total_ms": 669.408,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 229.769,
+          "remaining_body_ms": 442.784,
+          "total_ms": 672.552,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 244.263,
+          "remaining_body_ms": 442.588,
+          "total_ms": 686.851,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 229.218,
+          "remaining_body_ms": 442.579,
+          "total_ms": 671.798,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 227.457,
+          "remaining_body_ms": 442.814,
+          "total_ms": 670.271,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 247.19,
+          "remaining_body_ms": 442.663,
+          "total_ms": 689.852,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 226.782,
+          "remaining_body_ms": 442.65,
+          "total_ms": 669.432,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 229.36,
+          "remaining_body_ms": 442.485,
+          "total_ms": 671.845,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 229.039,
+          "remaining_body_ms": 442.661,
+          "total_ms": 671.7,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 229.016,
+          "remaining_body_ms": 442.676,
+          "total_ms": 671.692,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 228.049,
+          "remaining_body_ms": 442.682,
+          "total_ms": 670.731,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 229.298,
+          "remaining_body_ms": 442.826,
+          "total_ms": 672.124,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 225.666,
+          "remaining_body_ms": 442.719,
+          "total_ms": 668.385,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 229.208,
+          "remaining_body_ms": 442.815,
+          "total_ms": 672.023,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 228.148,
+          "remaining_body_ms": 442.675,
+          "total_ms": 670.823,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 229.04,
+          "remaining_body_ms": 442.697,
+          "total_ms": 671.736,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 227.538,
+          "remaining_body_ms": 442.651,
+          "total_ms": 670.19,
+          "encoded_entity_bytes": 443716
+        }
+      ],
+      "summary": {
+        "total_ms": {
+          "median_ms": 671.767,
+          "max_ms": 689.852,
+          "p95_ms": 686.851,
+          "p99_ms": null
+        },
+        "headers_ms": {
+          "median_ms": 229.20350000000002,
+          "max_ms": 247.19,
+          "p95_ms": 244.263,
+          "p99_ms": null
+        },
+        "remaining_body_ms": {
+          "median_ms": 442.6705,
+          "max_ms": 442.832,
+          "p95_ms": 442.826,
+          "p99_ms": null
+        }
+      }
+    },
+    "integrated/1000/identity/reused": {
+      "samples": [
+        {
+          "headers_ms": 178.619,
+          "remaining_body_ms": 442.691,
+          "total_ms": 621.31,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 178.427,
+          "remaining_body_ms": 442.741,
+          "total_ms": 621.167,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 179.202,
+          "remaining_body_ms": 442.678,
+          "total_ms": 621.88,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 179.084,
+          "remaining_body_ms": 442.658,
+          "total_ms": 621.743,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 194.888,
+          "remaining_body_ms": 442.699,
+          "total_ms": 637.587,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 179.403,
+          "remaining_body_ms": 442.668,
+          "total_ms": 622.071,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 179.195,
+          "remaining_body_ms": 442.824,
+          "total_ms": 622.018,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 178.885,
+          "remaining_body_ms": 442.678,
+          "total_ms": 621.564,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 179.675,
+          "remaining_body_ms": 442.675,
+          "total_ms": 622.35,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 178.444,
+          "remaining_body_ms": 442.652,
+          "total_ms": 621.096,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 178.818,
+          "remaining_body_ms": 442.855,
+          "total_ms": 621.673,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 178.838,
+          "remaining_body_ms": 442.833,
+          "total_ms": 621.671,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 179.375,
+          "remaining_body_ms": 442.673,
+          "total_ms": 622.048,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 179.013,
+          "remaining_body_ms": 442.744,
+          "total_ms": 621.757,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 179.267,
+          "remaining_body_ms": 442.719,
+          "total_ms": 621.986,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 179.868,
+          "remaining_body_ms": 442.56,
+          "total_ms": 622.428,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 178.889,
+          "remaining_body_ms": 442.698,
+          "total_ms": 621.587,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 178.973,
+          "remaining_body_ms": 442.606,
+          "total_ms": 621.579,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 179.264,
+          "remaining_body_ms": 442.668,
+          "total_ms": 621.932,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 180.579,
+          "remaining_body_ms": 442.668,
+          "total_ms": 623.247,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 178.584,
+          "remaining_body_ms": 442.483,
+          "total_ms": 621.067,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 178.821,
+          "remaining_body_ms": 442.668,
+          "total_ms": 621.489,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 178.519,
+          "remaining_body_ms": 442.733,
+          "total_ms": 621.253,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 195.638,
+          "remaining_body_ms": 442.708,
+          "total_ms": 638.346,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 179.14,
+          "remaining_body_ms": 442.755,
+          "total_ms": 621.895,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 178.621,
+          "remaining_body_ms": 442.794,
+          "total_ms": 621.415,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 194.455,
+          "remaining_body_ms": 442.653,
+          "total_ms": 637.108,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 178.993,
+          "remaining_body_ms": 442.671,
+          "total_ms": 621.664,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 179.206,
+          "remaining_body_ms": 442.645,
+          "total_ms": 621.851,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 195.749,
+          "remaining_body_ms": 442.711,
+          "total_ms": 638.46,
+          "encoded_entity_bytes": 443716
+        }
+      ],
+      "summary": {
+        "total_ms": {
+          "median_ms": 621.804,
+          "max_ms": 638.46,
+          "p95_ms": 638.346,
+          "p99_ms": null
+        },
+        "headers_ms": {
+          "median_ms": 179.112,
+          "max_ms": 195.749,
+          "p95_ms": 195.638,
+          "p99_ms": null
+        },
+        "remaining_body_ms": {
+          "median_ms": 442.678,
+          "max_ms": 442.855,
+          "p95_ms": 442.833,
+          "p99_ms": null
+        }
+      }
+    },
+    "stock/1000/identity/reused": {
+      "samples": [
+        {
+          "headers_ms": 540.715,
+          "remaining_body_ms": 442.718,
+          "total_ms": 983.433,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 530.63,
+          "remaining_body_ms": 442.585,
+          "total_ms": 973.215,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 559.502,
+          "remaining_body_ms": 442.793,
+          "total_ms": 1002.295,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 565.053,
+          "remaining_body_ms": 446.823,
+          "total_ms": 1011.876,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 540.574,
+          "remaining_body_ms": 442.698,
+          "total_ms": 983.272,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 561.627,
+          "remaining_body_ms": 446.047,
+          "total_ms": 1007.675,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 562.14,
+          "remaining_body_ms": 442.849,
+          "total_ms": 1004.988,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 543.892,
+          "remaining_body_ms": 445.972,
+          "total_ms": 989.864,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 543.368,
+          "remaining_body_ms": 442.703,
+          "total_ms": 986.071,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 542.879,
+          "remaining_body_ms": 446.282,
+          "total_ms": 989.162,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 557.636,
+          "remaining_body_ms": 442.733,
+          "total_ms": 1000.369,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 540.954,
+          "remaining_body_ms": 446.983,
+          "total_ms": 987.937,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 540.928,
+          "remaining_body_ms": 442.687,
+          "total_ms": 983.615,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 539.577,
+          "remaining_body_ms": 447.141,
+          "total_ms": 986.718,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 540.586,
+          "remaining_body_ms": 442.658,
+          "total_ms": 983.244,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 559.744,
+          "remaining_body_ms": 446.269,
+          "total_ms": 1006.012,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 539.51,
+          "remaining_body_ms": 442.53,
+          "total_ms": 982.04,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 560.285,
+          "remaining_body_ms": 446.636,
+          "total_ms": 1006.921,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 540.246,
+          "remaining_body_ms": 442.705,
+          "total_ms": 982.951,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 538.492,
+          "remaining_body_ms": 446.225,
+          "total_ms": 984.717,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 555.885,
+          "remaining_body_ms": 442.684,
+          "total_ms": 998.569,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 542.426,
+          "remaining_body_ms": 446.436,
+          "total_ms": 988.861,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 540.242,
+          "remaining_body_ms": 442.778,
+          "total_ms": 983.02,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 552.621,
+          "remaining_body_ms": 446.335,
+          "total_ms": 998.956,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 560.352,
+          "remaining_body_ms": 442.685,
+          "total_ms": 1003.037,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 552.937,
+          "remaining_body_ms": 445.91,
+          "total_ms": 998.847,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 538.571,
+          "remaining_body_ms": 442.763,
+          "total_ms": 981.334,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 538.442,
+          "remaining_body_ms": 446.282,
+          "total_ms": 984.724,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 557.844,
+          "remaining_body_ms": 442.856,
+          "total_ms": 1000.7,
+          "encoded_entity_bytes": 443716
+        },
+        {
+          "headers_ms": 537.861,
+          "remaining_body_ms": 446.901,
+          "total_ms": 984.761,
+          "encoded_entity_bytes": 443716
+        }
+      ],
+      "summary": {
+        "total_ms": {
+          "median_ms": 988.399,
+          "max_ms": 1011.876,
+          "p95_ms": 1007.675,
+          "p99_ms": null
+        },
+        "headers_ms": {
+          "median_ms": 542.6525,
+          "max_ms": 565.053,
+          "p95_ms": 562.14,
+          "p99_ms": null
+        },
+        "remaining_body_ms": {
+          "median_ms": 442.85249999999996,
+          "max_ms": 447.141,
+          "p95_ms": 446.983,
+          "p99_ms": null
+        }
+      }
+    },
+    "stock/1000/gzip/fresh": {
+      "samples": [
+        {
+          "headers_ms": 608.767,
+          "remaining_body_ms": 50.995,
+          "total_ms": 659.763,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 613.436,
+          "remaining_body_ms": 51.007,
+          "total_ms": 664.443,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 592.575,
+          "remaining_body_ms": 51.009,
+          "total_ms": 643.584,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 591.638,
+          "remaining_body_ms": 51.061,
+          "total_ms": 642.699,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 606.735,
+          "remaining_body_ms": 51.008,
+          "total_ms": 657.743,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 588.491,
+          "remaining_body_ms": 50.93,
+          "total_ms": 639.421,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 593.332,
+          "remaining_body_ms": 51.012,
+          "total_ms": 644.344,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 595.652,
+          "remaining_body_ms": 50.976,
+          "total_ms": 646.628,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 614.497,
+          "remaining_body_ms": 50.96,
+          "total_ms": 665.457,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 594.218,
+          "remaining_body_ms": 50.993,
+          "total_ms": 645.211,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 594.06,
+          "remaining_body_ms": 51.021,
+          "total_ms": 645.08,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 613.493,
+          "remaining_body_ms": 51.009,
+          "total_ms": 664.502,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 615.214,
+          "remaining_body_ms": 51.042,
+          "total_ms": 666.256,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 611.028,
+          "remaining_body_ms": 51.04,
+          "total_ms": 662.068,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 595.551,
+          "remaining_body_ms": 50.978,
+          "total_ms": 646.529,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 590.578,
+          "remaining_body_ms": 51.001,
+          "total_ms": 641.579,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 591.21,
+          "remaining_body_ms": 51.088,
+          "total_ms": 642.298,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 591.972,
+          "remaining_body_ms": 51.016,
+          "total_ms": 642.989,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 606.1,
+          "remaining_body_ms": 51.028,
+          "total_ms": 657.128,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 608.689,
+          "remaining_body_ms": 50.981,
+          "total_ms": 659.67,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 591.694,
+          "remaining_body_ms": 51.031,
+          "total_ms": 642.725,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 613.421,
+          "remaining_body_ms": 50.955,
+          "total_ms": 664.376,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 609.137,
+          "remaining_body_ms": 50.997,
+          "total_ms": 660.135,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 594.216,
+          "remaining_body_ms": 51.057,
+          "total_ms": 645.273,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 592.065,
+          "remaining_body_ms": 50.981,
+          "total_ms": 643.046,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 593.459,
+          "remaining_body_ms": 51.024,
+          "total_ms": 644.482,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 609.604,
+          "remaining_body_ms": 50.928,
+          "total_ms": 660.532,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 590.964,
+          "remaining_body_ms": 51.023,
+          "total_ms": 641.987,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 591.623,
+          "remaining_body_ms": 50.874,
+          "total_ms": 642.497,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 589.534,
+          "remaining_body_ms": 50.969,
+          "total_ms": 640.503,
+          "encoded_entity_bytes": 14207
+        }
+      ],
+      "summary": {
+        "total_ms": {
+          "median_ms": 645.242,
+          "max_ms": 666.256,
+          "p95_ms": 665.457,
+          "p99_ms": null
+        },
+        "headers_ms": {
+          "median_ms": 594.217,
+          "max_ms": 615.214,
+          "p95_ms": 614.497,
+          "p99_ms": null
+        },
+        "remaining_body_ms": {
+          "median_ms": 51.0075,
+          "max_ms": 51.088,
+          "p95_ms": 51.061,
+          "p99_ms": null
+        }
+      }
+    },
+    "integrated/1000/gzip/fresh": {
+      "samples": [
+        {
+          "headers_ms": 230.72,
+          "remaining_body_ms": 51.045,
+          "total_ms": 281.764,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 247.931,
+          "remaining_body_ms": 51.026,
+          "total_ms": 298.956,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 232.019,
+          "remaining_body_ms": 51.005,
+          "total_ms": 283.024,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 231.406,
+          "remaining_body_ms": 51.027,
+          "total_ms": 282.432,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 231.593,
+          "remaining_body_ms": 51.002,
+          "total_ms": 282.595,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 233.259,
+          "remaining_body_ms": 51.018,
+          "total_ms": 284.277,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 231.839,
+          "remaining_body_ms": 51.056,
+          "total_ms": 282.895,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 231.761,
+          "remaining_body_ms": 51.052,
+          "total_ms": 282.813,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 231.377,
+          "remaining_body_ms": 51.054,
+          "total_ms": 282.432,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 231.261,
+          "remaining_body_ms": 51.073,
+          "total_ms": 282.334,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 231.606,
+          "remaining_body_ms": 50.969,
+          "total_ms": 282.575,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 231.58,
+          "remaining_body_ms": 50.951,
+          "total_ms": 282.531,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 247.554,
+          "remaining_body_ms": 51.068,
+          "total_ms": 298.622,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 231.322,
+          "remaining_body_ms": 51.007,
+          "total_ms": 282.329,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 231.638,
+          "remaining_body_ms": 50.986,
+          "total_ms": 282.625,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 231.729,
+          "remaining_body_ms": 50.979,
+          "total_ms": 282.708,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 230.981,
+          "remaining_body_ms": 50.992,
+          "total_ms": 281.973,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 230.564,
+          "remaining_body_ms": 51.017,
+          "total_ms": 281.581,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 230.066,
+          "remaining_body_ms": 50.994,
+          "total_ms": 281.06,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 230.562,
+          "remaining_body_ms": 51.02,
+          "total_ms": 281.583,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 231.393,
+          "remaining_body_ms": 51.025,
+          "total_ms": 282.418,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 231.822,
+          "remaining_body_ms": 51.046,
+          "total_ms": 282.868,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 230.618,
+          "remaining_body_ms": 51.016,
+          "total_ms": 281.634,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 231.278,
+          "remaining_body_ms": 50.966,
+          "total_ms": 282.244,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 230.443,
+          "remaining_body_ms": 50.985,
+          "total_ms": 281.428,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 231.629,
+          "remaining_body_ms": 51.024,
+          "total_ms": 282.653,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 230.197,
+          "remaining_body_ms": 51.037,
+          "total_ms": 281.234,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 230.402,
+          "remaining_body_ms": 50.97,
+          "total_ms": 281.372,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 230.62,
+          "remaining_body_ms": 51.064,
+          "total_ms": 281.684,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 230.218,
+          "remaining_body_ms": 50.993,
+          "total_ms": 281.211,
+          "encoded_entity_bytes": 14207
+        }
+      ],
+      "summary": {
+        "total_ms": {
+          "median_ms": 282.425,
+          "max_ms": 298.956,
+          "p95_ms": 298.622,
+          "p99_ms": null
+        },
+        "headers_ms": {
+          "median_ms": 231.385,
+          "max_ms": 247.931,
+          "p95_ms": 247.554,
+          "p99_ms": null
+        },
+        "remaining_body_ms": {
+          "median_ms": 51.0175,
+          "max_ms": 51.073,
+          "p95_ms": 51.068,
+          "p99_ms": null
+        }
+      }
+    },
+    "integrated/1000/gzip/reused": {
+      "samples": [
+        {
+          "headers_ms": 179.215,
+          "remaining_body_ms": 51.01,
+          "total_ms": 230.224,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 180.321,
+          "remaining_body_ms": 11.734,
+          "total_ms": 192.055,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 179.572,
+          "remaining_body_ms": 51.015,
+          "total_ms": 230.587,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 180.987,
+          "remaining_body_ms": 11.71,
+          "total_ms": 192.697,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 179.874,
+          "remaining_body_ms": 50.948,
+          "total_ms": 230.822,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 181.347,
+          "remaining_body_ms": 11.626,
+          "total_ms": 192.973,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 180.759,
+          "remaining_body_ms": 50.965,
+          "total_ms": 231.725,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 198.534,
+          "remaining_body_ms": 50.976,
+          "total_ms": 249.51,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 181.155,
+          "remaining_body_ms": 50.945,
+          "total_ms": 232.101,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 198.279,
+          "remaining_body_ms": 11.809,
+          "total_ms": 210.088,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 181.394,
+          "remaining_body_ms": 50.973,
+          "total_ms": 232.367,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 181.49,
+          "remaining_body_ms": 11.791,
+          "total_ms": 193.28,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 180.55,
+          "remaining_body_ms": 50.951,
+          "total_ms": 231.501,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 180.808,
+          "remaining_body_ms": 11.761,
+          "total_ms": 192.569,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 180.837,
+          "remaining_body_ms": 50.994,
+          "total_ms": 231.831,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 180.796,
+          "remaining_body_ms": 11.662,
+          "total_ms": 192.458,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 181.037,
+          "remaining_body_ms": 50.95,
+          "total_ms": 231.988,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 180.762,
+          "remaining_body_ms": 11.725,
+          "total_ms": 192.487,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 180.166,
+          "remaining_body_ms": 51.04,
+          "total_ms": 231.206,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 180.208,
+          "remaining_body_ms": 11.739,
+          "total_ms": 191.947,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 197.057,
+          "remaining_body_ms": 51.043,
+          "total_ms": 248.1,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 181.858,
+          "remaining_body_ms": 11.713,
+          "total_ms": 193.572,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 179.309,
+          "remaining_body_ms": 51.068,
+          "total_ms": 230.377,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 180.263,
+          "remaining_body_ms": 11.827,
+          "total_ms": 192.09,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 179.449,
+          "remaining_body_ms": 51.011,
+          "total_ms": 230.46,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 180.628,
+          "remaining_body_ms": 11.763,
+          "total_ms": 192.391,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 178.326,
+          "remaining_body_ms": 51.04,
+          "total_ms": 229.366,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 180.441,
+          "remaining_body_ms": 11.759,
+          "total_ms": 192.199,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 179.759,
+          "remaining_body_ms": 51.092,
+          "total_ms": 230.851,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 180.401,
+          "remaining_body_ms": 11.737,
+          "total_ms": 192.138,
+          "encoded_entity_bytes": 14207
+        }
+      ],
+      "summary": {
+        "total_ms": {
+          "median_ms": 229.79500000000002,
+          "max_ms": 249.51,
+          "p95_ms": 248.1,
+          "p99_ms": null
+        },
+        "headers_ms": {
+          "median_ms": 180.69349999999997,
+          "max_ms": 198.534,
+          "p95_ms": 198.279,
+          "p99_ms": null
+        },
+        "remaining_body_ms": {
+          "median_ms": 50.9465,
+          "max_ms": 51.092,
+          "p95_ms": 51.068,
+          "p99_ms": null
+        }
+      }
+    },
+    "stock/1000/gzip/reused": {
+      "samples": [
+        {
+          "headers_ms": 544.511,
+          "remaining_body_ms": 51.105,
+          "total_ms": 595.616,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 536.308,
+          "remaining_body_ms": 50.977,
+          "total_ms": 587.285,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 555.589,
+          "remaining_body_ms": 51.023,
+          "total_ms": 606.612,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 545.781,
+          "remaining_body_ms": 51.032,
+          "total_ms": 596.813,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 541.825,
+          "remaining_body_ms": 50.933,
+          "total_ms": 592.758,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 542.125,
+          "remaining_body_ms": 51.11,
+          "total_ms": 593.234,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 560.788,
+          "remaining_body_ms": 50.95,
+          "total_ms": 611.738,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 546.197,
+          "remaining_body_ms": 11.763,
+          "total_ms": 557.961,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 543.136,
+          "remaining_body_ms": 50.965,
+          "total_ms": 594.1,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 559.112,
+          "remaining_body_ms": 51.025,
+          "total_ms": 610.138,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 564.853,
+          "remaining_body_ms": 11.647,
+          "total_ms": 576.5,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 544.092,
+          "remaining_body_ms": 51.023,
+          "total_ms": 595.115,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 542.514,
+          "remaining_body_ms": 11.798,
+          "total_ms": 554.311,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 543.176,
+          "remaining_body_ms": 51.025,
+          "total_ms": 594.201,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 564.769,
+          "remaining_body_ms": 51.04,
+          "total_ms": 615.809,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 559.884,
+          "remaining_body_ms": 11.856,
+          "total_ms": 571.74,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 555.502,
+          "remaining_body_ms": 11.813,
+          "total_ms": 567.316,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 563.118,
+          "remaining_body_ms": 50.878,
+          "total_ms": 613.997,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 538.275,
+          "remaining_body_ms": 11.753,
+          "total_ms": 550.028,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 540.933,
+          "remaining_body_ms": 51.041,
+          "total_ms": 591.974,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 558.672,
+          "remaining_body_ms": 11.718,
+          "total_ms": 570.389,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 541.9,
+          "remaining_body_ms": 51.052,
+          "total_ms": 592.953,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 540.237,
+          "remaining_body_ms": 51.039,
+          "total_ms": 591.276,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 561.996,
+          "remaining_body_ms": 11.57,
+          "total_ms": 573.566,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 558.033,
+          "remaining_body_ms": 11.723,
+          "total_ms": 569.757,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 542.914,
+          "remaining_body_ms": 51.165,
+          "total_ms": 594.079,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 539.405,
+          "remaining_body_ms": 11.62,
+          "total_ms": 551.025,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 558.441,
+          "remaining_body_ms": 51.013,
+          "total_ms": 609.454,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 562.329,
+          "remaining_body_ms": 11.743,
+          "total_ms": 574.073,
+          "encoded_entity_bytes": 14207
+        },
+        {
+          "headers_ms": 560.924,
+          "remaining_body_ms": 51.061,
+          "total_ms": 611.985,
+          "encoded_entity_bytes": 14207
+        }
+      ],
+      "summary": {
+        "total_ms": {
+          "median_ms": 592.8555,
+          "max_ms": 615.809,
+          "p95_ms": 613.997,
+          "p99_ms": null
+        },
+        "headers_ms": {
+          "median_ms": 545.989,
+          "max_ms": 564.853,
+          "p95_ms": 564.769,
+          "p99_ms": null
+        },
+        "remaining_body_ms": {
+          "median_ms": 50.971000000000004,
+          "max_ms": 51.165,
+          "p95_ms": 51.11,
+          "p99_ms": null
+        }
+      }
+    }
+  }
+}
