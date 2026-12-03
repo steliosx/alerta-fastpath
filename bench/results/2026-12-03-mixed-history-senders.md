@@ -13,7 +13,7 @@ On the integrated Fastpath source, an authenticated administrator and an ACME te
 | Total physical WAL bytes | 52,819,936 | 52,983,448 | 4,696,496 |
 | Mixed WAL bytes per accepted duplicate | 8,354 | 8,680 | 536 |
 
-Installing the two indexes occupied 18,096,128 bytes and reduced accepted sender throughput by 3.5% with flat reads still active. With indexed reads active, the same authenticated receivers delivered 50.1% more accepted requests per measured second than on the original schema. Sender throughput improved in each of the six order permutations. The WAL interval includes the whole private PostgreSQL cluster while both workloads were active, including API-key accounting, request metrics and maintenance. The per-receipt figure cannot isolate the WAL for one sender transaction or establish a replicated-site RPO. [Computed summary](2026-12-03-mixed-history-summary.json)
+Installing the two indexes occupied 18,096,128 bytes and reduced accepted sender throughput by 3.5% with flat reads still active. With indexed reads active, the same authenticated receivers delivered 50.1% more accepted requests per measured second than on the original schema. Sender throughput improved in each of the six order permutations. The WAL interval includes the whole private PostgreSQL cluster while both workloads were active, including API-key accounting, request metrics and maintenance. The per-receipt figure cannot isolate the WAL for one sender transaction or establish a replicated-site RPO. [Computed summary](2026-12-03-mixed-history-summary.json) · [WAL attribution and fixed-offer controls](2026-12-03-mixed-wal-attribution.md)
 
 ## Workload and checks
 
