@@ -23,7 +23,7 @@ Configure the PostgreSQL URL, authentication and secret as described in the [run
 - **Performance.** The first experiment measures duplicate ingest against stock and tuned Alerta. The optional ID-prefix index can be applied to a lab clone. Each timed run must pass a persistence check. [Benchmark instructions](bench/README.md)
 - **Dual-site operation.** Two application VMs per data site, a single PostgreSQL writer, an asynchronous standby and a third-site etcd witness are the target. [Topology and promotion tests](docs/dual-site.md)
 
-The first local [verification report](bench/results/README.md) records the installed-wheel tests and a live three-arm functional trial.
+The first local [verification report](bench/results/README.md) records the installed-wheel tests and a live three-arm functional trial. For measured comparisons on stock Python Alerta, the Fastpath pilot and an asynchronous two-data-site topology, start with the [operator performance results](docs/performance.md).
 
 The goal is 10× stock throughput on a specified workload at comparable or better tail latency, with matching stored results. Earlier Alrust measurements motivate the experiment. They do not measure this fork. [Baseline, compatibility and acceptance criteria](docs/evaluation.md)
 
