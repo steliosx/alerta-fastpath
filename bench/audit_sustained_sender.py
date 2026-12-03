@@ -65,7 +65,11 @@ def summarize(arm):
     for key, (start, end) in ranges.items():
         values = [value for due, value in zip(OFFERS, latencies) if start <= due < end]
         phases[key] = dict(metrics(values), n=len(values), over250=sum(v > 250 for v in values))
+    off_lock_urgent = [z['finish'] - z['due'] for z in arm['urgent'] if 10000 <= z['due'] < 22000
+                       and not (z['dispatch'] < released and z['finish'] > acquired)]
     return dict(site=arm['site'], policy=arm['policy'], phases=phases, sizes=old['sizes'],
+                busy_urgent_outside_lock=metrics(off_lock_urgent),
+                urgent_over_250=sum(v > 250 for v in old['urgent_readback_ms']),
                 requests=old['requests'], urgent=metrics(old['urgent_readback_ms']),
                 urgent_n=len(arm['urgent']), overlap_stall=sum(z['dispatch'] < released and z['finish'] > acquired for z in arm['urgent']),
                 pause=pause, generic_deadline_misses=old['deadline_over_250'],
