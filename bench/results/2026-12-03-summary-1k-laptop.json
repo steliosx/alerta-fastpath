@@ -1,0 +1,959 @@
+{
+  "harness_commit": "288bfe3dfebef78aa8db52b8d0e598147c92c02d",
+  "rows": 1000,
+  "samples_per_form": 3,
+  "top_groups": 10,
+  "method": "One disposable PostgreSQL cluster per SQL source. Conditions and queries are defined by bench/summary_trial.py at the harness commit. Timings are PostgreSQL EXPLAIN ANALYZE execution milliseconds after mutations and VACUUM ANALYZE. Each timing uses a new psql session. No HTTP, concurrent workers, network latency or measured write latency. WAL record-byte measurements exclude full-page images. Both runs use the same schema blob. Equal scores need not order equal groups identically.",
+  "arms": {
+    "fastpath": {
+      "query_source_commit": "288bfe3dfebef78aa8db52b8d0e598147c92c02d",
+      "schema_blob": "5b0a3e9a8628ff62ee60824f6527efbfd2f72c45",
+      "postgres": "postgres (PostgreSQL) 18.6",
+      "timings": {
+        "admin_all/flapping": {
+          "existing": {
+            "samples_ms": [
+              4.6,
+              4.608,
+              4.092
+            ],
+            "median_ms": 4.6
+          },
+          "read_time": {
+            "samples_ms": [
+              7.14,
+              9.612,
+              7.523
+            ],
+            "median_ms": 7.523
+          },
+          "counted": {
+            "samples_ms": [
+              3.56,
+              2.671,
+              2.424
+            ],
+            "median_ms": 2.671
+          }
+        },
+        "admin_all/standing": {
+          "existing": {
+            "samples_ms": [
+              4.171,
+              3.894,
+              4.027
+            ],
+            "median_ms": 4.027
+          },
+          "read_time": {
+            "samples_ms": [
+              7.659,
+              7.337,
+              8.007
+            ],
+            "median_ms": 7.659
+          },
+          "counted": {
+            "samples_ms": [
+              2.233,
+              2.239,
+              2.321
+            ],
+            "median_ms": 2.239
+          }
+        },
+        "admin_production/flapping": {
+          "existing": {
+            "samples_ms": [
+              4.029,
+              3.426,
+              3.933
+            ],
+            "median_ms": 3.933
+          },
+          "read_time": {
+            "samples_ms": [
+              4.688,
+              5.0,
+              5.361
+            ],
+            "median_ms": 5.0
+          },
+          "counted": {
+            "samples_ms": [
+              1.876,
+              1.785,
+              2.349
+            ],
+            "median_ms": 1.876
+          }
+        },
+        "admin_production/standing": {
+          "existing": {
+            "samples_ms": [
+              4.811,
+              3.372,
+              3.618
+            ],
+            "median_ms": 3.618
+          },
+          "read_time": {
+            "samples_ms": [
+              6.166,
+              5.811,
+              8.849
+            ],
+            "median_ms": 6.166
+          },
+          "counted": {
+            "samples_ms": [
+              1.944,
+              1.903,
+              2.007
+            ],
+            "median_ms": 1.944
+          }
+        },
+        "tenant_acme/flapping": {
+          "existing": {
+            "samples_ms": [
+              0.908,
+              0.899,
+              5.083
+            ],
+            "median_ms": 0.908
+          },
+          "read_time": {
+            "samples_ms": [
+              1.379,
+              1.343,
+              4.426
+            ],
+            "median_ms": 1.379
+          },
+          "counted": {
+            "samples_ms": [
+              0.81,
+              0.808,
+              0.823
+            ],
+            "median_ms": 0.81
+          }
+        },
+        "tenant_acme/standing": {
+          "existing": {
+            "samples_ms": [
+              2.513,
+              1.389,
+              1.366
+            ],
+            "median_ms": 1.389
+          },
+          "read_time": {
+            "samples_ms": [
+              3.374,
+              2.753,
+              2.165
+            ],
+            "median_ms": 2.753
+          },
+          "counted": {
+            "samples_ms": [
+              1.742,
+              1.3,
+              1.149
+            ],
+            "median_ms": 1.3
+          }
+        },
+        "admin_by_environment/flapping": {
+          "existing": {
+            "samples_ms": [
+              5.258,
+              4.572,
+              4.571
+            ],
+            "median_ms": 4.572
+          },
+          "read_time": {
+            "samples_ms": [
+              12.569,
+              6.481,
+              9.009
+            ],
+            "median_ms": 9.009
+          },
+          "counted": {
+            "samples_ms": [
+              2.386,
+              2.278,
+              2.398
+            ],
+            "median_ms": 2.386
+          }
+        },
+        "admin_by_environment/standing": {
+          "existing": {
+            "samples_ms": [
+              4.247,
+              8.078,
+              5.826
+            ],
+            "median_ms": 5.826
+          },
+          "read_time": {
+            "samples_ms": [
+              50.054,
+              17.779,
+              9.531
+            ],
+            "median_ms": 17.779
+          },
+          "counted": {
+            "samples_ms": [
+              6.963,
+              4.837,
+              3.538
+            ],
+            "median_ms": 4.837
+          }
+        },
+        "tenant_by_service/flapping": {
+          "existing": {
+            "samples_ms": [
+              1.046,
+              1.636,
+              1.886
+            ],
+            "median_ms": 1.636
+          },
+          "read_time": {
+            "samples_ms": [
+              1.627,
+              1.698,
+              3.001
+            ],
+            "median_ms": 1.698
+          },
+          "counted": {
+            "samples_ms": [
+              0.893,
+              0.79,
+              0.852
+            ],
+            "median_ms": 0.852
+          }
+        },
+        "tenant_by_service/standing": {
+          "existing": {
+            "samples_ms": [
+              1.075,
+              1.047,
+              0.923
+            ],
+            "median_ms": 1.047
+          },
+          "read_time": {
+            "samples_ms": [
+              1.738,
+              1.633,
+              1.557
+            ],
+            "median_ms": 1.633
+          },
+          "counted": {
+            "samples_ms": [
+              0.908,
+              0.933,
+              1.476
+            ],
+            "median_ms": 0.933
+          }
+        }
+      },
+      "checked_before_changes": {
+        "admin_all/flapping": {
+          "comparisons": 4,
+          "groups": 17,
+          "sum_count": 1428,
+          "top_rows_identical_in_all_comparisons": true
+        },
+        "admin_all/standing": {
+          "comparisons": 4,
+          "groups": 17,
+          "sum_count": 1428,
+          "top_rows_identical_in_all_comparisons": true
+        },
+        "admin_production/flapping": {
+          "comparisons": 4,
+          "groups": 17,
+          "sum_count": 1093,
+          "top_rows_identical_in_all_comparisons": true
+        },
+        "admin_production/standing": {
+          "comparisons": 4,
+          "groups": 17,
+          "sum_count": 1093,
+          "top_rows_identical_in_all_comparisons": true
+        },
+        "tenant_acme/flapping": {
+          "comparisons": 4,
+          "groups": 17,
+          "sum_count": 206,
+          "top_rows_identical_in_all_comparisons": true
+        },
+        "tenant_acme/standing": {
+          "comparisons": 4,
+          "groups": 17,
+          "sum_count": 206,
+          "top_rows_identical_in_all_comparisons": true
+        },
+        "admin_by_environment/flapping": {
+          "comparisons": 4,
+          "groups": 2,
+          "sum_count": 1428,
+          "top_rows_identical_in_all_comparisons": true
+        },
+        "admin_by_environment/standing": {
+          "comparisons": 4,
+          "groups": 2,
+          "sum_count": 1428,
+          "top_rows_identical_in_all_comparisons": true
+        },
+        "tenant_by_service/flapping": {
+          "comparisons": 4,
+          "groups": 7,
+          "sum_count": 206,
+          "top_rows_identical_in_all_comparisons": true
+        },
+        "tenant_by_service/standing": {
+          "comparisons": 4,
+          "groups": 7,
+          "sum_count": 206,
+          "top_rows_identical_in_all_comparisons": true
+        }
+      },
+      "checked_after_changes": {
+        "admin_all/flapping": {
+          "comparisons": 4,
+          "groups": 18,
+          "sum_count": 1557,
+          "top_rows_identical_in_all_comparisons": true
+        },
+        "admin_all/standing": {
+          "comparisons": 4,
+          "groups": 18,
+          "sum_count": 1557,
+          "top_rows_identical_in_all_comparisons": true
+        },
+        "admin_production/flapping": {
+          "comparisons": 4,
+          "groups": 17,
+          "sum_count": 1207,
+          "top_rows_identical_in_all_comparisons": true
+        },
+        "admin_production/standing": {
+          "comparisons": 4,
+          "groups": 17,
+          "sum_count": 1207,
+          "top_rows_identical_in_all_comparisons": true
+        },
+        "tenant_acme/flapping": {
+          "comparisons": 4,
+          "groups": 18,
+          "sum_count": 220,
+          "top_rows_identical_in_all_comparisons": true
+        },
+        "tenant_acme/standing": {
+          "comparisons": 4,
+          "groups": 18,
+          "sum_count": 220,
+          "top_rows_identical_in_all_comparisons": true
+        },
+        "admin_by_environment/flapping": {
+          "comparisons": 4,
+          "groups": 2,
+          "sum_count": 1557,
+          "top_rows_identical_in_all_comparisons": true
+        },
+        "admin_by_environment/standing": {
+          "comparisons": 4,
+          "groups": 2,
+          "sum_count": 1557,
+          "top_rows_identical_in_all_comparisons": true
+        },
+        "tenant_by_service/flapping": {
+          "comparisons": 4,
+          "groups": 10,
+          "sum_count": 220,
+          "top_rows_identical_in_all_comparisons": true
+        },
+        "tenant_by_service/standing": {
+          "comparisons": 4,
+          "groups": 10,
+          "sum_count": 220,
+          "top_rows_identical_in_all_comparisons": true
+        }
+      },
+      "unsupported": [],
+      "initial_foreign_tenant_rows": 142,
+      "wal": {
+        "duplicate": {
+          "plain": {
+            "commits": 64,
+            "median_bytes": 988.0,
+            "max_bytes": 1296,
+            "total_bytes": 49696
+          },
+          "counted": {
+            "commits": 64,
+            "median_bytes": 1092.0,
+            "max_bytes": 1408,
+            "total_bytes": 56040
+          }
+        },
+        "append_spread": {
+          "plain": {
+            "commits": 64,
+            "median_bytes": 416.0,
+            "max_bytes": 1448,
+            "total_bytes": 47840
+          },
+          "counted": {
+            "commits": 64,
+            "median_bytes": 608.0,
+            "max_bytes": 1696,
+            "total_bytes": 61688
+          }
+        },
+        "append_busy": {
+          "plain": {
+            "commits": 120,
+            "median_bytes": 3940.0,
+            "max_bytes": 5832,
+            "total_bytes": 449632
+          },
+          "counted": {
+            "commits": 120,
+            "median_bytes": 4064.0,
+            "max_bytes": 5912,
+            "total_bytes": 462920
+          }
+        },
+        "append_late": {
+          "plain": {
+            "commits": 3,
+            "median_bytes": 408,
+            "max_bytes": 1320,
+            "total_bytes": 2080
+          },
+          "counted": {
+            "commits": 3,
+            "median_bytes": 832,
+            "max_bytes": 1512,
+            "total_bytes": 2824
+          }
+        },
+        "changes": {
+          "plain": {
+            "commits": 9,
+            "median_bytes": 312,
+            "max_bytes": 1224,
+            "total_bytes": 3760
+          },
+          "counted": {
+            "commits": 9,
+            "median_bytes": 384,
+            "max_bytes": 1224,
+            "total_bytes": 4536
+          }
+        }
+      },
+      "total_wal_bytes": {
+        "plain": 553008,
+        "counted": 588008
+      },
+      "relation_bytes": {
+        "alerts": 1318912,
+        "lab_alert_severity": 212992
+      },
+      "original_report_sha256": "ad301bb4aae4b3a574456798ea9da6e02a97d62af5d9ca2a483269629ce53aa1",
+      "original_report_bytes": 42022
+    },
+    "stock": {
+      "query_source_commit": "ed6795f5515b4aee264535214e05400fa332f0e1",
+      "schema_blob": "5b0a3e9a8628ff62ee60824f6527efbfd2f72c45",
+      "postgres": "postgres (PostgreSQL) 18.6",
+      "timings": {
+        "admin_all/flapping": {
+          "existing": {
+            "samples_ms": [
+              3.971,
+              3.756,
+              3.764
+            ],
+            "median_ms": 3.764
+          },
+          "read_time": {
+            "samples_ms": [
+              5.87,
+              7.015,
+              6.062
+            ],
+            "median_ms": 6.062
+          },
+          "counted": {
+            "samples_ms": [
+              2.57,
+              2.232,
+              2.136
+            ],
+            "median_ms": 2.232
+          }
+        },
+        "admin_all/standing": {
+          "existing": {
+            "samples_ms": [
+              4.181,
+              3.965,
+              3.965
+            ],
+            "median_ms": 3.965
+          },
+          "read_time": {
+            "samples_ms": [
+              7.751,
+              7.435,
+              7.41
+            ],
+            "median_ms": 7.435
+          },
+          "counted": {
+            "samples_ms": [
+              2.507,
+              2.384,
+              2.405
+            ],
+            "median_ms": 2.405
+          }
+        },
+        "admin_production/flapping": {
+          "existing": {
+            "samples_ms": [
+              3.218,
+              3.194,
+              3.136
+            ],
+            "median_ms": 3.194
+          },
+          "read_time": {
+            "samples_ms": [
+              4.786,
+              4.629,
+              4.735
+            ],
+            "median_ms": 4.735
+          },
+          "counted": {
+            "samples_ms": [
+              1.781,
+              1.857,
+              1.854
+            ],
+            "median_ms": 1.854
+          }
+        },
+        "admin_production/standing": {
+          "existing": {
+            "samples_ms": [
+              3.262,
+              3.238,
+              3.203
+            ],
+            "median_ms": 3.238
+          },
+          "read_time": {
+            "samples_ms": [
+              5.812,
+              5.96,
+              5.753
+            ],
+            "median_ms": 5.812
+          },
+          "counted": {
+            "samples_ms": [
+              1.826,
+              1.903,
+              1.895
+            ],
+            "median_ms": 1.895
+          }
+        },
+        "tenant_acme/flapping": {
+          "existing": {
+            "samples_ms": [
+              0.917,
+              1.023,
+              0.893
+            ],
+            "median_ms": 0.917
+          },
+          "read_time": {
+            "samples_ms": [
+              1.317,
+              1.296,
+              1.317
+            ],
+            "median_ms": 1.317
+          },
+          "counted": {
+            "samples_ms": [
+              0.829,
+              0.851,
+              0.788
+            ],
+            "median_ms": 0.829
+          }
+        },
+        "tenant_acme/standing": {
+          "existing": {
+            "samples_ms": [
+              0.929,
+              0.906,
+              0.904
+            ],
+            "median_ms": 0.906
+          },
+          "read_time": {
+            "samples_ms": [
+              1.486,
+              1.549,
+              1.517
+            ],
+            "median_ms": 1.517
+          },
+          "counted": {
+            "samples_ms": [
+              0.827,
+              0.842,
+              0.822
+            ],
+            "median_ms": 0.827
+          }
+        },
+        "admin_by_environment/flapping": {
+          "existing": {
+            "samples_ms": [
+              4.625,
+              10.559,
+              9.176
+            ],
+            "median_ms": 9.176
+          },
+          "read_time": {
+            "samples_ms": [
+              6.046,
+              17.042,
+              10.028
+            ],
+            "median_ms": 10.028
+          },
+          "counted": {
+            "samples_ms": [
+              2.493,
+              9.137,
+              4.954
+            ],
+            "median_ms": 4.954
+          }
+        },
+        "admin_by_environment/standing": {
+          "existing": {
+            "samples_ms": [
+              6.315,
+              4.525,
+              4.091
+            ],
+            "median_ms": 4.525
+          },
+          "read_time": {
+            "samples_ms": [
+              10.289,
+              9.045,
+              7.172
+            ],
+            "median_ms": 9.045
+          },
+          "counted": {
+            "samples_ms": [
+              3.104,
+              2.789,
+              2.795
+            ],
+            "median_ms": 2.795
+          }
+        }
+      },
+      "checked_before_changes": {
+        "admin_all/flapping": {
+          "comparisons": 4,
+          "groups": 17,
+          "sum_count": 1428,
+          "top_rows_identical_in_all_comparisons": true
+        },
+        "admin_all/standing": {
+          "comparisons": 4,
+          "groups": 17,
+          "sum_count": 1428,
+          "top_rows_identical_in_all_comparisons": true
+        },
+        "admin_production/flapping": {
+          "comparisons": 4,
+          "groups": 17,
+          "sum_count": 1093,
+          "top_rows_identical_in_all_comparisons": true
+        },
+        "admin_production/standing": {
+          "comparisons": 4,
+          "groups": 17,
+          "sum_count": 1093,
+          "top_rows_identical_in_all_comparisons": true
+        },
+        "tenant_acme/flapping": {
+          "comparisons": 4,
+          "groups": 17,
+          "sum_count": 206,
+          "top_rows_identical_in_all_comparisons": true
+        },
+        "tenant_acme/standing": {
+          "comparisons": 4,
+          "groups": 17,
+          "sum_count": 206,
+          "top_rows_identical_in_all_comparisons": true
+        },
+        "admin_by_environment/flapping": {
+          "comparisons": 4,
+          "groups": 2,
+          "sum_count": 1428,
+          "top_rows_identical_in_all_comparisons": true
+        },
+        "admin_by_environment/standing": {
+          "comparisons": 4,
+          "groups": 2,
+          "sum_count": 1428,
+          "top_rows_identical_in_all_comparisons": true
+        }
+      },
+      "checked_after_changes": {
+        "admin_all/flapping": {
+          "comparisons": 4,
+          "groups": 18,
+          "sum_count": 1557,
+          "top_rows_identical_in_all_comparisons": true
+        },
+        "admin_all/standing": {
+          "comparisons": 4,
+          "groups": 18,
+          "sum_count": 1557,
+          "top_rows_identical_in_all_comparisons": true
+        },
+        "admin_production/flapping": {
+          "comparisons": 4,
+          "groups": 17,
+          "sum_count": 1207,
+          "top_rows_identical_in_all_comparisons": true
+        },
+        "admin_production/standing": {
+          "comparisons": 4,
+          "groups": 17,
+          "sum_count": 1207,
+          "top_rows_identical_in_all_comparisons": true
+        },
+        "tenant_acme/flapping": {
+          "comparisons": 4,
+          "groups": 18,
+          "sum_count": 220,
+          "top_rows_identical_in_all_comparisons": true
+        },
+        "tenant_acme/standing": {
+          "comparisons": 4,
+          "groups": 18,
+          "sum_count": 220,
+          "top_rows_identical_in_all_comparisons": true
+        },
+        "admin_by_environment/flapping": {
+          "comparisons": 4,
+          "groups": 2,
+          "sum_count": 1557,
+          "top_rows_identical_in_all_comparisons": true
+        },
+        "admin_by_environment/standing": {
+          "comparisons": 4,
+          "groups": 2,
+          "sum_count": 1557,
+          "top_rows_identical_in_all_comparisons": true
+        }
+      },
+      "unsupported": [
+        "tenant_by_service/flapping",
+        "tenant_by_service/standing"
+      ],
+      "initial_foreign_tenant_rows": 142,
+      "wal": {
+        "duplicate": {
+          "plain": {
+            "commits": 64,
+            "median_bytes": 988.0,
+            "max_bytes": 1296,
+            "total_bytes": 49696
+          },
+          "counted": {
+            "commits": 64,
+            "median_bytes": 1092.0,
+            "max_bytes": 1408,
+            "total_bytes": 56040
+          }
+        },
+        "append_spread": {
+          "plain": {
+            "commits": 64,
+            "median_bytes": 416.0,
+            "max_bytes": 1448,
+            "total_bytes": 47840
+          },
+          "counted": {
+            "commits": 64,
+            "median_bytes": 608.0,
+            "max_bytes": 1696,
+            "total_bytes": 61688
+          }
+        },
+        "append_busy": {
+          "plain": {
+            "commits": 120,
+            "median_bytes": 3940.0,
+            "max_bytes": 5832,
+            "total_bytes": 449632
+          },
+          "counted": {
+            "commits": 120,
+            "median_bytes": 4064.0,
+            "max_bytes": 5912,
+            "total_bytes": 462920
+          }
+        },
+        "append_late": {
+          "plain": {
+            "commits": 3,
+            "median_bytes": 408,
+            "max_bytes": 1320,
+            "total_bytes": 2080
+          },
+          "counted": {
+            "commits": 3,
+            "median_bytes": 832,
+            "max_bytes": 1512,
+            "total_bytes": 2824
+          }
+        },
+        "changes": {
+          "plain": {
+            "commits": 9,
+            "median_bytes": 312,
+            "max_bytes": 1224,
+            "total_bytes": 3760
+          },
+          "counted": {
+            "commits": 9,
+            "median_bytes": 384,
+            "max_bytes": 1224,
+            "total_bytes": 4536
+          }
+        }
+      },
+      "total_wal_bytes": {
+        "plain": 553008,
+        "counted": 588008
+      },
+      "relation_bytes": {
+        "alerts": 1318912,
+        "lab_alert_severity": 212992
+      },
+      "original_report_sha256": "2c3842cb60ef6fd52ba11153f7c9658ab5e8f9a03898be07062fdf0cb623bd64",
+      "original_report_bytes": 33872
+    }
+  },
+  "read_time_plan_diagnostic": {
+    "query_source_commit": "288bfe3dfebef78aa8db52b8d0e598147c92c02d",
+    "fixture_rows": 1000,
+    "method": "Separate fresh Fastpath fixture, same mutation sequence and vacuum. EXPLAIN (ANALYZE, BUFFERS, TIMING OFF, FORMAT JSON) on the post-mutation counted database for each limited read_time query. Actual Loops is the observed number of executions of each named subplan.",
+    "cases": {
+      "admin_all/flapping": [
+        {
+          "Subplan Name": "SubPlan 3",
+          "Node Type": "Aggregate",
+          "Actual Rows": 1.0,
+          "Actual Loops": 1000
+        },
+        {
+          "Subplan Name": "SubPlan 1",
+          "Node Type": "Aggregate",
+          "Actual Rows": 1.0,
+          "Actual Loops": 814
+        },
+        {
+          "Subplan Name": "SubPlan 2",
+          "Node Type": "Aggregate",
+          "Actual Rows": 1.0,
+          "Actual Loops": 814
+        }
+      ],
+      "admin_all/standing": [
+        {
+          "Subplan Name": "SubPlan 4",
+          "Node Type": "Aggregate",
+          "Actual Rows": 1.0,
+          "Actual Loops": 1000
+        },
+        {
+          "Subplan Name": "SubPlan 1",
+          "Node Type": "Aggregate",
+          "Actual Rows": 1.0,
+          "Actual Loops": 814
+        },
+        {
+          "Subplan Name": "SubPlan 2",
+          "Node Type": "Aggregate",
+          "Actual Rows": 1.0,
+          "Actual Loops": 814
+        },
+        {
+          "Subplan Name": "SubPlan 3",
+          "Node Type": "Aggregate",
+          "Actual Rows": 1.0,
+          "Actual Loops": 814
+        }
+      ],
+      "tenant_acme/flapping": [
+        {
+          "Subplan Name": "SubPlan 3",
+          "Node Type": "Aggregate",
+          "Actual Rows": 1.0,
+          "Actual Loops": 143
+        },
+        {
+          "Subplan Name": "SubPlan 1",
+          "Node Type": "Aggregate",
+          "Actual Rows": 1.0,
+          "Actual Loops": 118
+        },
+        {
+          "Subplan Name": "SubPlan 2",
+          "Node Type": "Aggregate",
+          "Actual Rows": 1.0,
+          "Actual Loops": 118
+        }
+      ]
+    }
+  }
+}

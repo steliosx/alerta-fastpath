@@ -1,14 +1,24 @@
 """Compare the flapping and standing summaries with two proposals on a disposable cluster.
 
 The existing statements multiply every alert by its services and by its severity
-history entries before they group. Proposal "read_time" counts the severity
-entries of each alert once in the same statement. Proposal "counted" reads that
-number from a lab table that a trigger keeps current. Every form must return the
+history entries before they group. Proposal "read_time" replaces the entry rows
+with a number: a correlated count over the alert's history, written one time in
+a subquery. PostgreSQL can put that subquery into the outer statement and then
+computes the count again at each place that uses the number (a 1,000-alert run
+on PostgreSQL 18.6 showed three and four count subplans with 1,000, 814 and 814
+executions), so the text does not make it one count for each alert. The trial
+records the executions of each subplan and of each scan of the history from
+the plan. Proposal "read_once" is the same text with OFFSET 0 at the end of the
+subquery, which PostgreSQL does not put into the outer statement; whether that
+gives one count for each matching alert is for the recorded executions to show,
+not for this text. Proposal "counted" reads the number from a lab table that a
+trigger keeps current. Every form must return the
 same groups, the same numbers and the same order of sort keys, before and after
 a fixed set of appends, late entries, tenant transfers, group changes and deletions.
 """
 
 import argparse
+from collections import Counter
 from datetime import datetime
 import json
 import os
@@ -27,7 +37,8 @@ TOPN = 10
 HISTORY_LIMIT = 100  # The default that add_history() applies; the trial fails if the source differs.
 EXPLAIN = "EXPLAIN (ANALYZE, BUFFERS, TIMING OFF, FORMAT JSON) "
 SIZES = (1000, 100000)
-FORMS = ("existing", "read_time", "counted")
+FORMS = ("existing", "read_time", "read_once", "counted")
+STORAGE_FREE = ("read_time", "read_once")  # Checked on both clones
 APPENDS = 64  # One commit each, spread over distinct alerts
 DUPLICATES = 64  # One commit each, with no new history entry
 BUSY_APPENDS = 120  # One commit each on one alert, so entries pass the history limit
@@ -43,6 +54,8 @@ CASES = {
 
 READ_TIME = "(SELECT alerts.*, (SELECT count(*) FROM UNNEST (history) hist WHERE hist.type='severity') AS n" \
             " FROM alerts WHERE {where})"
+# No storage. OFFSET 0 changes no row; it keeps the subquery, and so the count, in one place of the plan.
+READ_ONCE = READ_TIME[:-1] + " OFFSET 0)"
 COUNTED = "(SELECT alerts.*, lab_alert_severity.n FROM alerts" \
           " JOIN lab_alert_severity ON lab_alert_severity.alert_id = alerts.id WHERE {where})"
 
@@ -234,6 +247,8 @@ def _capture(source_root):
                 "existing": capture.statement,
                 "read_time": render(proposal.format(
                     group=column, label=label, source=READ_TIME.format(where=query.where)), query.vars),
+                "read_once": render(proposal.format(
+                    group=column, label=label, source=READ_ONCE.format(where=query.where)), query.vars),
                 "counted": render(proposal.format(
                     group=column, label=label, source=COUNTED.format(where=query.where)), query.vars),
             }
@@ -250,8 +265,9 @@ def compare(name, existing, proposal, existing_top, proposal_top):
     """Return facts about one case, or raise when the proposal differs from the existing result.
 
     Rows with equal sort keys have no defined order in either statement. The
-    complete results must be equal as sets. The limited results must have the
-    same sequence of sort keys, and each of their rows must be in the complete result.
+    complete results must be equal row for row, in any order. The limited results
+    must have the same sequence of sort keys, and each must be a part of the
+    complete result: a row cannot be in it more times than the complete result has it.
     """
     key = sort_key(name)
 
@@ -268,12 +284,13 @@ def compare(name, existing, proposal, existing_top, proposal_top):
             raise RuntimeError(f"{name}: {label} returned a group without a sort key")
     if [row[key] for row in existing_top] != [row[key] for row in proposal_top]:
         raise RuntimeError(f"{name}: the proposal changed the order of the first {TOPN} sort keys")
-    complete = set(canonical(existing))
+    complete = Counter(canonical(existing))
     for label, rows in (("existing", existing_top), ("proposal", proposal_top)):
         if len(rows) != min(TOPN, len(existing)):
             raise RuntimeError(f"{name}: {label} returned an incorrect number of rows")
-        if not set(canonical(rows)) <= complete:
-            raise RuntimeError(f"{name}: {label} returned a limited row that the complete result lacks")
+        if Counter(canonical(rows)) - complete:
+            raise RuntimeError(f"{name}: {label} returned a limited row that the complete result lacks, "
+                               "or returned it more times")
     keys = [row[key] for row in existing]
     return {
         "groups": len(existing),
@@ -284,9 +301,56 @@ def compare(name, existing, proposal, existing_top, proposal_top):
     }
 
 
+def plan_executions(plan):
+    """How many times the plan ran each subplan and each scan of a history array.
+
+    The statements of the summary trial name the expanded history "hist". A count
+    that the text has one time can be several subplans in the plan.
+    """
+    subplans, scans = [], []
+
+    def walk(node):
+        if node.get("Parent Relationship") == "SubPlan":
+            subplans.append({"name": node.get("Subplan Name"), "executions": node.get("Actual Loops")})
+        if node.get("Node Type") == "Function Scan" and node.get("Alias") == "hist":
+            scans.append(node.get("Actual Loops"))
+        for child in node.get("Plans", ()):
+            walk(child)
+
+    walk(plan["Plan"])
+    return {"subplans": subplans, "history_scans": scans}
+
+
+def source_identity(root, source, ref):
+    """The commit that supplies the existing SQL, apart from the commit of the harness.
+
+    With a ref, the ref is resolved one time and the caller archives that commit. With a
+    folder, the commit is the HEAD of the repository whose top is that folder (None when
+    there is none), and 'modified' tells that its alerta/ folder differs from that commit.
+    """
+    def git(folder, *rest):
+        return subprocess.run(["git", "-C", str(folder), *rest], capture_output=True, text=True)
+
+    if ref:
+        resolved = git(root, "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}")
+        if resolved.returncode:
+            raise RuntimeError(f"The repository has no commit for {ref!r}")
+        return {"mode": "commit", "given": ref, "commit": resolved.stdout.strip(), "modified": False}
+    folder = Path(source).resolve()
+    top = git(folder, "rev-parse", "--show-toplevel")
+    if top.returncode or Path(top.stdout.strip()).resolve() != folder:
+        return {"mode": "folder", "given": str(source), "commit": None, "modified": None}
+    head = git(folder, "rev-parse", "--verify", "--quiet", "HEAD^{commit}")
+    status = git(folder, "status", "--porcelain", "--", "alerta")
+    if head.returncode or status.returncode:
+        return {"mode": "folder", "given": str(source), "commit": None, "modified": None}
+    return {"mode": "folder", "given": str(source), "commit": head.stdout.strip(), "modified": bool(status.stdout.strip())}
+
+
 def plan_facts(plan):
     top = plan["Plan"]
     return {
+        **plan_executions(plan),
         "execution_ms": plan["Execution Time"],
         "planning_ms": plan["Planning Time"],
         "shared_hit_blocks": top.get("Shared Hit Blocks"),
@@ -316,7 +380,9 @@ def check_cases(sql, statements):
         reference = read("plain", forms["existing"])
         reference_top = read("plain", forms["existing"] + limit)
         case = {}
-        for db, form in (("counted", "existing"), ("plain", "read_time"), ("counted", "read_time"), ("counted", "counted")):
+        pairs = [("counted", "existing"), ("counted", "counted")]
+        pairs += [(db, form) for form in STORAGE_FREE for db in ("plain", "counted")]
+        for db, form in pairs:
             case[f"{form}_on_{db}"] = compare(
                 name, reference, read(db, forms[form]), reference_top, read(db, forms[form] + limit))
         if name.startswith("tenant_"):
@@ -355,7 +421,7 @@ def wal_summary(wal):
 
 
 def run_summary_trial(sql, *, rows, samples, statements):
-    """Check every case, change both databases, check again, then time the three forms."""
+    """Check every case, change both databases, check again, then time the forms."""
     foreign = int(sql("plain", "SELECT count(*) FROM alerts WHERE customer = 'other'"))
     if not foreign:
         raise RuntimeError("The fixture has no foreign-tenant decoy")
@@ -388,7 +454,7 @@ def run_summary_trial(sql, *, rows, samples, statements):
         "method": "Two clones of one analyzed seed: 'plain' and 'counted' (with the lab table and its trigger). "
                   "Sequential psql calls, each in a new session. Every form is compared with the existing "
                   "statement on 'plain', before and after the same single-commit changes on both clones. "
-                  "Then EXPLAIN ANALYZE samples of the limited statements rotate over the three forms on "
+                  "Then EXPLAIN ANALYZE samples of the limited statements rotate over the forms on "
                   "'counted', after the changes and one VACUUM ANALYZE. Times exclude connection setup, "
                   "HTTP and the conversion of rows in Python.",
         "wal_method": "WAL insert positions around each commit in one session. On this cluster only, "
@@ -398,7 +464,8 @@ def run_summary_trial(sql, *, rows, samples, statements):
                       "part of a duplicate that adds no entry; the trigger still runs for it.",
         "limits": "One host, one fixture shape, no concurrent writers, a trigger in place of application "
                   "code. Write latency is not measured, only WAL bytes. Rows with equal sort keys have no defined order in any form, so only the keys of "
-                  "the limited result are compared in order. Medians of a few samples are not a p95.",
+                  "the limited result are compared in order; its rows must be a part of the complete "
+                  "result, each not more times than there. Medians of a few samples are not a p95.",
         "statements": statements,
         "checked_before_changes": before,
         "checked_after_changes": after,
@@ -429,11 +496,12 @@ def lab(directory, args):
         return cmd("psql", "-XAtq", "-v", "ON_ERROR_STOP=1", "-d", db, input=statement)
 
     source_root = args.source
+    identity = source_identity(ROOT, args.source, args.source_commit)
     if args.source_commit:
         source_root = directory / "source"
         source_root.mkdir()
         with open(directory / "source.tar", "wb") as archive:
-            subprocess.run(["git", "-C", str(ROOT), "archive", args.source_commit, "alerta"], stdout=archive, check=True)
+            subprocess.run(["git", "-C", str(ROOT), "archive", identity["commit"], "alerta"], stdout=archive, check=True)
         with tarfile.open(directory / "source.tar") as archive:
             archive.extractall(source_root, filter="data")
     compiled = compiled_statements(source_root)
@@ -456,11 +524,11 @@ def lab(directory, args):
         sql("plain", "CHECKPOINT")
         report = run_summary_trial(sql, rows=args.rows, samples=args.samples, statements=statements)
         report.update(
-            schema=2,
-            sql_source=args.source_commit or "checkout",
+            schema=3,
+            sql_source=identity,
             stock_layout=compiled["stock_layout"],
             unsupported_by_source=compiled["unsupported_by_source"],
-            source=subprocess.check_output(["git", "-C", str(ROOT), "rev-parse", "HEAD"], text=True).strip(),
+            harness=source_identity(ROOT, ROOT, None),
             postgres=cmd("postgres", "--version"),
         )
         return report
