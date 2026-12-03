@@ -255,8 +255,8 @@ def run(args):
     env = dict(os.environ, ALERTA_SVR_CONF_FILE=str(rig/'config.py'))
     with cluster(rig,env) as version:
         keys,cases=seed(rig,env)
-        oracle={a:json.loads(command([rig/a/'venv/bin/python','-I',HERE/'cast_oracle.py',a],
-                    dict(env,DATABASE_URL=db_url(a,rig)),rig)) for a in ARMS}
+        oracle={a:json.loads(subprocess.check_output([rig/a/'venv/bin/python','-I',HERE/'cast_oracle.py',a],
+                    env=dict(env,DATABASE_URL=db_url(a,rig)),cwd=rig,text=True,timeout=60)) for a in ARMS}
         check(oracle['control']==oracle['candidate'],'Native server-produced casts disagree across wheels')
         reads=measured_reads(rig,env,keys)
         with ExitStack() as stack:
