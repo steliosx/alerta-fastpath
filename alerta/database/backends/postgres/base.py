@@ -625,7 +625,7 @@ class Backend(Database):
         # Custom database loaders and distributions retain their own call sequence.
         if type(self) is not Backend and type(self).__bases__ != (Backend, Database):
             return NotImplemented
-        if raw_data and history or '_counted_limit' in query.vars:
+        if (raw_data and history) or type(query.vars) is not dict or '_counted_limit' in query.vars:
             return NotImplemented
         if any(name in vars(self) or getattr(type(self), name) is not shipped
                for name, shipped in _STANDARD_PAGE_METHODS.items()):
@@ -637,9 +637,9 @@ class Backend(Database):
         projection = self._alert_projection(raw_data, history)
         statement = f"""
             WITH first_page_counts AS (
-                SELECT array_agg(severity ORDER BY severity) FILTER (WHERE by_severity=1) AS severity_names,
+                SELECT array_agg(severity::text ORDER BY severity) FILTER (WHERE by_severity=1) AS severity_names,
                        array_agg(count ORDER BY severity) FILTER (WHERE by_severity=1) AS severity_totals,
-                       array_agg(status ORDER BY status) FILTER (WHERE by_severity=0) AS status_names,
+                       array_agg(status::text ORDER BY status) FILTER (WHERE by_severity=0) AS status_names,
                        array_agg(count ORDER BY status) FILTER (WHERE by_severity=0) AS status_totals
                   FROM ({self._severity_status_sql(query)}) AS buckets
             )
@@ -659,11 +659,9 @@ class Backend(Database):
         """
         rows = self._fetchall(statement, dict(query.vars, _counted_limit=size))
         first = rows[0]
-        if first.ordinal is None:
-            return {}, {}, []
-        severities = dict(zip(first.severity_names, first.severity_totals))
-        statuses = dict(zip(first.status_names, first.status_totals))
-        return severities, statuses, rows
+        severities = dict(zip(first.severity_names or (), first.severity_totals or ()))
+        statuses = dict(zip(first.status_names or (), first.status_totals or ()))
+        return severities, statuses, rows if first.ordinal is not None else []
 
     def get_bulk_alert_ids(self, query):
         if type(self).get_alerts is not Backend.get_alerts:
