@@ -2,6 +2,8 @@
 
 **For an open-only desk where most alerts are closed, first test a single partial PostgreSQL index on customer.** It let the existing Fastpath route serve the complete admin page in 2.90 ms instead of 110.19 ms on the same hosted runner. An unfiltered busy desk has a different bottleneck. Its strongest query result came from per-label index probes matched to the caller’s scope. A generic switch for that query would make several other desks slower.
 
+The three experiments below use Fastpath at `35767df`. “Stock” identifies its unmodified selector or PostgreSQL index layout within each comparison. For sites that run the upstream Python server, see the [official Alerta 9.1.0 wheel trial at both 0.235% and 25.10% open](2026-12-03-upstream-open-customer.md).
+
 ## One small index for an open-only desk
 
 The third trial compared the following exact index definition to the unmodified layout, a wider partial index and the two-index partial layout on isolated clones.
