@@ -15,6 +15,11 @@ choose() {
   apt-cache madison "postgresql-$1" | awk -v prefix="$2-" '$3 ~ ("^" prefix) && !found {print $3; found=1} END {if(!found) exit 1}'
 }
 pg18=$(choose 18 '18[.]7')
+if [[ "${1:-both}" == 18 ]]; then
+  sudo apt-get install -y --no-install-recommends "postgresql-18=$pg18"
+  /usr/lib/postgresql/18/bin/postgres --version
+  exit 0
+fi
 pg19=$(choose 19 '19[.]0')
 sudo apt-get install -y --no-install-recommends "postgresql-18=$pg18" "postgresql-19=$pg19"
 dpkg-query -W 'postgresql-18' 'postgresql-19'

@@ -25,9 +25,7 @@ jobs:
       - name: Install PostgreSQL 18 tools and Fastpath dependencies
         run: |
           set -euo pipefail
-          sudo apt-get update -qq
-          echo 'create_main_cluster = false' | sudo tee -a /etc/postgresql-common/createcluster.conf >/dev/null
-          sudo apt-get install -y --no-install-recommends postgresql-18
+          bash bench/hosted_pg18_pg19.sh 18
           python -m venv .venv
           . .venv/bin/activate
           bash scripts/install-locked.sh

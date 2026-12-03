@@ -163,7 +163,8 @@ def add_cutoff(lab, cur, keys, writer, port, timed_info):
         require(before['senders'][route][2]==confirmation['keep'][route] and after['senders'][route][2]==confirmation['exclude'][route]
                 and before['senders'][route][1]+1==after['senders'][route][1]
                 and confirmation['keep'][route]!=confirmation['exclude'][route], 'Invalid sender cutoff')
-    return markers, tokens, {'restore_point':'fastpath_receipt_cutoff','restore_point_lsn':point,'source_at_fence':before,
+    return markers, tokens, {'restore_point':'fastpath_receipt_cutoff','restore_point_lsn':point,'operator_target_ids':markers,
+                             'operator_token_sha256':{name:sha256(t.encode()).hexdigest() for name,t in tokens.items()},'source_at_fence':before,
                              'source_after_fence':after,'positive_identities':confirmation}
 
 
