@@ -9,7 +9,8 @@ from flask import current_app, g
 from alerta.app import db, plugins
 from alerta.exceptions import (AlertaException, ApiError, BlackoutPeriod,
                                ForwardingLoop, HeartbeatReceived,
-                               InvalidAction, RateLimit, RejectException)
+                               InvalidAction, RateLimit, RejectException,
+                               SoftTimeLimitExceeded)
 from alerta.models.alert import Alert
 from alerta.models.enums import Scope
 
@@ -217,7 +218,7 @@ def process_action(alert: Alert, action: str, text: str, timeout: int = None, po
                 updated = _invoke_hook(plugin, 'take_action', alert, action, text, timeout=timeout, config=wanted_config)
         except NotImplementedError:
             pass  # plugin does not support take_action() method or post_action() method
-        except (RejectException, ForwardingLoop, InvalidAction, AlertaException):
+        except (RejectException, ForwardingLoop, InvalidAction, AlertaException, SoftTimeLimitExceeded):
             raise
         except Exception as e:
             if current_app.config['PLUGINS_RAISE_ON_ERROR']:
@@ -286,7 +287,7 @@ def process_status(alert: Alert, status: str, text: str) -> Tuple[Alert, str, st
             break
         try:
             updated = _invoke_hook(plugin, 'status_change', alert, status, text, config=wanted_config)
-        except (RejectException, AlertaException):
+        except (RejectException, AlertaException, SoftTimeLimitExceeded):
             raise
         except Exception as e:
             if current_app.config['PLUGINS_RAISE_ON_ERROR']:
@@ -297,6 +298,8 @@ def process_status(alert: Alert, status: str, text: str) -> Tuple[Alert, str, st
             alert_was_updated = True
             try:
                 alert, status, text = updated
+            except SoftTimeLimitExceeded:
+                raise
             except Exception:
                 alert = updated
 

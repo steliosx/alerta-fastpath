@@ -10,9 +10,12 @@ from flask import Flask, current_app, g
 from alerta.app import create_celery_app
 from alerta.database.backends.postgres import Backend
 from alerta.database.base import Database
-from alerta.exceptions import DatabaseUnavailable, ForwardingLoop, RejectException
+from alerta.exceptions import DatabaseUnavailable, ForwardingLoop, RejectException, SoftTimeLimitExceeded
 from alerta.models.alert import Alert
 from alerta.plugins.forwarder import Forwarder
+from alerta.utils.api import process_action, process_status
+from alerta.utils.hooks import HookTrigger
+from alerta.utils.plugin import Plugins
 
 
 class BulkWorkerTest(unittest.TestCase):
@@ -118,6 +121,43 @@ class BulkWorkerTest(unittest.TestCase):
         last.from_action.assert_called_once_with('ack', 'note', 60)
         self.assertIs(g.db, conn)
         conn.close.assert_not_called()
+
+    def test_soft_deadline_stops_the_task_before_the_next_lookup(self):
+        deadline = SoftTimeLimitExceeded()
+        with (
+            patch.object(Alert, 'find_by_id', side_effect=deadline) as lookup,
+            patch.object(self.worker.db, 'rollback_bulk_item') as recover,
+            self.assertRaises(SoftTimeLimitExceeded) as raised,
+        ):
+            self.worker.action_alerts(['timed-out', 'later'], 'ack', 'note', 60, 'operator', ['west'])
+        self.assertIs(raised.exception, deadline)
+        lookup.assert_called_once_with('timed-out', ['west'])
+        recover.assert_not_called()
+
+    def test_soft_deadline_escapes_hook_suppression_and_status_signal_translation(self):
+        alert = Mock(is_suppressed=False)
+        for strict in (False, True):
+            current_app.config['PLUGINS_RAISE_ON_ERROR'] = strict
+            for operation, stage in ((process_action, 'take_action'), (process_status, 'status_change'),
+                                     (HookTrigger().process_status_change, 'status_change')):
+                with self.subTest(strict=strict, operation=operation):
+                    plugin = Mock()
+                    deadline = SoftTimeLimitExceeded()
+                    getattr(plugin, stage).side_effect = deadline
+                    with patch('alerta.utils.api.plugins.routing', return_value=([plugin], {})), self.assertRaises(
+                        SoftTimeLimitExceeded,
+                    ) as raised:
+                        operation(alert, 'ack', 'synthetic text')
+                    self.assertIs(raised.exception, deadline)
+                    getattr(plugin, stage).assert_called_once()
+
+    def test_soft_deadline_in_custom_routing_does_not_select_fallback_plugins(self):
+        registry = Plugins(legacy=False)
+        registry.plugins['active'] = Mock()
+        registry.rules = Mock(side_effect=SoftTimeLimitExceeded())
+        with self.assertRaises(SoftTimeLimitExceeded) as raised:
+            registry.routing(Mock())
+        self.assertIs(raised.exception, registry.rules.side_effect)
 
     def test_lost_connection_stops_the_task_without_replaying_or_exposing_sql(self):
         self.worker.db = Backend()

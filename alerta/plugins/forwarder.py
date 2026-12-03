@@ -3,7 +3,7 @@ from typing import TYPE_CHECKING, Any, Optional
 
 from flask import has_request_context, request
 
-from alerta.exceptions import ForwardingLoop
+from alerta.exceptions import ForwardingLoop, SoftTimeLimitExceeded
 from alerta.plugins import PluginBase
 from alerta.utils.client import Client
 from alerta.utils.response import base_url
@@ -94,6 +94,8 @@ class Forwarder(PluginBase):
             LOG.info(f'Forward [action={action}]: {alert.id} ; {base_url()} -> {remote}')
             try:
                 r = client.action(alert.id, action, text)
+            except SoftTimeLimitExceeded:
+                raise
             except Exception as e:
                 LOG.warning(f'Forward [action={action}]: {alert.id} ; Failed to action alert on {remote} - {str(e)}')
                 continue

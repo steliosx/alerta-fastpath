@@ -6,6 +6,18 @@ from werkzeug.exceptions import HTTPException
 from werkzeug.routing import RoutingException
 
 
+# Celery is an optional extra. Its prefork pool interrupts the running task
+# with this exception, including when the signal arrives inside a plugin.
+try:
+    from billiard.exceptions import SoftTimeLimitExceeded
+except ModuleNotFoundError as exc:
+    if exc.name != 'billiard':
+        raise
+
+    class SoftTimeLimitExceeded(Exception):
+        """Placeholder in installations without the worker extra."""
+
+
 class BaseError(Exception):
     code = 500
     description = 'Unhandled exception'

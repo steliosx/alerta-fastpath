@@ -97,10 +97,11 @@ def _task_location(location, port):
     return url.path, task_id
 
 
-def _dispatch(port, key, event, note, timeout):
+def _dispatch(port, key, event, note, timeout, *, expected=None):
     query = urlencode({'event': event, 'sort-by': 'resource'})
     status, _, selection = _request(port, key, 'GET', '/alerts?' + query, time.monotonic() + timeout)
-    expected = [row_id(n) for n, kind, customer, _ in FIXTURE if kind == event and customer == 'west']
+    if expected is None:
+        expected = [row_id(n) for n, kind, customer, _ in FIXTURE if kind == event and customer == 'west']
     if (status != 200 or selection.get('total') != len(expected)
             or [row['id'] for row in selection.get('alerts', [])] != expected):
         raise RuntimeError(f'{event} list did not return exactly the ordered west IDs')
@@ -111,8 +112,8 @@ def _dispatch(port, key, event, note, timeout):
     status, location, body = _request(port, key, 'PUT', path, deadline,
                                      {'action': 'ack', 'text': note, 'timeout': ACTION_TIMEOUT})
     accepted = time.monotonic()
-    if status != 202 or body.get('status') != 'ok' or body.get('message') != '2 alerts queued for action':
-        raise RuntimeError(f'{event} dispatch did not acknowledge exactly two alerts (HTTP {status})')
+    if status != 202 or body.get('status') != 'ok' or body.get('message') != f'{len(expected)} alerts queued for action':
+        raise RuntimeError(f'{event} dispatch did not acknowledge the selected alerts (HTTP {status})')
     task_path, task_id = _task_location(location, port)
     polls = 0
     while True:
@@ -128,7 +129,7 @@ def _dispatch(port, key, event, note, timeout):
         time.sleep(min(0.05, max(0, deadline - time.monotonic())))
     finished = time.monotonic()
     return task_path, {
-        'queued': 2, 'task_state': state, 'polls': polls,
+        'queued': len(expected), 'task_state': state, 'polls': polls,
         'producer_202_ms': round((accepted - start) * 1000, 3),
         'post_202_to_terminal_ms': round((finished - accepted) * 1000, 3),
         'end_to_end_ms': round((finished - start) * 1000, 3),
