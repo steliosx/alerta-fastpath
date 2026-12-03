@@ -2,6 +2,10 @@ name: Fastpath checks
 on:
   workflow_dispatch:
     inputs:
+      adaptive_history_http:
+        description: Run only the 100,000-alert authenticated flat versus adaptive history HTTP trial
+        type: boolean
+        default: false
       adaptive_history:
         description: Qualify the candidate parent selection for large recent-history pages
         type: boolean
@@ -10,6 +14,7 @@ permissions:
   contents: read
 jobs:
   test:
+    if: ${{ !inputs.adaptive_history_http }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     services:
@@ -70,3 +75,35 @@ jobs:
           .venv/bin/python bench/adaptive_history_trial.py --disposable-local \
             --rows 100000 --samples 4 > "$RUNNER_TEMP/adaptive-history.json"
           gzip -c "$RUNNER_TEMP/adaptive-history.json" | base64 -w 512 | sed 's/^/FASTPATH_ADAPTIVE_GZIP /'
+
+  adaptive-http:
+    if: ${{ inputs.adaptive_history_http }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+          cache: ''
+      - name: Install the locked application and private-cluster tools
+        run: |
+          python -m venv .venv
+          . .venv/bin/activate
+          bash scripts/install-locked.sh
+          if [[ ! -x /usr/lib/postgresql/16/bin/initdb ]]; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends postgresql-16
+          fi
+      - name: Check source exports and compare authenticated HTTP histories
+        env:
+          FASTPATH_PG_BINDIR: /usr/lib/postgresql/16/bin
+        run: |
+          set -euo pipefail
+          .venv/bin/python -m unittest bench.test_adaptive_history_http bench.test_adaptive_history_trial
+          .venv/bin/python bench/adaptive_history_http.py --disposable-local \
+            --rows 100000 --pairs 6 > "$RUNNER_TEMP/adaptive-http.json"
+          gzip -c "$RUNNER_TEMP/adaptive-http.json" | base64 -w 512 | sed 's/^/FASTPATH_ADAPTIVE_HTTP_GZIP /'
