@@ -63,11 +63,14 @@ class DateTime:
     def parse(date_str: str) -> Optional[dt]:
         if not isinstance(date_str, str):
             return None
-        try:
-            if type(date_str) is str and _UTC_WITH_FRACTION.fullmatch(date_str):
-                # The public API returns a naive UTC datetime. Keep all other
-                # accepted legacy strptime spellings on the original path.
+        if type(date_str) is str and _UTC_WITH_FRACTION.fullmatch(date_str):
+            # The public API returns a naive UTC datetime. Preserve strptime's
+            # behavior for every other spelling and for invalid calendar dates.
+            try:
                 return datetime.datetime.fromisoformat(date_str[:-1])
+            except ValueError:
+                pass
+        try:
             return datetime.datetime.strptime(date_str, '%Y-%m-%dT%H:%M:%S.%fZ')
         except Exception:
             raise ValueError('dates must be ISO 8601 date format YYYY-MM-DDThh:mm:ss.sssZ')
