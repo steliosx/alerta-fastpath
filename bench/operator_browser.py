@@ -81,7 +81,7 @@ def check_transfer(port, admin_key, sql, target):
         raise RuntimeError('Could not reopen the synthetic transfer fixture')
     sql('sample', f"UPDATE alerts SET customer = 'east' WHERE id = '{target}' AND customer = 'west'")
     status, body = ack()
-    if status != 409 or body.get('actionState') == 'rejected':
+    if status != 409 or body.get('errors') != ['ack_intent_conflict']:
         raise RuntimeError('A transferred alert should conflict with the original intent binding')
     result = sql('sample', f"SELECT status, cardinality(history), customer FROM alerts WHERE id = '{target}'")
     if result != 'open|2|east':

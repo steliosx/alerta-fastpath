@@ -79,10 +79,18 @@ async function lateCommit(first, colleague, openTarget, ackTarget) {
     const path = retryPendingFile ? '/operator/alerts/' + targetId + '/ack' : '/alert/' + targetId + '/action';
     let nonce;
     let upstreamStatus;
+    if (retryPendingFile) {
+        await page.evaluate(() => {
+            const now = Date.now.bind(Date);
+            Date.now = () => now() + 48 * 3600_000;
+        });
+    }
     await page.route('**' + path, async route => {
         if (retryPendingFile) {
             const observed = route.request().headers()['idempotency-key'];
             assert(observed && (!nonce || observed === nonce), 'Browser changed the ACK intent');
+            assert(Math.abs(Number(observed.split('.')[1]) - Date.now() / 1000) < 30,
+                'A fast workstation clock changed the submitted issue time');
             nonce = observed;
         }
         if (upstreamStatus) return route.continue();
@@ -110,7 +118,9 @@ async function lateCommit(first, colleague, openTarget, ackTarget) {
         assert.equal((await response.json()).actionState, 'in_progress');
         const check = (alert, body) => page.request.put('http://127.0.0.1:' + port + '/operator/alerts/' + alert + '/ack',
             {data: body, headers: {Authorization: 'Key ' + key, 'Idempotency-Key': nonce}});
-        assert.equal((await check(targetId, {action: 'ack', text: 'different'})).status(), 409);
+        const conflict = await check(targetId, {action: 'ack', text: 'different'});
+        assert.equal(conflict.status(), 409);
+        assert.deepEqual((await conflict.json()).errors, ['ack_intent_conflict']);
         assert.equal((await check(decoyId, {action: 'ack'})).status(), 404);
         writeFileSync(retryPendingFile, '', {flag: 'wx'});
         assert.equal(await upstreamStatus, 200);
@@ -128,6 +138,7 @@ async function lateCommit(first, colleague, openTarget, ackTarget) {
     return {original_blocked_before_504: true, fresh_read_while_original_blocked: 'open',
         explicit_retry_after_open_read: true, target_writers_blocked_before_release: retryPendingFile ? 1 : 2,
         retry_status: response.status(), completed_replay_checked: Boolean(retryPendingFile),
+        clock_ahead_48h_checked: Boolean(retryPendingFile),
         payload_conflict_and_foreign_scope_checked: Boolean(retryPendingFile), total_action_requests: first.writes.length, colleague_reconciled: true};
 }
 
@@ -171,7 +182,31 @@ async function rejectedAfterReopen(first, colleague) {
     assert.equal(replay.status(), 409);
     assert.deepEqual(await replay.json(), rejection);
     await page.waitForFunction(showsOnlyTarget, {id: staleId, resource, status: 'open'});
-    return {stale_operator_ack: 409, same_rejection_after_reopen: true, reopened_state: 'open'};
+    stage = 'discard a saved conflicting intent only after operator confirmation';
+    const slot = await page.evaluate(async ({id, nonce}) => {
+        const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(id));
+        const key = 'fastpath-ack-v1.' + Array.from(new Uint8Array(bytes), b => b.toString(16).padStart(2, '0')).join('');
+        sessionStorage.setItem(key, nonce);
+        return key;
+    }, {id: staleId, nonce: rejectedKey});
+    // The simulated edit exercises a real conflict on the existing receipt.
+    await page.route('**' + path, route => route.continue({
+        postData: JSON.stringify({action: 'ack', text: 'different from the reserved action'}),
+    }), {times: 2});
+    const initialWrites = colleague.writes.length;
+    for (const discard of [false, true]) {
+        const handled = page.waitForEvent('dialog').then(async dialog => {
+            assert(dialog.message().includes('discard this saved intent'));
+            if (discard) await dialog.accept(); else await dialog.dismiss();
+        });
+        await Promise.all([handled, page.locator('#rows button').click()]);
+        await page.waitForFunction(({key, nonce, discard}) =>
+            document.querySelector('#action-message').textContent.includes('different alert details') &&
+            sessionStorage.getItem(key) === (discard ? null : nonce), {key: slot, nonce: rejectedKey, discard});
+    }
+    assert.equal(colleague.writes.length, initialWrites + 2);
+    return {stale_operator_ack: 409, same_rejection_after_reopen: true, reopened_state: 'open',
+        conflicted_intent_retained_on_cancel: true, conflicted_intent_discarded_on_confirmation: true};
 }
 
 async function checkOlderRefresh(page) {

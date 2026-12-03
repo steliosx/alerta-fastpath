@@ -15,6 +15,7 @@ let timer;
 let activeRead;
 let generation = 0;
 let session = 0;
+let serverClock = null;
 const writes = new Set();
 const awaitingReadback = new Set();
 const ackEligible = status => ["open", "UNACK", "RTNUN"].includes(status);
@@ -40,6 +41,7 @@ function signOut(message = "Signed out.") {
     ++session;
     stopRead();
     authorization = "";
+    serverClock = null;
     element("credential").value = "";
     element("query").value = "";
     element("action-message").textContent = "";
@@ -65,12 +67,14 @@ async function api(path, {method = "GET", data, signal, intent} = {}) {
         const error = new Error("HTTP " + response.status);
         error.status = response.status;
         if (intent && (error.status === 409 || error.status === 503)) {
-            error.actionState = (await response.json().catch(() => null))?.actionState;
+            const body = await response.json().catch(() => null);
+            error.actionState = body?.actionState;
+            error.intentConflict = Array.isArray(body?.errors) && body.errors.includes("ack_intent_conflict");
         }
         throw error;
     }
     const value = response.status === 204 ? null : await response.json();
-    return {status: response.status, value, url: url.href};
+    return {status: response.status, value, url: url.href, date: response.headers.get("Date")};
 }
 
 function filters() {
@@ -164,6 +168,10 @@ async function refresh() {
         }
         const received = performance.now();
         if (generation !== version) return;
+        if (replayAck && result.date) {
+            const epoch = Date.parse(result.date);
+            if (Number.isFinite(epoch)) serverClock = {epoch, received};
+        }
         if (pageCursor) {
             rows = new Map(result.value.alerts.map(row => [row.id, row]));
             order = [...rows.keys()];
@@ -214,7 +222,9 @@ async function intentSlot(id) {
 function loadIntent(slot) {
     let nonce = sessionStorage.getItem(slot);
     if (!nonce) {
-        nonce = "v2." + Math.floor(Date.now() / 1000) + "." + crypto.randomUUID();
+        // A desk with a fast wall clock can otherwise mint an already inadmissible intent.
+        const now = serverClock ? serverClock.epoch + performance.now() - serverClock.received : Date.now();
+        nonce = "v2." + Math.floor(now / 1000) + "." + crypto.randomUUID();
         sessionStorage.setItem(slot, nonce);
     }
     return nonce;
@@ -272,9 +282,11 @@ async function acknowledge(id) {
         if (identity !== session) return;
         if (error.status === 401) {
             signOut("Credential expired. Sign in again before checking the action.");
-        } else if (replayAck && error.status === 410 && !submitted) {
-            message.textContent = "ACK intent expired. Review alert history before starting another action.";
-            if (window.confirm("Have you checked the alert history and decided to discard this expired intent?") &&
+        } else if (replayAck && !submitted && (error.status === 410 || error.intentConflict)) {
+            message.textContent = error.status === 410
+                ? "ACK receipt time is outside the allowed window. Check the alert history and the desk and server clocks."
+                : "The saved ACK belongs to different alert details. Review the alert history before starting another action.";
+            if (window.confirm("Have you checked the alert history and decided to discard this saved intent?") &&
                     sessionStorage.getItem(slot) === intent) sessionStorage.removeItem(slot);
         } else if (replayAck && error.status === 409 && error.actionState === "rejected" && !submitted) {
             awaitingReadback.add(id);
