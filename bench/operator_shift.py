@@ -25,12 +25,12 @@ SLOTS = 4
 
 
 @contextmanager
-def worker(lab, env, directory, key, name, options):
+def worker(lab, env, directory, key, name, options, *, database='shift'):
     """Start one four-thread process. The compare arms always have eight slots."""
     variant = directory.name
     options_file = lab / (name + '.conf.py')
     options_file.write_text((lab / 'conf.py').read_text() + '\n' + options)
-    runtime_env = dict(env, DATABASE_URL=db_url('shift', lab), PYTHONPATH=str(directory),
+    runtime_env = dict(env, DATABASE_URL=db_url(database, lab), PYTHONPATH=str(directory),
                        LAB_CHECKOUT=str(directory), LAB_ARM=variant, LAB_POOL_SIZE=str(SLOTS),
                        ALERTA_SVR_CONF_FILE=str(options_file))
     with socket.socket() as listener:
