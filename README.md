@@ -28,3 +28,5 @@ The first local [verification report](bench/results/README.md) records the insta
 The goal is 10× stock throughput on a specified workload at comparable or better tail latency, with matching stored results. Earlier Alrust measurements motivate the experiment. They do not measure this fork. [Baseline, compatibility and acceptance criteria](docs/evaluation.md)
 
 This is a development build. Before deployment, qualify your plugin set, review the runtime dependency pins, and exercise both promotion directions with a representative dataset. Upstream and local changes are recorded in [provenance](docs/provenance.md).
+
+For large PostgreSQL installations, compare [authenticated recent-history performance](bench/results/2026-12-03-indexed-product.md) and the [optional index installation, standby checks and rollback](docs/indexed-history-deployment.md).
