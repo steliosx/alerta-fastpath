@@ -1,0 +1,8 @@
+# Independent PostgreSQL check of the corrected summary and history trials
+
+Both trials ran against Alerta 9.1.0 source `ed6795f5515b4aee264535214e05400fa332f0e1` in fresh, private PostgreSQL 18.6 databases. Each used 1,000 synthetic alerts and three repetitions per statement. The raw output records the clean benchmark checkout and the separate SQL source commit.
+
+- The summary trial at `f40c24bd83acc355b8a410ef953ac3662e7d093c` checked eight supported query/scope combinations before and after writes. Stock Alerta does not define the two service-grouped combinations. A counted trigger increased WAL across the 64 duplicate commits from 49,696 to 56,040 bytes, and across 64 distributed appends from 47,840 to 61,632 bytes. [Complete summary trial](2026-12-03-corrected-summary-1k.json.gz)
+- The history trial at `72e9a4302f7c615d74290eec35e202a1fa7d39f8` checked four scopes, four page shapes, both sides of the mutations and database-side equality of row multiplicities. The oracle admitted a valid alternate order for a tied page and refused a repeated or older row. The reports distinguish 24 trimming duplicates, 24 subsequent deep duplicates and 16 smaller repeats. On the first admin page of 1,000 entries, the shipped query took a median of 20.29 ms, the indexed candidate 39.38 ms and the separate entry table 2.12 ms. The separate table still needs a policy for true NULL elements, a concurrent backfill procedure and a plan for changing the history limit. [Complete history trial](2026-12-03-corrected-history-1k.json.gz)
+
+Use the concurrent pgbench trial to estimate the write-time cost of maintaining summary counts. It reports each commit mode and its WAL separately. [Concurrent write measurements](2026-12-03-trigger-latency.md)
