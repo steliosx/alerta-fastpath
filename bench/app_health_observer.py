@@ -59,10 +59,8 @@ class ProbeCounter:
         if name in WORKERS:
             return [
                 *argv,
-                "--access-logfile",
-                str(self.root / f"{name}.access"),
-                "--access-logformat",
-                "%(U)s %(s)s %(D)s",
+                "--config",
+                str(Path(__file__).with_name("ha_gtg_counter.py")),
             ]
         if name.startswith("haproxy-"):
             conf = Path(argv[argv.index("-f") + 1])
@@ -148,20 +146,29 @@ class ProbeCounter:
             WHERE dbid=(SELECT oid FROM pg_database WHERE datname=current_database()) AND userid='fp_app'::regrole""",
             (self.query_id, self.query_id),
         )[0]
+        classes = lab.sql(
+            "a",
+            """SELECT CASE WHEN queryid=%s THEN 'readiness' WHEN upper(query) IN
+            ('BEGIN','COMMIT','ROLLBACK','RESET ALL','DISCARD ALL') THEN upper(query)
+            WHEN upper(query) LIKE 'SET %%' THEN 'SET' WHEN upper(query) LIKE 'SELECT %%' THEN 'other SELECT'
+            ELSE 'other' END AS qclass, sum(calls)::bigint FROM pg_stat_statements
+            WHERE dbid=(SELECT oid FROM pg_database WHERE datname=current_database())
+            AND userid='fp_app'::regrole GROUP BY qclass""",
+            (self.query_id,),
+        )
         workers = {}
         for app in WORKERS:
-            counts = Counter()
-            for line in (self.root / f"{app}.access").read_text().splitlines():
-                fields = line.split()
-                if fields[:1] == ["/management/gtg"] and len(fields) == 3:
-                    counts[fields[1]] += 1
-            workers[app] = dict(counts)
+            path = self.root / f"{app}.gtg"
+            workers[app] = (
+                dict(Counter(path.read_text().splitlines())) if path.is_file() else {}
+            )
         return dict(
             at_ms=round((before - zero) * 1000, 3),
             sample_ms=round((time.monotonic() - before) * 1000, 3),
             gtg_sql=stats[0],
             gtg_exec_ms=stats[1],
             all_app_sql=stats[2],
+            app_sql_classes=dict(classes),
             workers=workers,
             states=self.states(),
         )

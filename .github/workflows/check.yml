@@ -143,10 +143,13 @@ jobs:
       - name: Recompute pending and committed effects from both physical members
         if: ${{ inputs.app_link == 'rehearsal' || inputs.app_link == 'both-orders' || inputs.app_link == 'probe-intervals' }}
         run: .venv/bin/python bench/audit_ha_app_link.py "$RUNNER_TEMP/edge.json" > "$RUNNER_TEMP/edge.audit"
+      - name: Reconcile SQL and worker completions and derive per-route health transitions
+        if: ${{ inputs.app_link == 'probe-intervals' }}
+        run: .venv/bin/python bench/audit_ha_probe_intervals.py "$RUNNER_TEMP/edge.json" > "$RUNNER_TEMP/edge.probes"
       - name: Preserve sanitized app-path observations on success or failure
         if: ${{ always() && (inputs.app_link == 'rehearsal' || inputs.app_link == 'both-orders' || inputs.app_link == 'probe-intervals') }}
         run: |
-          for ext in json jsonl audit; do
+          for ext in json jsonl audit probes; do
             path="$RUNNER_TEMP/edge.$ext"
             if [[ -s "$path" ]]; then gzip -nc "$path" | base64 -w 512 | sed "s/^/FASTPATH_EDGE_${ext^^}_GZIP /"; fi
           done

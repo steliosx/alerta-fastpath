@@ -146,3 +146,19 @@ class ProbeCounterTest(unittest.TestCase):
             (4.0, 1.5, 8),
         )
         self.assertEqual(r["proxy_changes"]["a/apps_a/app1"], {"failed": 0, "down": 1})
+
+    def test_gunicorn_counts_only_completed_health_request(self):
+        from tempfile import TemporaryDirectory
+        from types import SimpleNamespace
+        from ha_gtg_counter import post_request
+
+        with (
+            TemporaryDirectory() as tmp,
+            patch.dict("os.environ", {"LAB_APP": "a-app1"}),
+        ):
+            w = SimpleNamespace(cfg=SimpleNamespace(chdir=tmp))
+            response = SimpleNamespace(status="200 OK")
+            post_request(w, None, {"PATH_INFO": "/alerts/queue"}, response)
+            self.assertEqual(list(Path(tmp).iterdir()), [])
+            post_request(w, None, {"PATH_INFO": "/management/gtg"}, response)
+            self.assertEqual((Path(tmp) / "a-app1.gtg").read_text(), "200\n")

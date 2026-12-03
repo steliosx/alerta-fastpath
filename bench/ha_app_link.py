@@ -298,6 +298,14 @@ def arm(directory, args, mode, journal):
             snapshot("idle_start")
             time.sleep(18)
             snapshot("idle_end")
+            if not all(
+                measure["idle_end"]["workers"][w].get("200", 0)
+                > measure["idle_start"]["workers"][w].get("200", 0)
+                for w in measure["idle_end"]["workers"]
+            ):
+                raise RuntimeError(
+                    "Expected completed 200 GTG responses from all four worker hooks"
+                )
         record("workload", mode=mode, timeline=timeline, voters=voters, paths_ms=paths)
         stop = Event()
         with ThreadPoolExecutor(6) as service_clients:
