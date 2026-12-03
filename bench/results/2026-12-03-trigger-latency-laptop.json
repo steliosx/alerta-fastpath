@@ -1,0 +1,720 @@
+{
+  "rows": 1000,
+  "clients": 4,
+  "transactions_per_client": 250,
+  "repetitions": 3,
+  "weights": {
+    "duplicate": 4,
+    "append": 1
+  },
+  "order_of_arms": [
+    "plain",
+    "counted",
+    "counted",
+    "plain"
+  ],
+  "method": "One analyzed seed and one copy of it with the lab table and its trigger. Each arm of each repetition is a new clone of one of the two, so every arm starts from the same data, and is dropped after its checks. One CHECKPOINT, then one pgbench process (one thread, simple query mode, one seed for the four arms of a repetition and commit mode, a fixed number of commits for each client) runs the two scripts with the given weights. Latency is pgbench's time for one script, from its per-transaction log. Percentiles are nearest rank. An arm counts only if the log has every commit, duplicate_count grew by the number of commits, the appended entries are the append commits, and a recount agrees with the count table.",
+  "limits": "Clients, pgbench and the server share one host and its CPUs. No reads run beside the writes. A trigger stands in for application code. Alerts are chosen at random, so two clients can wait for the same row. With synchronous_commit on, the flush of the WAL can be most of the time and hide the trigger; with it off, the number is not what a sender waits. 'cluster_filesystem' names the file system of the cluster: on tmpfs or ramfs the flush goes to memory, so 'on' is then not the wait on a disk, and the two modes can be equal. WAL bytes here include page images after the checkpoint, unlike the summary trial. A p95 of a few hundred commits is one run's value; compare the medians over the runs.",
+  "summary": {
+    "on": {
+      "duplicate": {
+        "plain": {
+          "runs": 6,
+          "median_p50_ms": 17.494,
+          "median_p95_ms": 28.078
+        },
+        "counted": {
+          "runs": 6,
+          "median_p50_ms": 17.4185,
+          "median_p95_ms": 26.773
+        },
+        "counted_over_plain_p50": 0.9956842345947183,
+        "counted_over_plain_p95": 0.9535223306503312
+      },
+      "append": {
+        "plain": {
+          "runs": 6,
+          "median_p50_ms": 17.4865,
+          "median_p95_ms": 30.173499999999997
+        },
+        "counted": {
+          "runs": 6,
+          "median_p50_ms": 17.322499999999998,
+          "median_p95_ms": 26.493000000000002
+        },
+        "counted_over_plain_p50": 0.9906213364595544,
+        "counted_over_plain_p95": 0.8780221054899168
+      }
+    },
+    "off": {
+      "duplicate": {
+        "plain": {
+          "runs": 6,
+          "median_p50_ms": 0.135,
+          "median_p95_ms": 0.1765
+        },
+        "counted": {
+          "runs": 6,
+          "median_p50_ms": 0.19,
+          "median_p95_ms": 0.2415
+        },
+        "counted_over_plain_p50": 1.4074074074074074,
+        "counted_over_plain_p95": 1.368271954674221
+      },
+      "append": {
+        "plain": {
+          "runs": 6,
+          "median_p50_ms": 0.197,
+          "median_p95_ms": 0.2575
+        },
+        "counted": {
+          "runs": 6,
+          "median_p50_ms": 0.261,
+          "median_p95_ms": 0.3365
+        },
+        "counted_over_plain_p50": 1.3248730964467006,
+        "counted_over_plain_p95": 1.3067961165048545
+      }
+    }
+  },
+  "runs": [
+    {
+      "repetition": 0,
+      "synchronous_commit": "on",
+      "position": 0,
+      "arm": "plain",
+      "seed": 20261203,
+      "commits": {
+        "duplicate": 790,
+        "append": 210
+      },
+      "wal_bytes": 1153360,
+      "latency": {
+        "duplicate": {
+          "commits": 790,
+          "p50_ms": 17.995,
+          "p95_ms": 37.941,
+          "mean_ms": 22.641379746835444
+        },
+        "append": {
+          "commits": 210,
+          "p50_ms": 18.246,
+          "p95_ms": 36.893,
+          "mean_ms": 21.50583333333333
+        }
+      }
+    },
+    {
+      "repetition": 0,
+      "synchronous_commit": "on",
+      "position": 1,
+      "arm": "counted",
+      "seed": 20261203,
+      "commits": {
+        "append": 210,
+        "duplicate": 790
+      },
+      "wal_bytes": 1368768,
+      "latency": {
+        "duplicate": {
+          "commits": 790,
+          "p50_ms": 17.527,
+          "p95_ms": 26.366,
+          "mean_ms": 18.805124050632912
+        },
+        "append": {
+          "commits": 210,
+          "p50_ms": 17.354,
+          "p95_ms": 27.064,
+          "mean_ms": 18.542342857142856
+        }
+      }
+    },
+    {
+      "repetition": 0,
+      "synchronous_commit": "on",
+      "position": 2,
+      "arm": "counted",
+      "seed": 20261203,
+      "commits": {
+        "append": 210,
+        "duplicate": 790
+      },
+      "wal_bytes": 1378752,
+      "latency": {
+        "duplicate": {
+          "commits": 790,
+          "p50_ms": 17.405,
+          "p95_ms": 24.495,
+          "mean_ms": 18.293727848101266
+        },
+        "append": {
+          "commits": 210,
+          "p50_ms": 17.458,
+          "p95_ms": 26.229,
+          "mean_ms": 18.63482857142857
+        }
+      }
+    },
+    {
+      "repetition": 0,
+      "synchronous_commit": "on",
+      "position": 3,
+      "arm": "plain",
+      "seed": 20261203,
+      "commits": {
+        "duplicate": 790,
+        "append": 210
+      },
+      "wal_bytes": 1156352,
+      "latency": {
+        "duplicate": {
+          "commits": 790,
+          "p50_ms": 17.362,
+          "p95_ms": 22.999,
+          "mean_ms": 17.935383544303797
+        },
+        "append": {
+          "commits": 210,
+          "p50_ms": 17.44,
+          "p95_ms": 23.395,
+          "mean_ms": 18.038933333333333
+        }
+      }
+    },
+    {
+      "repetition": 0,
+      "synchronous_commit": "off",
+      "position": 0,
+      "arm": "plain",
+      "seed": 20261204,
+      "commits": {
+        "duplicate": 806,
+        "append": 194
+      },
+      "wal_bytes": 1141816,
+      "latency": {
+        "duplicate": {
+          "commits": 806,
+          "p50_ms": 0.125,
+          "p95_ms": 0.175,
+          "mean_ms": 0.1342531017369727
+        },
+        "append": {
+          "commits": 194,
+          "p50_ms": 0.168,
+          "p95_ms": 0.252,
+          "mean_ms": 0.1903556701030928
+        }
+      }
+    },
+    {
+      "repetition": 0,
+      "synchronous_commit": "off",
+      "position": 1,
+      "arm": "counted",
+      "seed": 20261204,
+      "commits": {
+        "duplicate": 806,
+        "append": 194
+      },
+      "wal_bytes": 1343816,
+      "latency": {
+        "duplicate": {
+          "commits": 806,
+          "p50_ms": 0.186,
+          "p95_ms": 0.236,
+          "mean_ms": 0.18866129032258064
+        },
+        "append": {
+          "commits": 194,
+          "p50_ms": 0.242,
+          "p95_ms": 0.336,
+          "mean_ms": 0.2562216494845361
+        }
+      }
+    },
+    {
+      "repetition": 0,
+      "synchronous_commit": "off",
+      "position": 2,
+      "arm": "counted",
+      "seed": 20261204,
+      "commits": {
+        "duplicate": 806,
+        "append": 194
+      },
+      "wal_bytes": 1360208,
+      "latency": {
+        "duplicate": {
+          "commits": 806,
+          "p50_ms": 0.206,
+          "p95_ms": 0.437,
+          "mean_ms": 0.2441178660049628
+        },
+        "append": {
+          "commits": 194,
+          "p50_ms": 0.284,
+          "p95_ms": 0.671,
+          "mean_ms": 0.33423711340206186
+        }
+      }
+    },
+    {
+      "repetition": 0,
+      "synchronous_commit": "off",
+      "position": 3,
+      "arm": "plain",
+      "seed": 20261204,
+      "commits": {
+        "duplicate": 806,
+        "append": 194
+      },
+      "wal_bytes": 1143688,
+      "latency": {
+        "duplicate": {
+          "commits": 806,
+          "p50_ms": 0.136,
+          "p95_ms": 0.174,
+          "mean_ms": 0.13876550868486354
+        },
+        "append": {
+          "commits": 194,
+          "p50_ms": 0.197,
+          "p95_ms": 0.259,
+          "mean_ms": 0.20336597938144332
+        }
+      }
+    },
+    {
+      "repetition": 1,
+      "synchronous_commit": "on",
+      "position": 0,
+      "arm": "plain",
+      "seed": 20261205,
+      "commits": {
+        "duplicate": 814,
+        "append": 186
+      },
+      "wal_bytes": 1152208,
+      "latency": {
+        "duplicate": {
+          "commits": 814,
+          "p50_ms": 17.31,
+          "p95_ms": 25.244,
+          "mean_ms": 18.32440294840295
+        },
+        "append": {
+          "commits": 186,
+          "p50_ms": 17.348,
+          "p95_ms": 24.584,
+          "mean_ms": 18.510569892473118
+        }
+      }
+    },
+    {
+      "repetition": 1,
+      "synchronous_commit": "on",
+      "position": 1,
+      "arm": "counted",
+      "seed": 20261205,
+      "commits": {
+        "duplicate": 814,
+        "append": 186
+      },
+      "wal_bytes": 1355400,
+      "latency": {
+        "duplicate": {
+          "commits": 814,
+          "p50_ms": 17.212,
+          "p95_ms": 23.117,
+          "mean_ms": 17.9803058968059
+        },
+        "append": {
+          "commits": 186,
+          "p50_ms": 17.037,
+          "p95_ms": 22.084,
+          "mean_ms": 17.724370967741937
+        }
+      }
+    },
+    {
+      "repetition": 1,
+      "synchronous_commit": "on",
+      "position": 2,
+      "arm": "counted",
+      "seed": 20261205,
+      "commits": {
+        "duplicate": 814,
+        "append": 186
+      },
+      "wal_bytes": 1351544,
+      "latency": {
+        "duplicate": {
+          "commits": 814,
+          "p50_ms": 16.041,
+          "p95_ms": 30.469,
+          "mean_ms": 17.792454545454543
+        },
+        "append": {
+          "commits": 186,
+          "p50_ms": 15.84,
+          "p95_ms": 23.976,
+          "mean_ms": 17.2314247311828
+        }
+      }
+    },
+    {
+      "repetition": 1,
+      "synchronous_commit": "on",
+      "position": 3,
+      "arm": "plain",
+      "seed": 20261205,
+      "commits": {
+        "duplicate": 814,
+        "append": 186
+      },
+      "wal_bytes": 1144112,
+      "latency": {
+        "duplicate": {
+          "commits": 814,
+          "p50_ms": 17.626,
+          "p95_ms": 30.912,
+          "mean_ms": 19.053192874692876
+        },
+        "append": {
+          "commits": 186,
+          "p50_ms": 17.533,
+          "p95_ms": 35.763,
+          "mean_ms": 19.892586021505377
+        }
+      }
+    },
+    {
+      "repetition": 1,
+      "synchronous_commit": "off",
+      "position": 0,
+      "arm": "plain",
+      "seed": 20261206,
+      "commits": {
+        "duplicate": 793,
+        "append": 207
+      },
+      "wal_bytes": 1181280,
+      "latency": {
+        "duplicate": {
+          "commits": 793,
+          "p50_ms": 0.141,
+          "p95_ms": 0.204,
+          "mean_ms": 0.14217780580075662
+        },
+        "append": {
+          "commits": 207,
+          "p50_ms": 0.211,
+          "p95_ms": 0.282,
+          "mean_ms": 0.2297584541062802
+        }
+      }
+    },
+    {
+      "repetition": 1,
+      "synchronous_commit": "off",
+      "position": 1,
+      "arm": "counted",
+      "seed": 20261206,
+      "commits": {
+        "duplicate": 793,
+        "append": 207
+      },
+      "wal_bytes": 1347640,
+      "latency": {
+        "duplicate": {
+          "commits": 793,
+          "p50_ms": 0.194,
+          "p95_ms": 0.232,
+          "mean_ms": 0.19437452711223202
+        },
+        "append": {
+          "commits": 207,
+          "p50_ms": 0.265,
+          "p95_ms": 0.337,
+          "mean_ms": 0.27957487922705315
+        }
+      }
+    },
+    {
+      "repetition": 1,
+      "synchronous_commit": "off",
+      "position": 2,
+      "arm": "counted",
+      "seed": 20261206,
+      "commits": {
+        "duplicate": 793,
+        "append": 207
+      },
+      "wal_bytes": 1363816,
+      "latency": {
+        "duplicate": {
+          "commits": 793,
+          "p50_ms": 0.181,
+          "p95_ms": 0.229,
+          "mean_ms": 0.18206809583858766
+        },
+        "append": {
+          "commits": 207,
+          "p50_ms": 0.257,
+          "p95_ms": 0.313,
+          "mean_ms": 0.2664444444444445
+        }
+      }
+    },
+    {
+      "repetition": 1,
+      "synchronous_commit": "off",
+      "position": 3,
+      "arm": "plain",
+      "seed": 20261206,
+      "commits": {
+        "duplicate": 793,
+        "append": 207
+      },
+      "wal_bytes": 1167960,
+      "latency": {
+        "duplicate": {
+          "commits": 793,
+          "p50_ms": 0.142,
+          "p95_ms": 0.189,
+          "mean_ms": 0.1424577553593947
+        },
+        "append": {
+          "commits": 207,
+          "p50_ms": 0.208,
+          "p95_ms": 0.265,
+          "mean_ms": 0.21991304347826088
+        }
+      }
+    },
+    {
+      "repetition": 2,
+      "synchronous_commit": "on",
+      "position": 0,
+      "arm": "plain",
+      "seed": 20261207,
+      "commits": {
+        "duplicate": 820,
+        "append": 180
+      },
+      "wal_bytes": 1161824,
+      "latency": {
+        "duplicate": {
+          "commits": 820,
+          "p50_ms": 16.369,
+          "p95_ms": 22.099,
+          "mean_ms": 17.362218292682925
+        },
+        "append": {
+          "commits": 180,
+          "p50_ms": 16.182,
+          "p95_ms": 22.106,
+          "mean_ms": 16.959855555555553
+        }
+      }
+    },
+    {
+      "repetition": 2,
+      "synchronous_commit": "on",
+      "position": 1,
+      "arm": "counted",
+      "seed": 20261207,
+      "commits": {
+        "duplicate": 820,
+        "append": 180
+      },
+      "wal_bytes": 1349992,
+      "latency": {
+        "duplicate": {
+          "commits": 820,
+          "p50_ms": 17.432,
+          "p95_ms": 27.18,
+          "mean_ms": 19.00652073170732
+        },
+        "append": {
+          "commits": 180,
+          "p50_ms": 17.291,
+          "p95_ms": 26.757,
+          "mean_ms": 18.60922777777778
+        }
+      }
+    },
+    {
+      "repetition": 2,
+      "synchronous_commit": "on",
+      "position": 2,
+      "arm": "counted",
+      "seed": 20261207,
+      "commits": {
+        "duplicate": 820,
+        "append": 180
+      },
+      "wal_bytes": 1346456,
+      "latency": {
+        "duplicate": {
+          "commits": 820,
+          "p50_ms": 33.832,
+          "p95_ms": 41.616,
+          "mean_ms": 34.97113536585366
+        },
+        "append": {
+          "commits": 180,
+          "p50_ms": 34.236,
+          "p95_ms": 41.696,
+          "mean_ms": 35.96623333333333
+        }
+      }
+    },
+    {
+      "repetition": 2,
+      "synchronous_commit": "on",
+      "position": 3,
+      "arm": "plain",
+      "seed": 20261207,
+      "commits": {
+        "duplicate": 820,
+        "append": 180
+      },
+      "wal_bytes": 1150456,
+      "latency": {
+        "duplicate": {
+          "commits": 820,
+          "p50_ms": 23.673,
+          "p95_ms": 37.444,
+          "mean_ms": 24.88813902439024
+        },
+        "append": {
+          "commits": 180,
+          "p50_ms": 24.288,
+          "p95_ms": 39.847,
+          "mean_ms": 25.405366666666666
+        }
+      }
+    },
+    {
+      "repetition": 2,
+      "synchronous_commit": "off",
+      "position": 0,
+      "arm": "plain",
+      "seed": 20261208,
+      "commits": {
+        "duplicate": 797,
+        "append": 203
+      },
+      "wal_bytes": 1160232,
+      "latency": {
+        "duplicate": {
+          "commits": 797,
+          "p50_ms": 0.116,
+          "p95_ms": 0.167,
+          "mean_ms": 0.12758594730238396
+        },
+        "append": {
+          "commits": 203,
+          "p50_ms": 0.164,
+          "p95_ms": 0.23,
+          "mean_ms": 0.1846847290640394
+        }
+      }
+    },
+    {
+      "repetition": 2,
+      "synchronous_commit": "off",
+      "position": 1,
+      "arm": "counted",
+      "seed": 20261208,
+      "commits": {
+        "duplicate": 797,
+        "append": 203
+      },
+      "wal_bytes": 1350232,
+      "latency": {
+        "duplicate": {
+          "commits": 797,
+          "p50_ms": 0.198,
+          "p95_ms": 0.257,
+          "mean_ms": 0.20744542032622335
+        },
+        "append": {
+          "commits": 203,
+          "p50_ms": 0.276,
+          "p95_ms": 0.347,
+          "mean_ms": 0.2920394088669951
+        }
+      }
+    },
+    {
+      "repetition": 2,
+      "synchronous_commit": "off",
+      "position": 2,
+      "arm": "counted",
+      "seed": 20261208,
+      "commits": {
+        "duplicate": 797,
+        "append": 203
+      },
+      "wal_bytes": 1373224,
+      "latency": {
+        "duplicate": {
+          "commits": 797,
+          "p50_ms": 0.159,
+          "p95_ms": 0.247,
+          "mean_ms": 0.17981932245922208
+        },
+        "append": {
+          "commits": 203,
+          "p50_ms": 0.215,
+          "p95_ms": 0.315,
+          "mean_ms": 0.2401871921182266
+        }
+      }
+    },
+    {
+      "repetition": 2,
+      "synchronous_commit": "off",
+      "position": 3,
+      "arm": "plain",
+      "seed": 20261208,
+      "commits": {
+        "duplicate": 797,
+        "append": 203
+      },
+      "wal_bytes": 1146864,
+      "latency": {
+        "duplicate": {
+          "commits": 797,
+          "p50_ms": 0.134,
+          "p95_ms": 0.178,
+          "mean_ms": 0.14144291091593475
+        },
+        "append": {
+          "commits": 203,
+          "p50_ms": 0.197,
+          "p95_ms": 0.256,
+          "mean_ms": 0.20929064039408868
+        }
+      }
+    }
+  ],
+  "schema": 1,
+  "cluster_filesystem": "btrfs",
+  "harness": {
+    "mode": "folder",
+    "given": ".",
+    "commit": "1fc6a81829096230f487492388ea7afb777264b2",
+    "modified": false
+  },
+  "postgres": "postgres (PostgreSQL) 18.6",
+  "pgbench": "pgbench (PostgreSQL) 18.6",
+  "scripts": {
+    "duplicate": "\\set i random(1, :rows)\nUPDATE alerts\n   SET duplicate_count = duplicate_count + 1, repeat = true,\n       history = ('{}'::history[] || history)[1:100]\n WHERE id = md5('desk-' || :i)::uuid::text;\n",
+    "append": "\\set i random(1, :rows)\n\\set step random(1, 1000000000)\nUPDATE alerts\n   SET history = (ARRAY[ROW(md5('append-' || :i || '-' || :step)::uuid::text, event, 'critical', 'open', '2',\n                       'appended', 'severity', timestamp '2025-06-01' + :step * interval '1 second', NULL, NULL)::history] || history)[1:100],\n       duplicate_count = duplicate_count + 1\n WHERE id = md5('desk-' || :i)::uuid::text;\n"
+  }
+}
