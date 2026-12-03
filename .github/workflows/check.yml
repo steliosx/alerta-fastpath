@@ -6,6 +6,10 @@ on:
         description: Compare the verified history response projection on disposable PostgreSQL
         type: boolean
         default: false
+      history_format:
+        description: Compare the PostgreSQL history and datetime changes against stock and the first optimization
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -54,7 +58,7 @@ jobs:
           FASTPATH_PG_BINDIR: /usr/lib/postgresql/16/bin
         run: .venv/bin/python -I -m unittest discover -v -s fastpath_tests -p test_pool_postgres.py
       - name: Compare database connection modes on matched 100,000-row databases
-        if: ${{ !inputs.history_projection }}
+        if: ${{ !inputs.history_projection && !inputs.history_format }}
         env:
           FASTPATH_PG_BINDIR: /usr/lib/postgresql/16/bin
         run: |
@@ -74,4 +78,21 @@ jobs:
               --candidate-commit 83922364889a91faeff4c02ef523212601ec58d9 \
               --rows "$rows" --pairs "$pairs" > "$RUNNER_TEMP/history-$rows.json"
             gzip -c "$RUNNER_TEMP/history-$rows.json" | base64 -w 512 | sed "s/^/FASTPATH_HISTORY_${rows}_GZIP /"
+          done
+      - name: Compare history serialization and stock Alerta HTTP
+        if: ${{ inputs.history_format }}
+        env:
+          FASTPATH_PG_BINDIR: /usr/lib/postgresql/16/bin
+        run: |
+          set -euo pipefail
+          for cell in 'ed6795f5515b4aee264535214e05400fa332f0e1 1000 20 stock_1k' \
+                      '83922364889a91faeff4c02ef523212601ec58d9 1000 20 projection_1k' \
+                      'ed6795f5515b4aee264535214e05400fa332f0e1 100000 6 stock_100k'; do
+            read -r reference rows pairs label <<< "$cell"
+            .venv/bin/python bench/history_projection_http.py --disposable-local \
+              --source-commit 317457e5d530a49e02811e50101fc9eb5123ed30 \
+              --candidate-commit 83922364889a91faeff4c02ef523212601ec58d9 \
+              --format-commit 5e6c99290b54c6cfe1d78c49a392026fd789bf09 \
+              --reference-commit "$reference" --rows "$rows" --pairs "$pairs" > "$RUNNER_TEMP/$label.json"
+            gzip -c "$RUNNER_TEMP/$label.json" | base64 -w 512 | sed "s/^/FASTPATH_HISTORY_${label}_GZIP /"
           done
