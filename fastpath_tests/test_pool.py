@@ -172,6 +172,34 @@ class PoolTest(unittest.TestCase):
                         else:
                             self.assertNotIn('target_session_attrs', call.kwargs)
 
+    def test_filtered_queue_admission_preserves_the_site_multi_customer_hook(self):
+        observed = []
+
+        class SiteBackend(Backend):
+            @staticmethod
+            def _has_customer_queue_index(conn):
+                observed.append(conn)
+                return True
+
+        app = Flask('alerta')
+        app.config.update(FASTPATH_MULTI_CUSTOMER_QUEUE=True, FASTPATH_FILTERED_QUEUE_FIELDS=('status', 'severity'))
+        conn = fake_connection()
+        cursor = conn.cursor.return_value.__enter__.return_value
+        cursor.fetchone.side_effect = [(False,), (True,)]
+        with patch('psycopg2.connect', return_value=conn), patch(
+            'alerta.database.backends.postgres.base.register_composite', return_value=None
+        ):
+            SiteBackend().create_engine(app, 'postgresql:///site')
+
+        self.assertEqual(observed, [conn])
+        self.assertIs(app.extensions['fastpath.multi_customer_queue'], True)
+        self.assertEqual(app.extensions['fastpath.filtered_queue_fields'], frozenset({'severity'}))
+        probes = [call.args[1] for call in cursor.execute.call_args_list if len(call.args) == 2]
+        self.assertEqual(probes, [
+            {'keys': ['customer', field, 'last_receive_time', 'id'], 'n': 4, 'filtered': True}
+            for field in ('status', 'severity')
+        ])
+
     def test_context_free_direct_calls_require_an_unambiguous_destination(self):
         backend = Backend()
         first = Flask('alerta')
