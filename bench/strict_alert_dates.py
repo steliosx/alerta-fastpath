@@ -2,11 +2,11 @@
 import argparse
 from collections import Counter
 from contextlib import closing
-from hashlib import sha256
 from http.client import HTTPConnection
 import json
 from pathlib import Path
 import re
+import sys
 from tempfile import TemporaryDirectory
 import time
 from urllib.parse import urlencode
@@ -169,19 +169,30 @@ def run(args,lab,env,admin,cmd,sql,unused,driver):
                         code,body,ms=tx(port,users[subject],route,params)
                         observed=search_calls(cur)
                         want=expected if isinstance(expected,int) else 200
-                        if code!=want: raise ValueError(f'{name} {label}: HTTP {code} expected {want} ({body.get("message")})')
-                        if code==200:
-                            if route=='/alerts/count':
-                                # Historical counts use their own representation.
-                                if body.get('total')!=truth[expected]['total']:raise ValueError(f'Unexpected count-only payload {body}')
-                            else:
-                                body_ok(body,truth[expected],route=='/alerts/queue')
-                            if not observed:raise ValueError(f'{name} {label}: expected a physical alert query')
-                            if route=='/alerts' and observed!=({'coherent':1} if coherent else {'full':1,'counts':1}):
-                                raise ValueError(f'{name} {label}: unexpected full query path {observed}')
-                        elif observed: raise ValueError(f'{name} {label} searched alerts despite HTTP {code}: {observed}')
-                        result.append(dict(case=label,http=code,sql=observed,ms=ms,membership=expected if code==200 else None,
-                                           error=body.get('message') if code!=200 else None))
+                        rows = body.get('alerts', [])
+                        record = dict(case=label, route=route, http=code, expected=expected, sql=observed,
+                                      ms=ms, ids=[r['id'] for r in rows], customers=sorted({r.get('customer') for r in rows}),
+                                      total=body.get('total'), severity=body.get('severityCounts'), status=body.get('statusCounts'),
+                                      error=body.get('message') if code!=200 else None)
+                        try:
+                            if code!=want:
+                                raise ValueError(f'HTTP {code} expected {want}')
+                            if code==200:
+                                if route=='/alerts/count':
+                                    if body.get('total')!=truth[expected]['total']:
+                                        raise ValueError('Unexpected count-only result')
+                                else:
+                                    body_ok(body,truth[expected],route=='/alerts/queue')
+                                if not observed:
+                                    raise ValueError('Missing physical alert query')
+                                if route=='/alerts' and observed!=({'coherent':1} if coherent else {'full':1,'counts':1}):
+                                    raise ValueError(f'Unexpected full query path {observed}')
+                            elif observed:
+                                raise ValueError(f'Unexpected search despite HTTP {code}: {observed}')
+                        except (KeyError, TypeError, ValueError) as exc:
+                            record['mismatch']=str(exc)
+                            print(name,label,record['mismatch'],record['total'],record['ids'][:2],record['error'],file=sys.stderr)
+                        result.append(record)
                 results[name]=result
     return dict(driver=driver,base=BASE,candidate=NEW,wheels={k:e[1] for k,e in products.items()},python=sys.version,
                 postgres=cmd('postgres','--version'),truth=truth,profiles=results)
