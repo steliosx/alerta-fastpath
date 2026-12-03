@@ -8,6 +8,8 @@ const interval = Number.isFinite(configuredInterval) && configuredInterval > 0
 let authorization = "";
 let rows = new Map();
 let order = [];
+const renderedRows = new Map();
+const columns = ["severity", "resource", "event", "environment", "status", "lastReceiveTime"];
 let snapshot = null;
 let nextCursor = null;
 let pageCursor = null;
@@ -32,6 +34,7 @@ function clearWindow() {
     nextCursor = null;
     pageCursor = null;
     rows.clear();
+    renderedRows.clear();
     order = [];
     element("rows").replaceChildren();
     element("older").disabled = element("newest").disabled = true;
@@ -84,32 +87,72 @@ function filters() {
     return params;
 }
 
-function render() {
-    const fragment = document.createDocumentFragment();
-    for (const id of order) {
-        const row = rows.get(id);
-        const tr = document.createElement("tr");
-        tr.dataset.id = id;
-        for (const name of ["severity", "resource", "event", "environment", "status", "lastReceiveTime"]) {
-            const td = document.createElement("td");
-            td.textContent = row[name] ?? "";
-            if (name === "severity") td.dataset.severity = row[name];
-            tr.append(td);
+function createRow(id) {
+    const tr = document.createElement("tr");
+    tr.dataset.id = id;
+    for (const name of columns) tr.append(document.createElement("td"));
+    const action = document.createElement("td");
+    const button = document.createElement("button");
+    button.type = "button";
+    action.append(button);
+    tr.append(action);
+    return {tr, button, row: null, checking: null};
+}
+
+function updateRow(entry, row, checking) {
+    const previous = entry.row;
+    const {tr, button} = entry;
+    if (previous !== row) {
+        columns.forEach((name, index) => {
+            if (previous && previous[name] === row[name]) return;
+            const cell = tr.cells[index];
+            const text = String(row[name] ?? "");
+            if (cell.textContent !== text) cell.textContent = text;
+            if (name === "severity" && cell.dataset.severity !== String(row[name])) {
+                cell.dataset.severity = row[name];
+            }
+        });
+        if (!previous || previous.resource !== row.resource || previous.event !== row.event) {
+            button.setAttribute("aria-label", "Acknowledge " + row.resource + " " + row.event);
         }
-        const action = document.createElement("td");
-        const button = document.createElement("button");
-        button.type = "button";
-        const checking = writes.has(id) || awaitingReadback.has(id);
-        button.textContent = checking ? "Checking…" : "Acknowledge";
-        button.disabled = checking || !ackEligible(row.status);
-        button.setAttribute("aria-label", "Acknowledge " + row.resource + " " + row.event);
-        action.append(button);
-        tr.append(action);
-        fragment.append(tr);
     }
-    element("rows").replaceChildren(fragment);
-    element("older").disabled = !nextCursor;
-    element("newest").disabled = !pageCursor;
+    if (entry.checking !== checking) button.textContent = checking ? "Checking…" : "Acknowledge";
+    const disabled = checking || !ackEligible(row.status);
+    if (button.disabled !== disabled) button.disabled = disabled;
+    entry.row = row;
+    entry.checking = checking;
+}
+
+function render() {
+    const body = element("rows");
+    const focused = body.contains(document.activeElement) ? document.activeElement : null;
+    for (const [id, entry] of renderedRows) {
+        if (!rows.has(id)) {
+            entry.tr.remove();
+            renderedRows.delete(id);
+        }
+    }
+    const parent = body.firstElementChild ? body : document.createDocumentFragment();
+    let next = parent.firstElementChild;
+    for (const id of order) {
+        let entry = renderedRows.get(id);
+        if (!entry) {
+            entry = createRow(id);
+            renderedRows.set(id, entry);
+        }
+        updateRow(entry, rows.get(id), writes.has(id) || awaitingReadback.has(id));
+        if (entry.tr !== next) parent.insertBefore(entry.tr, next);
+        next = entry.tr.nextElementSibling;
+    }
+    if (parent !== body && parent.firstElementChild) body.append(parent);
+    // Moving an existing row can blur its button in browsers using insertBefore.
+    if (focused && focused.isConnected && !focused.disabled && document.activeElement !== focused) {
+        focused.focus({preventScroll: true});
+    }
+    const older = element("older");
+    const newest = element("newest");
+    if (older.disabled !== !nextCursor) older.disabled = !nextCursor;
+    if (newest.disabled !== !pageCursor) newest.disabled = !pageCursor;
 }
 
 function applyWindow(value) {
