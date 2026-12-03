@@ -808,6 +808,17 @@ class Backend(Database):
             return super().get_severity_status_counts(query)
 
         query = query or Query()
+        if has_app_context() and current_app.config.get('BENCH_PAIR_COUNTS'):
+            # Experimental arm for the legacy HTTP count and list comparison.
+            # Apply the identical query and bindings, including site-supplied filters.
+            severity_counts, status_counts = {}, {}
+            for row in self._fetchall(f"""
+                SELECT severity, status, COUNT(*) AS count FROM alerts
+                 WHERE {query.where} GROUP BY severity, status
+            """, query.vars):
+                severity_counts[row.severity] = severity_counts.get(row.severity, 0) + row.count
+                status_counts[row.status] = status_counts.get(row.status, 0) + row.count
+            return severity_counts, status_counts
         select = f"""
             SELECT severity, status, GROUPING(status) AS by_severity, COUNT(*) AS count
               FROM alerts
