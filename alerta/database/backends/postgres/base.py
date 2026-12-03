@@ -485,7 +485,7 @@ class Backend(Database):
             query.vars['id'] = self._fetchone(select, query.vars)
 
         select = """
-            SELECT resource, environment, service, "group", tags, attributes, origin, customer, history, h.*
+            SELECT resource, environment, service, "group", tags, attributes, origin, customer, h.*
               FROM alerts, unnest(history[1:{limit}]) h
              WHERE {where}
           ORDER BY update_time DESC
