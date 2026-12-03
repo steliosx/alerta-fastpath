@@ -76,7 +76,8 @@ def _filtered_query(search, pickers, cutoff, *, ordered_page=False):
     bindings = dict(query.vars, _queue_cutoff=cutoff)
     customers = g.customers
     if (ordered_page and not search and not pickers and qb.alerts.from_params is PostgresAlerts.from_params
-            and isinstance(customers, list)):
+            and isinstance(customers, list) and query.vars == {'customers': customers}
+            and query.where == '1=1\nAND customer=ANY(%(customers)s)'):
         if len(customers) == 1 and isinstance(customers[0], str):
             parts.append('customer=%(_queue_single_customer)s')
             bindings['_queue_single_customer'] = customers[0]

@@ -126,6 +126,22 @@ class QueueTest(TestCase):
         self.assertEqual(binds['_queue_customers'], g.customers)
         self.assertEqual(binds['_queue_limit'], 11)
 
+    def test_site_adjusting_the_builtin_visibility_builder_retains_its_shared_rows(self):
+        self.app.extensions['fastpath.multi_customer_queue'] = True
+        original = Alerts.from_params
+
+        def include_public(*args, **kwargs):
+            query = original(*args, **kwargs)
+            return query._replace(where=f'({query.where}) OR customer IS NULL')
+
+        with patch.object(Alerts, 'from_params', staticmethod(include_public)):
+            for scope in (['west'], ['west', 'east']):
+                g.customers = scope
+                query = queue._filtered_query(MultiDict(), {}, '2026-01-01', ordered_page=True)
+                self.assertIn('OR customer IS NULL', query.where)
+                self.assertNotIn('_queue_customers', query.vars)
+                self.assertNotIn('_queue_single_customer', query.vars)
+
     def test_multi_customer_selection_limits(self):
         self.app.extensions['fastpath.multi_customer_queue'] = True
         for scope, pickers, ordered in (([], {}, True), ([None, 'east'], {}, True),

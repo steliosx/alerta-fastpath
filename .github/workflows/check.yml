@@ -6,6 +6,9 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        pg: [18, 19]
     timeout-minutes: 25
     services:
       postgres:
@@ -41,16 +44,26 @@ jobs:
           FASTPATH_POSTGRES_SMOKE=1 python -I -m unittest discover -v -s fastpath_tests -p test_postgres_smoke.py
       - name: Install disposable lab tools
         run: |
+          # Official PostgreSQL Ubuntu repository, restricted to this disposable runner.
+          # https://www.postgresql.org/download/linux/ubuntu/
+          pg_key="$RUNNER_TEMP/pgdg-key.asc"
+          curl --fail --silent --show-error --location --proto '=https' \
+            https://www.postgresql.org/media/keys/ACCC4CF8.asc --output "$pg_key"
+          pg_fingerprint=$(gpg --batch --with-colons --show-keys "$pg_key" | awk -F: '$1=="pub"{p=1} $1=="fpr"&&p{print $10;p=0}')
+          test "$pg_fingerprint" = B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8
+          sudo install -m 0644 "$pg_key" /usr/share/keyrings/fastpath-pgdg.asc
+          echo 'deb [arch=amd64 signed-by=/usr/share/keyrings/fastpath-pgdg.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main' \
+            | sudo tee /etc/apt/sources.list.d/fastpath-pgdg.list >/dev/null
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends postgresql-16 pgbouncer
+          sudo apt-get install -y --no-install-recommends postgresql-${{ matrix.pg }} pgbouncer
       - name: Exercise both PostgreSQL promotion directions
         env:
           FASTPATH_HA_SMOKE: '1'
-          FASTPATH_PG_BINDIR: /usr/lib/postgresql/16/bin
+          FASTPATH_PG_BINDIR: /usr/lib/postgresql/${{ matrix.pg }}/bin
         run: .venv/bin/python -I -m unittest discover -v -s fastpath_tests -p test_pool_postgres.py
       - name: Check joint customer queue on matched table and index layouts
         env:
-          FASTPATH_PG_BINDIR: /usr/lib/postgresql/16/bin
+          FASTPATH_PG_BINDIR: /usr/lib/postgresql/${{ matrix.pg }}/bin
         run: |
           set -euo pipefail
           for size in smoke full; do

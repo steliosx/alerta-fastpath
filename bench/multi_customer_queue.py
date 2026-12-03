@@ -103,7 +103,7 @@ def suite(port, auth, cur, samples):
                     if code!=200 or got!=expected or data['more']!=(len(truth)>size*(page+1)):
                         raise ValueError('Queue membership, seek or lookahead mismatch for '+name)
                     ms.append(round(t,3))
-                digest.update(json.dumps([name,size,page,expected]).encode())
+                digest.update(json.dumps([name,size,page,data['alerts'],data['more']],sort_keys=True).encode())
                 if size==10:
                     all_samples[f'{name}/{page+1}']={'ms':ms,'p50_ms':round(statistics.median(ms),3),
                                                     'p95_ms':sorted(ms)[math.ceil(len(ms)*.95)-1]}
@@ -113,6 +113,54 @@ def suite(port, auth, cur, samples):
                 if name=='two_busy' and page==0 and get(port,auth['skewed'],args)[0]!=400:
                     raise ValueError('Cursor accepted for different principal and scope')
     return {'http':all_samples,'ordered_page_digest':digest.hexdigest()}
+
+
+def index_controls(export):
+    sys.path.insert(0,str(export))
+    from alerta.database.backends.postgres.base import Backend
+    with closing(psycopg2.connect(os.environ['DATABASE_URL'])) as conn, conn.cursor() as cur:
+        layouts={
+            'missing':('',False),
+            'partial':(INDEX+" WHERE customer='large'",False),
+            'different_order':('CREATE INDEX queue_order ON alerts(customer,last_receive_time DESC,id ASC)',False),
+            'different_keys':('CREATE INDEX queue_order ON alerts(last_receive_time,customer,id)',False),
+            'nondefault_id_comparison':('CREATE INDEX queue_order ON alerts(customer,last_receive_time DESC,id text_pattern_ops DESC)',False),
+            'complete':(INDEX,True),
+        }
+        cur.execute('CREATE SCHEMA guard_trial')
+        cur.execute('CREATE TABLE guard_trial.alerts(id text PRIMARY KEY, customer text, last_receive_time timestamp)')
+        cur.execute('SET LOCAL search_path=guard_trial, pg_temp, pg_catalog')
+        checked={}
+        for label,(ddl,expected) in layouts.items():
+            if ddl:
+                cur.execute(ddl)
+            checked[label]=Backend._has_customer_queue_index(conn)
+            if checked[label]!=expected:
+                raise RuntimeError('Ordering-index admission mismatch: '+label)
+            if ddl:
+                cur.execute('DROP INDEX queue_order')
+        print(json.dumps(checked))
+
+
+def changing_membership(port, auth, conn):
+    # The first continuation must honor transfers, deletions and newer receipts.
+    params={'as-of':CUTOFF,'page-size':10}
+    scope=SCOPES['skewed']
+    with conn.cursor() as cur:
+        before=oracle(cur,scope)
+        if len(before)<24:
+            raise RuntimeError('Mutable fixture is too small')
+        code,first,_=get(port,auth['skewed'],params)
+        if code!=200 or [r['id'] for r in first['alerts']]!=[i for i,c in before[:10]]:
+            raise RuntimeError('Unexpected first mutable page')
+        cur.execute('UPDATE alerts SET customer=%s WHERE id=%s',('foreign',before[10][0]))
+        cur.execute('DELETE FROM alerts WHERE id=%s',(before[11][0],))
+        cur.execute("UPDATE alerts SET last_receive_time=timestamp '2031-01-01' WHERE id=%s",(before[12][0],))
+        after=oracle(cur,scope)
+        code,page,_=get(port,auth['skewed'],dict(params,cursor=first['nextCursor']))
+        if code!=200 or [(r['id'],r['customer']) for r in page['alerts']]!=after[10:20]:
+            raise RuntimeError('Continuation returned stale membership or ordering')
+    return {'transferred':1,'deleted':1,'newer_than_cutoff':1,'verified_continuation_rows':10}
 
 
 def run(args,lab,env,admin,cmd,sql,unused,revision):
@@ -127,6 +175,7 @@ def run(args,lab,env,admin,cmd,sql,unused,revision):
     auth={name:('Key '+admin if name=='all' else 'Bearer '+token(env,name)) for name in SCOPES}
     arms=[('stock_off','',False),('stock_on','',True),('indexed_off',INDEX,False),('indexed_on',INDEX,True)]
     evidence=[]
+    controls=json.loads(subprocess.check_output([sys.executable,'-I',str(Path(__file__).resolve()),'--index-controls',str(lab/'candidate')], env=dict(env,DATABASE_URL=db_url('seed',lab)),text=True,cwd=lab,timeout=30))
     for rep in range(args.repeats):
         for label,ddl,on in (arms if rep%2==0 else reversed(arms)):
             cmd('createdb','-T','seed','sample')
@@ -143,6 +192,7 @@ def run(args,lab,env,admin,cmd,sql,unused,revision):
                 with lab_api(lab/'candidate',lab,app_env,admin,uri) as port, closing(psycopg2.connect(uri,user=env['PGUSER'],password=env['PGPASSWORD'])) as conn, conn.cursor() as cur:
                     conn.autocommit=True
                     result=suite(port,auth,cur,args.samples)
+                    result['live_changes']=changing_membership(port,auth,conn)
                 result.update(arm=label,repetition=rep+1,plans=plans)
                 evidence.append(result)
                 if len({x['ordered_page_digest'] for x in evidence})!=1:
@@ -150,10 +200,12 @@ def run(args,lab,env,admin,cmd,sql,unused,revision):
                 print('Verified',label,rep+1,file=sys.stderr,flush=True)
             finally:
                 cmd('dropdb','sample')
-    return {'source':revision,'rows':args.rows,'samples':args.samples,'postgres':cmd('postgres','--version'),'runs':evidence}
+    return {'source':revision,'rows':args.rows,'samples':args.samples,'postgres':cmd('postgres','--version'),'index_controls':controls,'runs':evidence}
 
 
 if __name__=='__main__':
+    if len(sys.argv)==3 and sys.argv[1]=='--index-controls':
+        index_controls(Path(sys.argv[2]));sys.exit()
     if len(sys.argv)==3 and sys.argv[1]=='--plans':
         explain(Path(sys.argv[2]));sys.exit()
     p=argparse.ArgumentParser(description=__doc__)

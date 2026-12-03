@@ -30,6 +30,7 @@ ALARM_MODEL = 'ALERTA'  # 'ALERTA' (default) or 'ISA_18_2'
 QUERY_LIMIT = 50
 DEFAULT_PAGE_SIZE = QUERY_LIMIT  # maximum number of alerts returned by a single query
 FASTPATH_INDEXED_HISTORY = False
+FASTPATH_MULTI_CUSTOMER_QUEUE = False
 HISTORY_LIMIT = 100  # cap the number of alert history entries
 HISTORY_ON_VALUE_CHANGE = True  # history entry for duplicate alerts if value changes
 
