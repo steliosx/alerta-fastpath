@@ -1,0 +1,82 @@
+{
+  "control": "a1a117d25b4114da342498ea1ed03075ecad14e8",
+  "source": "42625dcc389fb3f2317c581fb617b6d44b6123ce",
+  "postgres": "postgres (PostgreSQL) 18.6",
+  "results": [
+    {
+      "source": "a1a117d25b4114da342498ea1ed03075ecad14e8",
+      "id_batches": false,
+      "worker_pool_size": 0,
+      "observations": {
+        "queued": 2,
+        "task_state": "failure",
+        "lock_timeout_ms": 1500,
+        "postgres_lock_timeout_observed": true,
+        "blocked_alert_unchanged": true,
+        "subsequent_west_acks": 0,
+        "unchanged_east_controls": 2,
+        "worker_error": "aborted_transaction_on_next_lookup"
+      }
+    },
+    {
+      "source": "42625dcc389fb3f2317c581fb617b6d44b6123ce",
+      "id_batches": false,
+      "worker_pool_size": 0,
+      "observations": {
+        "queued": 2,
+        "task_state": "failure",
+        "lock_timeout_ms": 1500,
+        "postgres_lock_timeout_observed": true,
+        "blocked_alert_unchanged": true,
+        "subsequent_west_acks": 1,
+        "unchanged_east_controls": 2,
+        "worker_error": "count_only_one_of_two"
+      }
+    },
+    {
+      "source": "42625dcc389fb3f2317c581fb617b6d44b6123ce",
+      "id_batches": true,
+      "worker_pool_size": 0,
+      "observations": {
+        "queued": 2,
+        "task_state": "failure",
+        "lock_timeout_ms": 1500,
+        "postgres_lock_timeout_observed": true,
+        "blocked_alert_unchanged": true,
+        "subsequent_west_acks": 1,
+        "unchanged_east_controls": 2,
+        "worker_error": "count_only_one_of_two"
+      }
+    },
+    {
+      "source": "42625dcc389fb3f2317c581fb617b6d44b6123ce",
+      "id_batches": false,
+      "worker_pool_size": 1,
+      "observations": {
+        "queued": 2,
+        "task_state": "failure",
+        "lock_timeout_ms": 1500,
+        "postgres_lock_timeout_observed": true,
+        "blocked_alert_unchanged": true,
+        "subsequent_west_acks": 1,
+        "unchanged_east_controls": 2,
+        "worker_error": "count_only_one_of_two"
+      }
+    },
+    {
+      "source": "42625dcc389fb3f2317c581fb617b6d44b6123ce",
+      "id_batches": true,
+      "worker_pool_size": 1,
+      "observations": {
+        "queued": 2,
+        "task_state": "failure",
+        "lock_timeout_ms": 1500,
+        "postgres_lock_timeout_observed": true,
+        "blocked_alert_unchanged": true,
+        "subsequent_west_acks": 1,
+        "unchanged_east_controls": 2,
+        "worker_error": "count_only_one_of_two"
+      }
+    }
+  ]
+}
