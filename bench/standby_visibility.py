@@ -114,7 +114,9 @@ def main():
         lab.standby('a','b')
         lab.wait_replay('a','b')
         initial = identify(lab,'a')
-        require(initial['timeline'] == identify(lab,'b')['timeline'], 'Initial timelines differ')
+        standby_identity = identify(lab,'b')
+        require(initial['system'] == standby_identity['system'] and initial['timeline'] == standby_identity['timeline'],
+                'Initial physical member identity or timeline differs')
         replay_pause(lab)
         http('PUT','/alert/'+ident+'/action',east,200,{'action':'ack','text':'visibility-fixture'})
         http('GET','/alert/'+ident,west,404)
@@ -232,6 +234,9 @@ def main():
             require(wait(cur,fresh_position,3000)=='success','New standby did not catch new primary')
             cur.execute('SELECT id FROM pool_test.alerts WHERE customer=%s AND id IN (%s,%s)',('east',lost,fresh))
             require(wrong_lineage=='success' and cur.fetchall()==[(fresh,)], 'Numeric fence failed to discriminate the divergent branch')
+        rejoined = identify(lab,'a')
+        require(one(lab,'a','SELECT pg_is_in_recovery()') and rejoined['system']==promoted['system']
+                and rejoined['timeline']==promoted['timeline'], 'Reseeded member does not report the new writer lineage')
         return {'app_tree':subprocess.check_output(['git','-C',ROOT,'rev-parse','HEAD:alerta'],text=True).strip(),
                 'driver':subprocess.check_output(['git','-C',ROOT,'rev-parse','HEAD'],text=True).strip(),
                 'postgres':version,'controlled_delay_samples':samples,
@@ -241,7 +246,8 @@ def main():
                 'before_commit':{'standby_wait':premature_wait,'visible_rows':0,'writer_rolled_back':True},
                 'revoked_key':{'old_fence':old_wait,'writer_http':401,'stale_key_rows':1,'caught_up_key_rows':0},
                 'divergence':{'before_timeline':initial['timeline'],'after_timeline':promoted['timeline'],
-                              'same_system_identifier':True,'fork_lsn':fork,'old_acknowledged_fence':lost_fence,
+                              'same_system_identifier':True,'rejoined_timeline':rejoined['timeline'],
+                              'rejoined_in_recovery':True,'fork_lsn':fork,'old_acknowledged_fence':lost_fence,
                               'new_writer_fence':fresh_position,'standby_on_new_timeline_for_old_token':wrong_lineage,
                               'old_alert_present':False,'new_control_present':True,'primary_wait':'not in recovery'}}
 
