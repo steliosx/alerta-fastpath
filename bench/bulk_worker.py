@@ -18,6 +18,13 @@ from pool_matrix import command, daemon, db_url, matrix, wait_ready
 CONTROL = 'f2caa7c2f9246040aea1c8f18960d3165227f2b6'
 
 
+def warm_reference_producer(port, key):
+    # Warm the original module before any alert-selection transaction.
+    status, body = request(port, key, 'GET', '/_bulk/task/00000000-0000-4000-8000-000000000001')
+    if status != 200 or body.get('status') != 'pending':
+        raise RuntimeError('Could not initialize the reference producer before selecting alerts')
+
+
 def check_cold_control(lab, port, key):
     # The first producer import on the old head runs schema setup while
     # the request still has its row-selection transaction open.
@@ -25,12 +32,7 @@ def check_cold_control(lab, port, key):
                         {'action': 'ack'})
     if status != 500 or 'canceling statement due to lock timeout' not in (lab / 'pg.log').read_text():
         raise RuntimeError('The original cold producer did not exhibit the expected relation lock')
-    # Warm the same module via an authenticated status request, before any
-    # alert selection, to exercise the original worker's completion semantics.
-    status, body = request(port, key, 'GET', '/_bulk/task/00000000-0000-4000-8000-000000000001')
-    if status != 200 or body.get('status') != 'pending':
-        raise RuntimeError('Could not initialize the reference producer before selecting alerts')
-    return dict(first_dispatch_http=500, database_lock_timeout_ms=2000, warmup_status='pending')
+    return dict(first_dispatch_http=500, database_lock_timeout_ms=2000)
 
 
 def issue_key(lab, env, username, scopes, customer=None):
@@ -59,10 +61,11 @@ def celery_worker(lab, env, source):
 
 def experiment(lab, env, seed_key, cmd, sql, baseline, head):
     results = []
-    for name, batches, atomic in [('control', False, False), ('legacy_selection', False, False),
+    for name, batches, atomic in [('control', False, False), ('control_no_forwarder', False, False),
+                                  ('legacy_selection', False, False),
                                   ('id_selection', True, False), ('revoke_legacy', True, False),
                                   ('revoke_atomic', True, True)]:
-        is_control = name == 'control'
+        is_control = name.startswith('control')
         revocation = name.startswith('revoke_')
         source = lab / ('baseline' if is_control else 'candidate')
         jobs = name + '_jobs'
@@ -81,6 +84,9 @@ FASTPATH_ATOMIC_KEY_USAGE = {atomic}
 CELERY_BROKER_URL = {'sqla+' + driver!r}
 CELERY_RESULT_BACKEND = {'db+' + driver!r}
 """)
+        if name == 'control_no_forwarder':
+            with conf.open('a') as settings:
+                settings.write("PLUGINS = ['remote_ip', 'reject', 'heartbeat', 'blackout']\n")
         url = db_url(name, lab)
         app_env = dict(env, PYTHONPATH=str(source), DATABASE_URL=url, PGOPTIONS='-c lock_timeout=2000',
                        ALERTA_SVR_CONF_FILE=str(conf))
@@ -93,9 +99,12 @@ CELERY_RESULT_BACKEND = {'db+' + driver!r}
                     observations = verify_after_restart(port, admin, sql, name, ticket, broker_dbname=jobs)
             else:
                 with celery_worker(lab, app_env, source):
-                    cold = check_cold_control(lab, port, key) if is_control else None
+                    cold = check_cold_control(lab, port, key) if name == 'control' else None
+                    if is_control:
+                        warm_reference_producer(port, key)
                     observations = run_case(port, key, sql, name,
-                                            expected_mixed_state='success' if is_control else 'failure')
+                                            expected_mixed_state='success' if is_control else 'failure',
+                                            expect_no_updates=name == 'control')
                     if cold:
                         observations['cold_control'] = cold
         results.append(dict(case=name, source=baseline if is_control else head, id_batches=batches,

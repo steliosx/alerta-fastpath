@@ -155,7 +155,8 @@ def _verify_effects(before, after, updated, note):
                 raise RuntimeError(f'Bulk action persisted incorrect {change_type} history for node-{n}')
 
 
-def run_case(port, key, sql, dbname, *, timeout=30, expected_mixed_state='failure'):
+def run_case(port, key, sql, dbname, *, timeout=30, expected_mixed_state='failure',
+             expect_no_updates=False):
     """Exercise both jobs on one fresh DB clone. Set expected_mixed_state for the legacy control."""
     if expected_mixed_state not in ('success', 'failure'):
         raise ValueError('expected_mixed_state must be success or failure')
@@ -169,6 +170,8 @@ def run_case(port, key, sql, dbname, *, timeout=30, expected_mixed_state='failur
         ('mixed', MIXED, (5,), expected_mixed_state),
     ):
         note = f'Synthetic desk ACK for {event}'
+        if expect_no_updates:
+            updated = ()
         task_path, metrics = _dispatch(port, key, event, note, timeout)
         after = _rows(sql, dbname)
         _verify_effects(before, after, updated, note)
@@ -179,7 +182,7 @@ def run_case(port, key, sql, dbname, *, timeout=30, expected_mixed_state='failur
         if status not in (401, 403):
             raise RuntimeError(f'Bulk result endpoint allowed anonymous access (HTTP {status})')
         rejected = metrics['queued'] - len(updated)
-        metrics.update(verified_updates=len(updated), rejected_items=rejected, unchanged_east_controls=1,
+        metrics.update(verified_updates=len(updated), items_without_update=rejected, unchanged_east_controls=1,
                        false_success=metrics['task_state'] == 'success' and rejected > 0)
         results[name] = metrics
         before = after
