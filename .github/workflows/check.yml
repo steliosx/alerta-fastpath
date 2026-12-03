@@ -1,4 +1,4 @@
-name: Compare native and shared transaction pools with ordinary and atomic API-key accounting
+name: Compare native pooling and PgBouncer with fresh or retained application connections
 on:
   workflow_dispatch:
 permissions:
@@ -48,13 +48,13 @@ jobs:
           set -euo pipefail
           export PATH="/usr/lib/postgresql/16/bin:/usr/sbin:$PATH"
           umask 077
-          profiles=(native:ordinary pgbouncer:atomic pgbouncer:ordinary native:atomic)
-          if [[ "$COHERENT_SLOT" == 2 ]]; then profiles=(native:atomic pgbouncer:ordinary pgbouncer:atomic native:ordinary); fi
+          profiles=(native:ordinary pgbouncer:ordinary layered:ordinary)
+          if [[ "$COHERENT_SLOT" == 2 ]]; then profiles=(layered:ordinary pgbouncer:ordinary native:ordinary); fi
           for profile in "${profiles[@]}"; do
             pool=${profile%:*}
             key=${profile#*:}
             .venv/bin/python bench/ha_page_placement.py --disposable-local --pg-bin /usr/lib/postgresql/16/bin \
               --haproxy "$RUNNER_TEMP/haproxy-3.4.7/haproxy" --rtt-ms 50 --coherent-slot "$COHERENT_SLOT" \
               --pool "$pool" --key-mode "$key" > "$RUNNER_TEMP/pages.json"
-            gzip -nc "$RUNNER_TEMP/pages.json" | base64 -w 512 | sed "s/^/FASTPATH_POOLKEY_${pool}_${key}_GZIP /"
+            gzip -nc "$RUNNER_TEMP/pages.json" | base64 -w 512 | sed "s/^/FASTPATH_POOLCLIENT_${pool}_${key}_GZIP /"
           done

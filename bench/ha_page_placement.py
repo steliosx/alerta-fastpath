@@ -45,7 +45,23 @@ base_factory = create_app
 def create_app():
     from flask import g, has_request_context
     from alerta.database.backends.postgres.base import Backend
+    from threading import Lock
+    import psycopg2
+    from flask import jsonify
     app = base_factory()
+    real_connect = psycopg2.connect
+    attempts = {'opened': 0}
+    counter_lock = Lock()
+    def counted(*args, **kwargs):
+        connection = real_connect(*args, **kwargs)
+        with counter_lock:
+            attempts['opened'] += 1
+        return connection
+    psycopg2.connect = counted
+    @app.get('/_lab_client_opens')
+    def lab_client_opens():
+        with counter_lock:
+            return jsonify(opened=attempts['opened'])
     sql_logger = Backend._log
     def key_sql(db, cursor, sql, bindings):
         if has_request_context() and isinstance(sql, str):
@@ -77,6 +93,8 @@ def create_app():
         if name in {site + '-' + slot for site in SITES for slot in ('app1', 'app2')}:
             enabled = name.endswith('app' + str(self.args.coherent_slot))
             env = dict(env, LAB_PAGE_OPTION='coherent' if enabled else 'split')
+            if self.args.pool == 'layered':
+                env['LAB_POOL_SIZE'] = '1'
         super().run(stack, name, argv, env)
 
 
@@ -155,6 +173,21 @@ def measure(lab, leader, phase, truths):
         return [sample for site_rows in team.map(one_site, SITES) for sample in site_rows]
 
 
+def connection_counts(lab, leader):
+    counts = {}
+    for site in SITES:
+        for slot in ('app1', 'app2'):
+            status, body, identity = http(lab.ports[site,slot], 'GET', '/_lab_client_opens')
+            if status != 200 or identity != site+'-'+slot or type(body.get('opened')) is not int:
+                raise RuntimeError('Invalid worker client counter')
+            counts[identity] = body['opened']
+    sessions = lab.sql(leader, "SELECT count(*) FROM pg_stat_activity WHERE usename='fp_app' AND datname='fastpath'")[0][0]
+    limit = lab.sql(leader, "SELECT rolconnlimit FROM pg_roles WHERE rolname='fp_app'")[0][0]
+    if not 0 <= sessions <= limit == 4:
+        raise RuntimeError('PostgreSQL application role exceeded the agreed connection budget')
+    return {'clients': counts, 'postgres_sessions': sessions}
+
+
 def usage(lab, site):
     return {tenant: lab.sql(site, 'SELECT count FROM keys WHERE key=%s', (key,))[0][0]
             for tenant, key in lab.sender_keys.items()}
@@ -193,8 +226,8 @@ def run(directory, args):
                   rtt_ms=args.rtt_ms, coherent_slot=args.coherent_slot, rows=ROWS, phases=[], switches=[])
     with ExitStack() as stack:
         report['calibration'] = lab.start_cluster(stack)
-        key = lab.start_apps(stack, args.pool, ROWS)
-        if args.pool == 'pgbouncer':
+        key = lab.start_apps(stack, 'native' if args.pool == 'native' else 'pgbouncer', ROWS)
+        if args.pool != 'native':
             report['allocations'], valid = pool_allocation(lab)
             if not valid:
                 raise RuntimeError('Transaction pool exceeded the agreed server budget')
@@ -223,7 +256,9 @@ def run(directory, args):
                 raise RuntimeError('Physical members disagree at the controlled replay fence')
             controls = key_controls(lab, leader)
             before = usage(lab, leader)
+            connections_before = connection_counts(lab, leader)
             samples = measure(lab, leader, index, truths)
+            connections_after = connection_counts(lab, leader)
             after = usage(lab, leader)
             delta = {tenant: after[tenant] - before[tenant] for tenant in before}
             if delta != dict(Counter(s['customer'] for s in samples)):
@@ -235,7 +270,8 @@ def run(directory, args):
             for tenant in truths:
                 if len({s['digest'] for s in samples if s['customer'] == tenant}) != 1:
                     raise RuntimeError('Full HTTP fields changed between query or placement options')
-            report['phases'].append(dict(writer=leader, timeline=timeline, fence=fence, truths=truths, samples=samples, key_counts=delta, key_controls=controls))
+            report['phases'].append(dict(writer=leader, timeline=timeline, fence=fence, truths=truths, samples=samples, key_counts=delta, key_controls=controls,
+                                            connections_before=connections_before, connections_after=connections_after))
             if index < 2:
                 following = 'b' if leader == 'a' else 'a'
                 cut, attempts = switch(lab, leader, following, key, 1+index*800, time.monotonic())
@@ -247,9 +283,9 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     add_lab_options(parser)
     parser.add_argument('--coherent-slot', type=int, choices=(1,2), required=True)
-    parser.add_argument('--pool', required=True, choices=('native','pgbouncer'))
+    parser.add_argument('--pool', required=True, choices=('native','pgbouncer','layered'))
     parser.add_argument('--key-mode', required=True, choices=('ordinary','atomic'))
     args = parser.parse_args()
-    prepare_lab(parser, args, need_pgbouncer=args.pool == 'pgbouncer')
+    prepare_lab(parser, args, need_pgbouncer=args.pool != 'native')
     with TemporaryDirectory(prefix='fp-ha-pages-') as path:
         print(json.dumps(run(Path(path), args), separators=(',', ':')))
