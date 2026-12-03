@@ -11,7 +11,7 @@ import shutil
 import socket
 import subprocess
 import sys
-from uuid import UUID, uuid5, NAMESPACE_DNS
+from uuid import uuid5, NAMESPACE_DNS
 
 import psycopg2
 
@@ -106,7 +106,7 @@ def seed(rig, env):
     keys = {}
     for name, customer, scopes in [('desk','east',('read:alerts','write:alerts')),
                                    ('foreign','west',('read:alerts','write:alerts')),
-                                   ('write','east',('write:alerts',))]:
+                                   ('webhook','east',('write:webhooks',))]:
         args = [rig/'control/venv/bin/alertad','key','--force','--username',PROFILE,'--customer',customer,
                 '--duration','3600']
         for scope in scopes:
@@ -145,7 +145,7 @@ def projection_cases(rig,port,keys):
           and narrow[1]['alert']['updateTime'] is None and 'no-store' in narrow[3],
           'Legacy exact or null time did not match full detail')
     check(api(port,key,'/alert/site-legacy'+projection)[0]==404,'Legacy alias admitted as exact readback')
-    for provided,code in [(None,401),(keys['foreign'],404),(keys['write'],403)]:
+    for provided,code in [(None,401),(keys['foreign'],404),(keys['webhook'],403)]:
         check(api(port,provided,public+projection)[0]==code,'Read scope or tenant not enforced')
     results = {}
     with closing(connection(rig,'candidate')) as db, db.cursor() as c:
