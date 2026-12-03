@@ -140,8 +140,8 @@ def blank_board():
     return board
 
 
-def draw_bar(draw, x, y, value, hatched, seed):
-    end = x + span(value)
+def draw_bar(draw, x, y, width, hatched, seed):
+    end = x + width
     half = 6
     if not hatched:
         stroke(draw, [(x, y), (end, y)], 2 * half)
@@ -164,7 +164,7 @@ def render():
     for row, (_, _, stock, fast, y) in enumerate(RUNS):
         for col, (x, value) in enumerate(zip(COLUMN_STARTS, (stock, fast))):
             bars.append((x, y, value))
-            draw_bar(draw, x, y, value, hatched=(col == 0), seed=45 + row)
+            draw_bar(draw, x, y, span(value), hatched=(col == 0), seed=45 + row)
 
     values = {value for _, _, value in bars}
     last = max(values)
