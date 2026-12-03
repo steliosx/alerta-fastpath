@@ -10,7 +10,7 @@ Median authenticated HTTP latency in milliseconds for the first 10 full alerts. 
 | --- | ---: | ---: | ---: | ---: | ---: |
 | 18.7 | 100,000 | 47.9 → 49.3 | 12.2 → 12.3 | 320.0 → 269.4 | 2.7 → 2.8 |
 | 19.0 | 100,000 | 45.4 → 47.7 | 12.5 → 12.3 | 320.9 → 270.3 | 2.7 → 2.9 |
-| 18.7 | 1,000,000 | 430.7 → 435.6 | 97.2 → 98.2 | 407.5 → 355.8 | 4.2 → 4.6 |
+| 18.7 | 1,000,000 | 430.7 → 435.5 | 97.2 → 98.2 | 407.5 → 355.8 | 4.2 → 4.6 |
 | 19.0 | 1,000,000 | 383.7 → 387.1 | 94.0 → 94.9 | 403.3 → 352.7 | 4.3 → 4.6 |
 
 For the large indexed desk, the combined page of 100 took 100.5 ms locally on 18.7 and 97.4 ms on 19.0. Returning ten times as many alerts added only 2–3 ms; PostgreSQL still counted the same 600,000 matching alerts. The indexed page-10 plans visited a median of 3,628.5 shared blocks for this tenant and 118.5 for the quiet tenant on both versions. The counted page on an **empty** unindexed desk visited 45,455 blocks, half the ordinary path's 90,910. Its guard skipped the second table scan. On 18.7 this reduced local latency from 163.9 to 86.9 ms; on 19.0 it fell from 138.2 to 74.6 ms. These are cumulative shared hits plus reads from execution plans, which can include repeated visits to a block.
