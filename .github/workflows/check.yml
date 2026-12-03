@@ -1,4 +1,4 @@
-name: Rebuild the qualified pilot wheel and verify both reads through physical promotion
+name: Scheduled sender batch fill, queue and REST on native HA
 on:
   workflow_dispatch:
 permissions:
@@ -6,11 +6,11 @@ permissions:
 jobs:
   compare:
     runs-on: ubuntu-24.04
-    timeout-minutes: 52
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        pool: [native, pgbouncer]
+        order: [forward, reverse]
     env:
       FASTPATH_PG_BINDIR: /usr/lib/postgresql/16/bin
       LC_ALL: C.UTF-8
@@ -49,14 +49,21 @@ jobs:
           echo 'ccfd342f3724c2cd659574044d788f44e20b212467c6bd5edbbfc517a2775dca  haproxy-3.4.7.tar.gz' | (cd "$RUNNER_TEMP" && sha256sum -c -)
           tar -xzf "$RUNNER_TEMP/haproxy-3.4.7.tar.gz" -C "$RUNNER_TEMP"
           make -s -C "$RUNNER_TEMP/haproxy-3.4.7" -j2 TARGET=linux-glibc
-      - name: Check installed v2 through A to B to A, including an index rebuild on B
+      - name: Measure ordered generic flushes and simultaneous urgent Zabbix on the installed wheel
         env:
-          POOL: ${{ matrix.pool }}
+          ORDER: ${{ matrix.order }}
         run: |
           set -euo pipefail
           export PATH="/usr/lib/postgresql/16/bin:/usr/sbin:$PATH"
           umask 077
           wheel="$RUNNER_TEMP/pilot-wheel/alerta_fastpath-9.1.0+fastpath.1-py3-none-any.whl"
-          .venv/bin/python bench/installed_pilot_promotion.py --disposable-local --pg-bin /usr/lib/postgresql/16/bin \
-            --haproxy "$RUNNER_TEMP/haproxy-3.4.7/haproxy" --rtt-ms 50 --pool "$POOL" --wheel "$wheel" > "$RUNNER_TEMP/receipts.json"
-          gzip -nc "$RUNNER_TEMP/receipts.json" | base64 -w 512 | sed "s/^/FASTPATH_PILOT_HA_GZIP /"
+          status=0
+          .venv/bin/python bench/wan_sender_flush.py --disposable-local --pg-bin /usr/lib/postgresql/16/bin \
+            --haproxy "$RUNNER_TEMP/haproxy-3.4.7/haproxy" --rtt-ms 50 --order "$ORDER" --wheel "$wheel" --partial "$RUNNER_TEMP/partial.json" > "$RUNNER_TEMP/receipts.json" || status=$?
+          if [ "$status" -ne 0 ]; then
+            if [ -s "$RUNNER_TEMP/partial.json" ]; then
+              gzip -nc "$RUNNER_TEMP/partial.json" | base64 -w 512 | sed "s/^/FASTPATH_WAN_FLUSH_PARTIAL /"
+            fi
+            exit "$status"
+          fi
+          gzip -nc "$RUNNER_TEMP/receipts.json" | base64 -w 512 | sed "s/^/FASTPATH_WAN_FLUSH_GZIP /"
