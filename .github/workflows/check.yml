@@ -32,7 +32,7 @@ jobs:
           python -m venv .venv
           . .venv/bin/activate
           bash scripts/install-locked.sh
-      - name: Inspect physical WAL by relation and query across the mixed traffic controls
+      - name: Compare externally held and released snapshots on authenticated mixed traffic
         env:
           FASTPATH_PG_BINDIR: /usr/lib/postgresql/18/bin
           PRODUCT: b8bd741adaecc9a5a2874ee0d7c83933a8f73173
@@ -40,6 +40,6 @@ jobs:
           set -euo pipefail
           for rows in 1000 100000; do
             file="$RUNNER_TEMP/mixed-$rows.json"
-            .venv/bin/python bench/mixed_history_wal.py --disposable-local --product "$PRODUCT" --rows "$rows" > "$file"
-            gzip -nc "$file" | base64 -w 512 | sed "s/^/FASTPATH_MIXEDWAL_${rows}_GZIP /"
+            .venv/bin/python bench/held_snapshot_history.py --disposable-local --product "$PRODUCT" --rows "$rows" > "$file"
+            gzip -nc "$file" | base64 -w 512 | sed "s/^/FASTPATH_SNAPSHOT_${rows}_GZIP /"
           done

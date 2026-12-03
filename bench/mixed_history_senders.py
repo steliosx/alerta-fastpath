@@ -135,7 +135,7 @@ def timeline(start, begin, end):
     return [round(1000 * (begin - start), 3), round(1000 * (end - begin), 3)]
 
 
-def sample(port, keys, controls, cur, schedule, stagger, *, mode='mixed', audit=None):
+def sample(port, keys, controls, cur, schedule, stagger, *, mode='mixed', audit=None, snapshot_probe=None):
     # Warm the authenticated paths first. The WAL interval then covers both desks and both senders.
     windows = {}
     for role in ROLES:
@@ -199,7 +199,8 @@ def sample(port, keys, controls, cur, schedule, stagger, *, mode='mixed', audit=
             samples.append([round(1000 * (due - start), 3), *timeline(start, begin, end)])
         return samples
 
-    with ThreadPoolExecutor(4) as jobs:
+    with ThreadPoolExecutor(5 if snapshot_probe else 4) as jobs:
+        pin = jobs.submit(snapshot_probe, start, gate, schedule) if snapshot_probe else None
         writers = {route: jobs.submit(duplicate_loop, route) for route in ROUTES if mode != 'desk_only'}
         readers = {role: jobs.submit(history_loop, role, int(role == stagger) * .250) for role in ROLES if mode != 'sender_only'}
         try:
@@ -210,6 +211,7 @@ def sample(port, keys, controls, cur, schedule, stagger, *, mode='mixed', audit=
         finally:
             stop.set()
         outcomes = {route: f.result() for route, f in writers.items()}
+        probes = pin.result() if pin else []
     wall_ms = round((perf_counter() - start) * 1000, 3)
     end = scalar(cur, 'SELECT pg_current_wal_insert_lsn()')
     wal = scalar(cur, 'SELECT pg_wal_lsn_diff(%s,%s)::bigint', (end, fence))
@@ -238,7 +240,7 @@ def sample(port, keys, controls, cur, schedule, stagger, *, mode='mixed', audit=
             if mode == 'mixed' and n != len(records):
                 raise ValueError(f'{mode}: {role} desk read had no in-flight {route} request')
     accepted = sum(map(len, samples.values()))
-    return {'desk': reads, 'sender': samples, 'overlap': overlap, 'wal': wal, 'accepted': accepted,
+    return {'desk': reads, 'sender': samples, 'overlap': overlap, 'snapshot_controls': probes, 'wal': wal, 'accepted': accepted,
             'elapsed_ms': wall_ms if audit else round(last_finish, 3),
             'accepted_per_second': round(1000*accepted/(wall_ms if audit else last_finish), 3),
             'mixed_wal_per_receipt': round(wal/accepted, 2) if accepted else None, **inventory}
