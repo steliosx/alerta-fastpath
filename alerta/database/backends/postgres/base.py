@@ -23,6 +23,7 @@ from alerta.utils.response import absolute_url
 
 from .history_page import configure_indexed_history, indexed_page
 from .pool import PostgresEngine, pool_settings
+from .receipt_detail import FULL_ID, find_receipt
 from .utils import Alerts, Query
 
 # Status hooks triggered during intake share the locked alert transaction.
@@ -421,6 +422,14 @@ class Backend(Database):
                                     {'id': id, 'customers': customers})
             if record is not None:
                 return record
+
+        if (has_app_context() and current_app.config.get('FASTPATH_RECEIPT_ID_DETAIL') is True
+                and FULL_ID.fullmatch(id) and (type(self) is Backend or type(self).__bases__ == (Backend, Database))
+                and all(name not in vars(self) and getattr(type(self), name) is method
+                        for name, method in _STANDARD_DETAIL_METHODS.items())):
+            found = find_receipt(self, id, customers, customer)
+            if found is not NotImplemented:
+                return found
 
         # A complete incoming UUID can also identify a duplicate's last receipt.
         select = f"""
@@ -1946,3 +1955,6 @@ class Backend(Database):
         # Fastpath: never render bound values (which can include tokens and alert data)
         # into the application log. Avoid adapting every query a second time.
         current_app.logger.debug("Executing PostgreSQL statement")
+
+
+_STANDARD_DETAIL_METHODS = {name: getattr(Backend, name) for name in ('get_alert', '_fetchone', '_fetchall', '_select_rows')}
