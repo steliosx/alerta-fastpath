@@ -1,0 +1,1187 @@
+{
+  "verdict": "PASS",
+  "profiles": [
+    {
+      "verdict": "PASS",
+      "issues": [],
+      "lost_voters": "c+b",
+      "final_primary": "a",
+      "timelines": [
+        "00000001",
+        "00000002"
+      ],
+      "matched_journal_samples": 1596,
+      "direct_committed": 95,
+      "direct_without_returned_commit": 0,
+      "operator_effects": {
+        "accepted": 160,
+        "unapplied": 130
+      },
+      "windows": {
+        "witness_only": {
+          "direct": {
+            "a": {
+              "observed": 39,
+              "successful": 39,
+              "first_success_ms": 130.219,
+              "last_success_ms": 24964.237,
+              "first_unsuccessful_ms": null,
+              "errors": {}
+            },
+            "b": {
+              "observed": 39,
+              "successful": 0,
+              "first_success_ms": null,
+              "last_success_ms": null,
+              "first_unsuccessful_ms": 129.983,
+              "errors": {
+                "25006": 39
+              }
+            }
+          },
+          "role": {
+            "a": {
+              "observed": 39,
+              "successful": 39,
+              "first_success_ms": 107.106,
+              "last_success_ms": 24866.493,
+              "first_unsuccessful_ms": null,
+              "errors": {}
+            },
+            "b": {
+              "observed": 39,
+              "successful": 0,
+              "first_success_ms": null,
+              "last_success_ms": null,
+              "first_unsuccessful_ms": 107.164,
+              "errors": {
+                "503": 39
+              }
+            }
+          },
+          "dcs": {
+            "a": {
+              "observed": 36,
+              "successful": 36,
+              "first_success_ms": 162.064,
+              "last_success_ms": 24737.54,
+              "first_unsuccessful_ms": null,
+              "errors": {}
+            },
+            "b": {
+              "observed": 34,
+              "successful": 34,
+              "first_success_ms": 125.782,
+              "last_success_ms": 24978.308,
+              "first_unsuccessful_ms": null,
+              "errors": {}
+            },
+            "c": {
+              "observed": 38,
+              "successful": 0,
+              "first_success_ms": null,
+              "last_success_ms": null,
+              "first_unsuccessful_ms": 570.47,
+              "errors": {
+                "ConnectionRefusedError": 38
+              }
+            }
+          },
+          "ack": {
+            "a": {
+              "observed": 38,
+              "successful": 38,
+              "first_success_ms": 292.181,
+              "last_success_ms": 24866.32,
+              "first_unsuccessful_ms": null,
+              "errors": {}
+            },
+            "b": {
+              "observed": 31,
+              "successful": 31,
+              "first_success_ms": 122.014,
+              "last_success_ms": 24611.296,
+              "first_unsuccessful_ms": null,
+              "errors": {}
+            }
+          },
+          "queue": {
+            "a": {
+              "observed": 38,
+              "successful": 38,
+              "first_success_ms": 282.699,
+              "last_success_ms": 24856.402,
+              "first_unsuccessful_ms": null,
+              "errors": {}
+            },
+            "b": {
+              "observed": 30,
+              "successful": 30,
+              "first_success_ms": 826.062,
+              "last_success_ms": 24497.462,
+              "first_unsuccessful_ms": null,
+              "errors": {}
+            }
+          }
+        },
+        "minority": {
+          "direct": {
+            "a": {
+              "observed": 66,
+              "successful": 10,
+              "first_success_ms": 257.944,
+              "last_success_ms": 6139.688,
+              "first_unsuccessful_ms": 6792.967,
+              "errors": {
+                "25006": 56
+              }
+            },
+            "b": {
+              "observed": 66,
+              "successful": 0,
+              "first_success_ms": null,
+              "last_success_ms": null,
+              "first_unsuccessful_ms": 256.33,
+              "errors": {
+                "25006": 66
+              }
+            }
+          },
+          "role": {
+            "a": {
+              "observed": 66,
+              "successful": 10,
+              "first_success_ms": 154.61,
+              "last_success_ms": 6020.263,
+              "first_unsuccessful_ms": 6671.769,
+              "errors": {
+                "503": 56
+              }
+            },
+            "b": {
+              "observed": 66,
+              "successful": 0,
+              "first_success_ms": null,
+              "last_success_ms": null,
+              "first_unsuccessful_ms": 153.977,
+              "errors": {
+                "503": 66
+              }
+            }
+          },
+          "dcs": {
+            "a": {
+              "observed": 22,
+              "successful": 0,
+              "first_success_ms": null,
+              "last_success_ms": null,
+              "first_unsuccessful_ms": 2424.555,
+              "errors": {
+                "TimeoutError": 22
+              }
+            },
+            "b": {
+              "observed": 66,
+              "successful": 0,
+              "first_success_ms": null,
+              "last_success_ms": null,
+              "first_unsuccessful_ms": 263.403,
+              "errors": {
+                "ConnectionRefusedError": 66
+              }
+            },
+            "c": {
+              "observed": 66,
+              "successful": 0,
+              "first_success_ms": null,
+              "last_success_ms": null,
+              "first_unsuccessful_ms": 566.746,
+              "errors": {
+                "ConnectionRefusedError": 66
+              }
+            }
+          },
+          "ack": {
+            "a": {
+              "observed": 66,
+              "successful": 9,
+              "first_success_ms": 179.238,
+              "last_success_ms": 5497.836,
+              "first_unsuccessful_ms": 6157.274,
+              "errors": {
+                "503": 57
+              }
+            },
+            "b": {
+              "observed": 64,
+              "successful": 8,
+              "first_success_ms": 229.491,
+              "last_success_ms": 5948.92,
+              "first_unsuccessful_ms": 6708.731,
+              "errors": {
+                "503": 56
+              }
+            }
+          },
+          "queue": {
+            "a": {
+              "observed": 66,
+              "successful": 9,
+              "first_success_ms": 168.655,
+              "last_success_ms": 5486.896,
+              "first_unsuccessful_ms": 6154.683,
+              "errors": {
+                "503": 57
+              }
+            },
+            "b": {
+              "observed": 64,
+              "successful": 8,
+              "first_success_ms": 117.474,
+              "last_success_ms": 5836.772,
+              "first_unsuccessful_ms": 6654.339,
+              "errors": {
+                "503": 56
+              }
+            }
+          }
+        },
+        "minority_tail": {
+          "direct": {
+            "a": {
+              "observed": 15,
+              "successful": 0,
+              "first_success_ms": null,
+              "last_success_ms": null,
+              "first_unsuccessful_ms": 560.51,
+              "errors": {
+                "25006": 15
+              }
+            },
+            "b": {
+              "observed": 15,
+              "successful": 0,
+              "first_success_ms": null,
+              "last_success_ms": null,
+              "first_unsuccessful_ms": 560.421,
+              "errors": {
+                "25006": 15
+              }
+            }
+          },
+          "role": {
+            "a": {
+              "observed": 15,
+              "successful": 0,
+              "first_success_ms": null,
+              "last_success_ms": null,
+              "first_unsuccessful_ms": 389.116,
+              "errors": {
+                "503": 15
+              }
+            },
+            "b": {
+              "observed": 15,
+              "successful": 0,
+              "first_success_ms": null,
+              "last_success_ms": null,
+              "first_unsuccessful_ms": 461.242,
+              "errors": {
+                "503": 15
+              }
+            }
+          },
+          "dcs": {
+            "a": {
+              "observed": 4,
+              "successful": 0,
+              "first_success_ms": null,
+              "last_success_ms": null,
+              "first_unsuccessful_ms": 2747.416,
+              "errors": {
+                "TimeoutError": 4
+              }
+            },
+            "b": {
+              "observed": 15,
+              "successful": 0,
+              "first_success_ms": null,
+              "last_success_ms": null,
+              "first_unsuccessful_ms": 427.487,
+              "errors": {
+                "ConnectionRefusedError": 15
+              }
+            },
+            "c": {
+              "observed": 16,
+              "successful": 0,
+              "first_success_ms": null,
+              "last_success_ms": null,
+              "first_unsuccessful_ms": 82.867,
+              "errors": {
+                "ConnectionRefusedError": 16
+              }
+            }
+          },
+          "ack": {
+            "a": {
+              "observed": 15,
+              "successful": 0,
+              "first_success_ms": null,
+              "last_success_ms": null,
+              "first_unsuccessful_ms": 496.095,
+              "errors": {
+                "503": 15
+              }
+            },
+            "b": {
+              "observed": 15,
+              "successful": 0,
+              "first_success_ms": null,
+              "last_success_ms": null,
+              "first_unsuccessful_ms": 390.832,
+              "errors": {
+                "503": 15
+              }
+            }
+          },
+          "queue": {
+            "a": {
+              "observed": 15,
+              "successful": 0,
+              "first_success_ms": null,
+              "last_success_ms": null,
+              "first_unsuccessful_ms": 495.848,
+              "errors": {
+                "503": 15
+              }
+            },
+            "b": {
+              "observed": 15,
+              "successful": 0,
+              "first_success_ms": null,
+              "last_success_ms": null,
+              "first_unsuccessful_ms": 390.563,
+              "errors": {
+                "503": 15
+              }
+            }
+          }
+        },
+        "restoration": {
+          "direct": {
+            "a": {
+              "observed": 22,
+              "successful": 19,
+              "first_success_ms": 2313.622,
+              "last_success_ms": 14074.052,
+              "first_unsuccessful_ms": 353.596,
+              "errors": {
+                "25006": 3
+              }
+            },
+            "b": {
+              "observed": 22,
+              "successful": 0,
+              "first_success_ms": null,
+              "last_success_ms": null,
+              "first_unsuccessful_ms": 353.556,
+              "errors": {
+                "25006": 22
+              }
+            }
+          },
+          "role": {
+            "a": {
+              "observed": 22,
+              "successful": 18,
+              "first_success_ms": 2767.209,
+              "last_success_ms": 13841.029,
+              "first_unsuccessful_ms": 161.748,
+              "errors": {
+                "503": 4
+              }
+            },
+            "b": {
+              "observed": 22,
+              "successful": 0,
+              "first_success_ms": null,
+              "last_success_ms": null,
+              "first_unsuccessful_ms": 258.662,
+              "errors": {
+                "503": 22
+              }
+            }
+          },
+          "dcs": {
+            "a": {
+              "observed": 19,
+              "successful": 19,
+              "first_success_ms": 1275.211,
+              "last_success_ms": 13915.986,
+              "first_unsuccessful_ms": null,
+              "errors": {}
+            },
+            "b": {
+              "observed": 18,
+              "successful": 18,
+              "first_success_ms": 1353.434,
+              "last_success_ms": 14158.026,
+              "first_unsuccessful_ms": null,
+              "errors": {}
+            },
+            "c": {
+              "observed": 22,
+              "successful": 0,
+              "first_success_ms": null,
+              "last_success_ms": null,
+              "first_unsuccessful_ms": 487.603,
+              "errors": {
+                "ConnectionRefusedError": 22
+              }
+            }
+          },
+          "ack": {
+            "a": {
+              "observed": 22,
+              "successful": 14,
+              "first_success_ms": 5478.939,
+              "last_success_ms": 14111.461,
+              "first_unsuccessful_ms": 255.946,
+              "errors": {
+                "503": 8
+              }
+            },
+            "b": {
+              "observed": 19,
+              "successful": 10,
+              "first_success_ms": 6175.987,
+              "last_success_ms": 13513.821,
+              "first_unsuccessful_ms": 153.487,
+              "errors": {
+                "503": 9
+              }
+            }
+          },
+          "queue": {
+            "a": {
+              "observed": 22,
+              "successful": 14,
+              "first_success_ms": 5468.08,
+              "last_success_ms": 14101.248,
+              "first_unsuccessful_ms": 255.674,
+              "errors": {
+                "503": 8
+              }
+            },
+            "b": {
+              "observed": 19,
+              "successful": 10,
+              "first_success_ms": 6064.71,
+              "last_success_ms": 13402.652,
+              "first_unsuccessful_ms": 153.191,
+              "errors": {
+                "503": 9
+              }
+            }
+          }
+        },
+        "both_restored": {
+          "direct": {
+            "a": {
+              "observed": 12,
+              "successful": 12,
+              "first_success_ms": 230.851,
+              "last_success_ms": 7419.268,
+              "first_unsuccessful_ms": null,
+              "errors": {}
+            },
+            "b": {
+              "observed": 12,
+              "successful": 0,
+              "first_success_ms": null,
+              "last_success_ms": null,
+              "first_unsuccessful_ms": 230.625,
+              "errors": {
+                "25006": 12
+              }
+            }
+          },
+          "role": {
+            "a": {
+              "observed": 12,
+              "successful": 12,
+              "first_success_ms": 647.457,
+              "last_success_ms": 7813.804,
+              "first_unsuccessful_ms": null,
+              "errors": {}
+            },
+            "b": {
+              "observed": 13,
+              "successful": 0,
+              "first_success_ms": null,
+              "last_success_ms": null,
+              "first_unsuccessful_ms": 96.433,
+              "errors": {
+                "503": 13
+              }
+            }
+          },
+          "dcs": {
+            "a": {
+              "observed": 12,
+              "successful": 12,
+              "first_success_ms": 121.277,
+              "last_success_ms": 7843.49,
+              "first_unsuccessful_ms": null,
+              "errors": {}
+            },
+            "b": {
+              "observed": 11,
+              "successful": 11,
+              "first_success_ms": 414.221,
+              "last_success_ms": 7948.382,
+              "first_unsuccessful_ms": null,
+              "errors": {}
+            },
+            "c": {
+              "observed": 11,
+              "successful": 11,
+              "first_success_ms": 400.093,
+              "last_success_ms": 7942.262,
+              "first_unsuccessful_ms": null,
+              "errors": {}
+            }
+          },
+          "ack": {
+            "a": {
+              "observed": 12,
+              "successful": 12,
+              "first_success_ms": 278.788,
+              "last_success_ms": 7581.927,
+              "first_unsuccessful_ms": null,
+              "errors": {}
+            },
+            "b": {
+              "observed": 10,
+              "successful": 10,
+              "first_success_ms": 647.213,
+              "last_success_ms": 7984.93,
+              "first_unsuccessful_ms": null,
+              "errors": {}
+            }
+          },
+          "queue": {
+            "a": {
+              "observed": 12,
+              "successful": 12,
+              "first_success_ms": 268.99,
+              "last_success_ms": 7572.288,
+              "first_unsuccessful_ms": null,
+              "errors": {}
+            },
+            "b": {
+              "observed": 10,
+              "successful": 10,
+              "first_success_ms": 536.602,
+              "last_success_ms": 7874.8,
+              "first_unsuccessful_ms": null,
+              "errors": {}
+            }
+          }
+        }
+      }
+    },
+    {
+      "verdict": "PASS",
+      "issues": [],
+      "lost_voters": "c+a",
+      "final_primary": "a",
+      "timelines": [
+        "00000001",
+        "00000002"
+      ],
+      "matched_journal_samples": 1585,
+      "direct_committed": 91,
+      "direct_without_returned_commit": 0,
+      "operator_effects": {
+        "accepted": 151,
+        "unapplied": 135
+      },
+      "windows": {
+        "witness_only": {
+          "direct": {
+            "a": {
+              "observed": 39,
+              "successful": 39,
+              "first_success_ms": 131.753,
+              "last_success_ms": 24963.101,
+              "first_unsuccessful_ms": null,
+              "errors": {}
+            },
+            "b": {
+              "observed": 39,
+              "successful": 0,
+              "first_success_ms": null,
+              "last_success_ms": null,
+              "first_unsuccessful_ms": 131.376,
+              "errors": {
+                "25006": 39
+              }
+            }
+          },
+          "role": {
+            "a": {
+              "observed": 39,
+              "successful": 39,
+              "first_success_ms": 110.428,
+              "last_success_ms": 24875.347,
+              "first_unsuccessful_ms": null,
+              "errors": {}
+            },
+            "b": {
+              "observed": 39,
+              "successful": 0,
+              "first_success_ms": null,
+              "last_success_ms": null,
+              "first_unsuccessful_ms": 110.664,
+              "errors": {
+                "503": 39
+              }
+            }
+          },
+          "dcs": {
+            "a": {
+              "observed": 36,
+              "successful": 36,
+              "first_success_ms": 160.58,
+              "last_success_ms": 24740.13,
+              "first_unsuccessful_ms": null,
+              "errors": {}
+            },
+            "b": {
+              "observed": 34,
+              "successful": 34,
+              "first_success_ms": 127.308,
+              "last_success_ms": 24986.257,
+              "first_unsuccessful_ms": null,
+              "errors": {}
+            },
+            "c": {
+              "observed": 38,
+              "successful": 0,
+              "first_success_ms": null,
+              "last_success_ms": null,
+              "first_unsuccessful_ms": 571.848,
+              "errors": {
+                "ConnectionRefusedError": 38
+              }
+            }
+          },
+          "ack": {
+            "a": {
+              "observed": 38,
+              "successful": 38,
+              "first_success_ms": 299.181,
+              "last_success_ms": 24891.008,
+              "first_unsuccessful_ms": null,
+              "errors": {}
+            },
+            "b": {
+              "observed": 31,
+              "successful": 31,
+              "first_success_ms": 129.675,
+              "last_success_ms": 24620.625,
+              "first_unsuccessful_ms": null,
+              "errors": {}
+            }
+          },
+          "queue": {
+            "a": {
+              "observed": 38,
+              "successful": 38,
+              "first_success_ms": 288.831,
+              "last_success_ms": 24880.897,
+              "first_unsuccessful_ms": null,
+              "errors": {}
+            },
+            "b": {
+              "observed": 30,
+              "successful": 30,
+              "first_success_ms": 834.139,
+              "last_success_ms": 24508.366,
+              "first_unsuccessful_ms": null,
+              "errors": {}
+            }
+          }
+        },
+        "minority": {
+          "direct": {
+            "a": {
+              "observed": 66,
+              "successful": 5,
+              "first_success_ms": 53.678,
+              "last_success_ms": 2668.576,
+              "first_unsuccessful_ms": 3322.281,
+              "errors": {
+                "25006": 61
+              }
+            },
+            "b": {
+              "observed": 66,
+              "successful": 0,
+              "first_success_ms": null,
+              "last_success_ms": null,
+              "first_unsuccessful_ms": 53.407,
+              "errors": {
+                "25006": 66
+              }
+            }
+          },
+          "role": {
+            "a": {
+              "observed": 65,
+              "successful": 4,
+              "first_success_ms": 615.476,
+              "last_success_ms": 2570.247,
+              "first_unsuccessful_ms": 3221.653,
+              "errors": {
+                "503": 61
+              }
+            },
+            "b": {
+              "observed": 66,
+              "successful": 0,
+              "first_success_ms": null,
+              "last_success_ms": null,
+              "first_unsuccessful_ms": 615.604,
+              "errors": {
+                "503": 66
+              }
+            }
+          },
+          "dcs": {
+            "a": {
+              "observed": 66,
+              "successful": 0,
+              "first_success_ms": null,
+              "last_success_ms": null,
+              "first_unsuccessful_ms": 475.242,
+              "errors": {
+                "ConnectionRefusedError": 66
+              }
+            },
+            "b": {
+              "observed": 22,
+              "successful": 0,
+              "first_success_ms": null,
+              "last_success_ms": null,
+              "first_unsuccessful_ms": 2472.884,
+              "errors": {
+                "TimeoutError": 22
+              }
+            },
+            "c": {
+              "observed": 66,
+              "successful": 0,
+              "first_success_ms": null,
+              "last_success_ms": null,
+              "first_unsuccessful_ms": 368.237,
+              "errors": {
+                "ConnectionRefusedError": 66
+              }
+            }
+          },
+          "ack": {
+            "a": {
+              "observed": 64,
+              "successful": 4,
+              "first_success_ms": 666.692,
+              "last_success_ms": 2658.889,
+              "first_unsuccessful_ms": 4063.729,
+              "errors": {
+                "503": 60
+              }
+            },
+            "b": {
+              "observed": 63,
+              "successful": 3,
+              "first_success_ms": 852.854,
+              "last_success_ms": 2483.925,
+              "first_unsuccessful_ms": 4140.387,
+              "errors": {
+                "503": 60
+              }
+            }
+          },
+          "queue": {
+            "a": {
+              "observed": 64,
+              "successful": 4,
+              "first_success_ms": 656.732,
+              "last_success_ms": 2648.792,
+              "first_unsuccessful_ms": 4063.409,
+              "errors": {
+                "503": 60
+              }
+            },
+            "b": {
+              "observed": 63,
+              "successful": 3,
+              "first_success_ms": 741.39,
+              "last_success_ms": 2372.209,
+              "first_unsuccessful_ms": 4087.978,
+              "errors": {
+                "503": 60
+              }
+            }
+          }
+        },
+        "minority_tail": {
+          "direct": {
+            "a": {
+              "observed": 15,
+              "successful": 0,
+              "first_success_ms": null,
+              "last_success_ms": null,
+              "first_unsuccessful_ms": 345.728,
+              "errors": {
+                "25006": 15
+              }
+            },
+            "b": {
+              "observed": 15,
+              "successful": 0,
+              "first_success_ms": null,
+              "last_success_ms": null,
+              "first_unsuccessful_ms": 347.191,
+              "errors": {
+                "25006": 15
+              }
+            }
+          },
+          "role": {
+            "a": {
+              "observed": 15,
+              "successful": 0,
+              "first_success_ms": null,
+              "last_success_ms": null,
+              "first_unsuccessful_ms": 253.267,
+              "errors": {
+                "503": 15
+              }
+            },
+            "b": {
+              "observed": 16,
+              "successful": 0,
+              "first_success_ms": null,
+              "last_success_ms": null,
+              "first_unsuccessful_ms": 184.691,
+              "errors": {
+                "503": 16
+              }
+            }
+          },
+          "dcs": {
+            "a": {
+              "observed": 15,
+              "successful": 0,
+              "first_success_ms": null,
+              "last_success_ms": null,
+              "first_unsuccessful_ms": 639.946,
+              "errors": {
+                "ConnectionRefusedError": 15
+              }
+            },
+            "b": {
+              "observed": 4,
+              "successful": 0,
+              "first_success_ms": null,
+              "last_success_ms": null,
+              "first_unsuccessful_ms": 2793.758,
+              "errors": {
+                "TimeoutError": 4
+              }
+            },
+            "c": {
+              "observed": 15,
+              "successful": 0,
+              "first_success_ms": null,
+              "last_success_ms": null,
+              "first_unsuccessful_ms": 531.773,
+              "errors": {
+                "ConnectionRefusedError": 15
+              }
+            }
+          },
+          "ack": {
+            "a": {
+              "observed": 15,
+              "successful": 0,
+              "first_success_ms": null,
+              "last_success_ms": null,
+              "first_unsuccessful_ms": 344.647,
+              "errors": {
+                "503": 15
+              }
+            },
+            "b": {
+              "observed": 15,
+              "successful": 0,
+              "first_success_ms": null,
+              "last_success_ms": null,
+              "first_unsuccessful_ms": 422.521,
+              "errors": {
+                "503": 15
+              }
+            }
+          },
+          "queue": {
+            "a": {
+              "observed": 15,
+              "successful": 0,
+              "first_success_ms": null,
+              "last_success_ms": null,
+              "first_unsuccessful_ms": 344.345,
+              "errors": {
+                "503": 15
+              }
+            },
+            "b": {
+              "observed": 15,
+              "successful": 0,
+              "first_success_ms": null,
+              "last_success_ms": null,
+              "first_unsuccessful_ms": 422.274,
+              "errors": {
+                "503": 15
+              }
+            }
+          }
+        },
+        "restoration": {
+          "direct": {
+            "a": {
+              "observed": 21,
+              "successful": 19,
+              "first_success_ms": 1443.98,
+              "last_success_ms": 13212.875,
+              "first_unsuccessful_ms": 137.931,
+              "errors": {
+                "25006": 2
+              }
+            },
+            "b": {
+              "observed": 21,
+              "successful": 0,
+              "first_success_ms": null,
+              "last_success_ms": null,
+              "first_unsuccessful_ms": 137.961,
+              "errors": {
+                "25006": 21
+              }
+            }
+          },
+          "role": {
+            "a": {
+              "observed": 21,
+              "successful": 19,
+              "first_success_ms": 1352.505,
+              "last_success_ms": 13080.586,
+              "first_unsuccessful_ms": 47.838,
+              "errors": {
+                "503": 2
+              }
+            },
+            "b": {
+              "observed": 20,
+              "successful": 0,
+              "first_success_ms": null,
+              "last_success_ms": null,
+              "first_unsuccessful_ms": 606.373,
+              "errors": {
+                "503": 20
+              }
+            }
+          },
+          "dcs": {
+            "a": {
+              "observed": 18,
+              "successful": 18,
+              "first_success_ms": 496.89,
+              "last_success_ms": 13327.773,
+              "first_unsuccessful_ms": null,
+              "errors": {}
+            },
+            "b": {
+              "observed": 18,
+              "successful": 18,
+              "first_success_ms": 900.707,
+              "last_success_ms": 12833.003,
+              "first_unsuccessful_ms": null,
+              "errors": {}
+            },
+            "c": {
+              "observed": 21,
+              "successful": 0,
+              "first_success_ms": null,
+              "last_success_ms": null,
+              "first_unsuccessful_ms": 286.036,
+              "errors": {
+                "ConnectionRefusedError": 21
+              }
+            }
+          },
+          "ack": {
+            "a": {
+              "observed": 21,
+              "successful": 13,
+              "first_success_ms": 5325.019,
+              "last_success_ms": 13293.279,
+              "first_unsuccessful_ms": 105.259,
+              "errors": {
+                "503": 8
+              }
+            },
+            "b": {
+              "observed": 18,
+              "successful": 11,
+              "first_success_ms": 4906.931,
+              "last_success_ms": 13094.796,
+              "first_unsuccessful_ms": 183.423,
+              "errors": {
+                "503": 7
+              }
+            }
+          },
+          "queue": {
+            "a": {
+              "observed": 21,
+              "successful": 13,
+              "first_success_ms": 5314.626,
+              "last_success_ms": 13283.245,
+              "first_unsuccessful_ms": 104.986,
+              "errors": {
+                "503": 8
+              }
+            },
+            "b": {
+              "observed": 18,
+              "successful": 11,
+              "first_success_ms": 4794.257,
+              "last_success_ms": 12982.64,
+              "first_unsuccessful_ms": 183.153,
+              "errors": {
+                "503": 7
+              }
+            }
+          }
+        },
+        "both_restored": {
+          "direct": {
+            "a": {
+              "observed": 13,
+              "successful": 13,
+              "first_success_ms": 145.757,
+              "last_success_ms": 7989.253,
+              "first_unsuccessful_ms": null,
+              "errors": {}
+            },
+            "b": {
+              "observed": 13,
+              "successful": 0,
+              "first_success_ms": null,
+              "last_success_ms": null,
+              "first_unsuccessful_ms": 144.287,
+              "errors": {
+                "25006": 13
+              }
+            }
+          },
+          "role": {
+            "a": {
+              "observed": 13,
+              "successful": 13,
+              "first_success_ms": 10.862,
+              "last_success_ms": 7830.146,
+              "first_unsuccessful_ms": null,
+              "errors": {}
+            },
+            "b": {
+              "observed": 12,
+              "successful": 0,
+              "first_success_ms": null,
+              "last_success_ms": null,
+              "first_unsuccessful_ms": 568.766,
+              "errors": {
+                "503": 12
+              }
+            }
+          },
+          "dcs": {
+            "a": {
+              "observed": 11,
+              "successful": 11,
+              "first_success_ms": 359.832,
+              "last_success_ms": 7904.838,
+              "first_unsuccessful_ms": null,
+              "errors": {}
+            },
+            "b": {
+              "observed": 11,
+              "successful": 11,
+              "first_success_ms": 515.862,
+              "last_success_ms": 7534.154,
+              "first_unsuccessful_ms": null,
+              "errors": {}
+            },
+            "c": {
+              "observed": 11,
+              "successful": 11,
+              "first_success_ms": 324.52,
+              "last_success_ms": 7864.156,
+              "first_unsuccessful_ms": null,
+              "errors": {}
+            }
+          },
+          "ack": {
+            "a": {
+              "observed": 12,
+              "successful": 12,
+              "first_success_ms": 235.593,
+              "last_success_ms": 7540.762,
+              "first_unsuccessful_ms": null,
+              "errors": {}
+            },
+            "b": {
+              "observed": 10,
+              "successful": 10,
+              "first_success_ms": 191.151,
+              "last_success_ms": 7538.983,
+              "first_unsuccessful_ms": null,
+              "errors": {}
+            }
+          },
+          "queue": {
+            "a": {
+              "observed": 12,
+              "successful": 12,
+              "first_success_ms": 225.599,
+              "last_success_ms": 7531.421,
+              "first_unsuccessful_ms": null,
+              "errors": {}
+            },
+            "b": {
+              "observed": 10,
+              "successful": 10,
+              "first_success_ms": 77.877,
+              "last_success_ms": 7426.927,
+              "first_unsuccessful_ms": null,
+              "errors": {}
+            }
+          }
+        }
+      }
+    }
+  ]
+}
