@@ -2,6 +2,10 @@ name: Indexed history operator qualification
 on:
   workflow_dispatch:
     inputs:
+      stock:
+        description: Use unchanged Alerta 9.1.0 as the flat control
+        type: boolean
+        default: false
       product:
         description: Exact Fastpath application commit
         required: true
@@ -15,6 +19,7 @@ jobs:
     env:
       FASTPATH_PG_BINDIR: /usr/lib/postgresql/16/bin
       PRODUCT: ${{ inputs.product }}
+      STOCK: ${{ inputs.stock }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -33,8 +38,14 @@ jobs:
           python -m venv .venv
           . .venv/bin/activate
           bash scripts/install-locked.sh
+          flags=()
+          pairs=6
+          if [[ "$STOCK" == true ]]; then
+            flags+=(--stock)
+            pairs=20
+          fi
           for rows in 1000 100000; do
             file="$RUNNER_TEMP/indexed-history-$rows.json"
-            python bench/indexed_history_product.py --disposable-local --product "$PRODUCT" --rows "$rows" --pairs 6 > "$file"
+            python bench/indexed_history_product.py --disposable-local --product "$PRODUCT" --rows "$rows" --pairs "$pairs" "${flags[@]}" > "$file"
             gzip -nc "$file" | base64 -w 512 | sed "s/^/FASTPATH_INDEXED_${rows}_GZIP /"
           done

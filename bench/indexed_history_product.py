@@ -18,7 +18,10 @@ from adaptive_history_http import configure, http, tie_checks
 from history_trial import compiled_statements
 
 
-def prepare(lab, product):
+STOCK_910 = 'ed6795f5515b4aee264535214e05400fa332f0e1'
+
+
+def prepare(lab, product, compare_stock):
     # Build once without network dependency resolution, then install the same
     # wheel in two import roots. Keep server files and scripts out of the result.
     source, wheels = lab / 'source', lab / 'wheels'
@@ -34,11 +37,19 @@ def prepare(lab, product):
     wheel, = wheels.glob('*.whl')
     with ZipFile(wheel) as package:
         for arm in http.ARMS:
-            package.extractall(lab / arm)
+            if arm == 'shipped' and compare_stock:
+                http.export_application(lab, lab / arm, STOCK_910)
+            else:
+                package.extractall(lab / arm)
     wheel_digest = hashlib.sha256(wheel.read_bytes()).hexdigest()
     configure(lab)
     app = lab / 'lab_app.py'
     source = app.read_text()
+    if compare_stock:
+        source = source.replace('from alerta.fastpath import create_app as factory', '''if Path(os.environ['LAB_SOURCE']).name == 'shipped':
+    from alerta.app import create_app as factory
+else:
+    from alerta.fastpath import create_app as factory''')
     source = source.replace('app = factory()', """app = factory({'FASTPATH_INDEXED_HISTORY': os.environ['LAB_FLAG'] == 'on'})
     active = bool(app.extensions.get('fastpath.indexed_history'))
     if active != (os.environ['EXPECTED_ACTIVE'] == 'yes'):
@@ -54,9 +65,9 @@ def start(arm, lab, env, key, active=False, flag=True):
                                    LAB_FLAG='on' if flag else 'off'), key)
 
 
-def run(lab, rows, pairs, product):
+def run(lab, rows, pairs, product, compare_stock):
     product = http.resolve_commit(product)
-    wheel_digest, queries, predicates = prepare(lab, product)
+    wheel_digest, queries, predicates = prepare(lab, product, compare_stock)
     migration = (lab / 'projected/alerta/sql/indexed_history.sql').read_text()
     with http.cluster(lab) as (env, sql, version):
         keys = http.create_keys(lab, env)
@@ -124,7 +135,8 @@ def run(lab, rows, pairs, product):
                 shapes[f'{arm}/{role}/{path}'] = expected
 
     return {'product': product, 'benchmark': http.resolve_commit('HEAD'), 'postgres': version,
-            'rows': rows, 'pairs': pairs, 'wheel_sha256': wheel_digest, 'same_product_on_both_arms': True, 'flagged_preinstall_http': status,
+            'rows': rows, 'pairs': pairs, 'wheel_sha256': wheel_digest, 'control_source': STOCK_910 if compare_stock else product,
+            'same_product_on_both_arms': not compare_stock, 'flagged_preinstall_http': status,
             'migration_sha256': hashlib.sha256(migration.encode()).hexdigest(),
             'cases': measured, 'fallbacks': fallback, 'scoped_rows': scoped, 'observed_statements': shapes, 'ties': ties}
 
@@ -133,8 +145,9 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--disposable-local', required=True, action='store_true')
     parser.add_argument('--product', required=True)
+    parser.add_argument('--stock', action='store_true', help='Run unchanged upstream Alerta 9.1.0 for the flat arm')
     parser.add_argument('--rows', choices=(1000, 100000), type=int, default=1000)
     parser.add_argument('--pairs', choices=(3, 6, 20), type=int, default=6)
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix='fp-product-history-') as tmp:
-        print(json.dumps(run(Path(tmp), args.rows, args.pairs, args.product)))
+        print(json.dumps(run(Path(tmp), args.rows, args.pairs, args.product, args.stock)))
