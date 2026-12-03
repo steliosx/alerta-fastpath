@@ -6,6 +6,7 @@ from hashlib import sha256
 from http.client import HTTPConnection
 from itertools import permutations
 import json
+import os
 from pathlib import Path
 import re
 import socket
@@ -109,7 +110,7 @@ def seed(lab, env, queries, rawsql, rows):
         for route in ROUTES:
             sender_request(port, key, route, 0)
     rawsql(f"""UPDATE alerts SET history=ARRAY(
-        SELECT ROW(md5('mixed-id-' || j), event, severity, status, j::text, md5('mixed-a-'||j)||md5('mixed-b-'||j),
+        SELECT ROW(md5('mixed-id-' || j), event, severity, status, value, md5('mixed-a-'||j)||md5('mixed-b-'||j),
                    'status', timestamp '2000-01-01' - j*interval '1 second', 'fixture', timeout)::history
           FROM generate_series(1,{DEPTH}) j ORDER BY j)
          WHERE resource IN ('mixed-zabbix','mixed-generic') AND customer='east';
@@ -136,15 +137,17 @@ def timeline(start, begin, end):
 
 def sample(port, keys, controls, cur, schedule, stagger):
     # Warm the authenticated paths first. The WAL interval then covers both desks and both senders.
+    windows = {}
     for role in ROLES:
         status, body, _ = http.wire_request(port, f'/alerts/history?page-size={SIZE}', keys[role])
         if status != 200 or sha256(body).hexdigest() != controls[role]['sha256']:
             raise ValueError('History differed on an untouched clone')
+        windows[role] = json.loads(body)['history']
     before = senders_state(cur)
     prewarm = {}
     for route in ROUTES:
         alert, _, _ = sender_request(port, keys['east'], route, 1)
-        if alert['id'] != before[route][0]:
+        if alert['id'] != before[route][0] or senders_state(cur)[route][-1] != before[route][-1]:
             raise ValueError('Invalid warm sender parent')
         prewarm[route] = alert['lastReceiveId']
     fence = scalar(cur, 'SELECT pg_current_wal_insert_lsn()')
@@ -178,7 +181,16 @@ def sample(port, keys, controls, cur, schedule, stagger):
             code, body, _ = http.wire_request(port, f'/alerts/history?page-size={SIZE}', keys[role])
             end = perf_counter()
             if code != 200 or sha256(body).hexdigest() != controls[role]['sha256']:
-                raise ValueError(f'Unexpected {role} response during sender traffic')
+                actual = json.loads(body)
+                if code != 200:
+                    message = re.sub(r'[A-Za-z0-9_-]{32,}', '[redacted]', str(actual.get('message','')))[:180]
+                    raise ValueError(f'{role} HTTP {code}: {message}')
+                got = actual['history']
+                for pos,(a,b) in enumerate(zip(windows[role],got)):
+                    if a != b:
+                        changed = sorted(k for k in a.keys() | b.keys() if a.get(k) != b.get(k))
+                        raise ValueError(f'{role}: row {pos}, {a["resource"]} vs {b["resource"]}, changed fields {changed}')
+                raise ValueError(f'{role}: expected/actual {SIZE}/{len(got)} rows, different envelope or bytes')
             samples.append([round(1000 * (due - start), 3), *timeline(start, begin, end)])
         return samples
 
@@ -228,7 +240,7 @@ def run(lab, product, rows, smoke):
         keys, controls = seed(lab, env, queries, rawsql, rows)
         with closing(connect(lab, 'postgres')) as admin, admin.cursor() as ddl:
             clone(ddl, 'migrated', 'sample')
-            args = [str(Path(__import__('os').environ['FASTPATH_PG_BINDIR']) / 'psql'),
+            args = [str(Path(os.environ['FASTPATH_PG_BINDIR']) / 'psql'),
                     '-XAtq', '-v', 'ON_ERROR_STOP=1', '-d', 'migrated']
             http.command(args, env, lab, input=migration)
             orders = list(permutations(ARMS))
