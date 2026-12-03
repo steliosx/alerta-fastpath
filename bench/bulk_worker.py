@@ -148,7 +148,7 @@ def lock_experiment(lab, env, seed_key, cmd, sql, baseline, head):
             prepare_fixture(sql, name)
             with celery_worker(lab, dict(app_env, LAB_POOL_SIZE=str(pool_size)), source):
                 task_id, outcome = lock_trial.run_lock_timeout(lab, app_env, port, key, sql, name, control=control)
-            outcome['worker_error'] = lock_trial.check_task_error(lab, task_id, control=control)
+            outcome['worker_error'] = lock_trial.check_task_error(sql, jobs, task_id, control=control)
         results.append(dict(source=baseline if control else head, id_batches=batches,
                             worker_pool_size=pool_size, observations=outcome))
     return dict(control=baseline, source=head, postgres=cmd('postgres', '--version'), results=results)

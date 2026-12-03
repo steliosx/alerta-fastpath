@@ -41,12 +41,12 @@ def run_lock_timeout(lab, env, port, key, sql, dbname, *, control):
     )
 
 
-def check_task_error(lab, task_id, *, control):
-    # Check the task-specific diagnostic after the harness has joined the worker.
-    # Only the derived outcome goes in the public evidence.
-    log = (lab / 'worker.log').read_text(errors='replace')
-    error = ('InFailedSqlTransaction(' if control else
-             "RuntimeError('Bulk action failed on 1 of 2 selected alerts.')")
-    if not any('action_alerts[' + task_id + ']' in line and error in line for line in log.splitlines()):
-        raise RuntimeError('The worker did not report the expected task-specific error')
+def check_task_error(sql, jobs, task_id, *, control):
+    # Celery can publish its result before its logger has flushed. Read the
+    # terminal traceback from the same durable job row as the task status.
+    trace = sql(jobs, f"SELECT traceback FROM celery_taskmeta WHERE task_id='{task_id}' AND status='FAILURE'")
+    expected = ('psycopg2.errors.InFailedSqlTransaction:' if control else
+                'RuntimeError: Bulk action failed on 1 of 2 selected alerts.')
+    if not any(line.startswith(expected) for line in trace.splitlines()):
+        raise RuntimeError('Stored task traceback differs from the expected SQL or item-count error')
     return 'aborted_transaction_on_next_lookup' if control else 'count_only_one_of_two'
