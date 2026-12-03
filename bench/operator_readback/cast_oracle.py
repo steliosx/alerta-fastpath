@@ -21,9 +21,9 @@ def run(uri, candidate):
     with psycopg2.connect(uri) as conn, conn.cursor() as c:
         register_composite('public.history', c, **factory)
         c.execute("""
-            WITH r AS (SELECT (ix*100+iy)::int n,x,y FROM unnest(%s::text[]) WITH ORDINALITY a(x,ix)
-                       CROSS JOIN unnest(%s::text[]) WITH ORDINALITY b(y,iy)),
-              vals AS (SELECT n,ROW(x,'Capacity','major','ack',y,x,'severity',
+            WITH r AS (SELECT (ix*100+iy)::int *2+width n,x,y,width FROM unnest(%s::text[]) WITH ORDINALITY a(x,ix)
+                       CROSS JOIN unnest(%s::text[]) WITH ORDINALITY b(y,iy) CROSS JOIN (VALUES (0),(1)) sizes(width)),
+              vals AS (SELECT n,ROW(x,CASE WHEN width=1 THEN repeat('wide Ω ',128) ELSE 'Capacity' END,'major','ack',y,x,'severity',
                          CASE WHEN n%%3=0 THEN NULL ELSE timestamp '2026-12-03 05:08:09.123456' END,
                          x,n)::history h FROM r)
             SELECT n,h,ARRAY[h,NULL,h],array_fill(h,ARRAY[2,2]),h::text
@@ -40,7 +40,7 @@ def run(uri, candidate):
             if len(shifted)!=2 or len(shifted[0])!=2 or shifted[0][0].timeout!=2:
                 raise ValueError('Shifted bounds produced wrong nested result')
             shifted_result='parsed'
-    if len(rows)!=len(fields)**2:
+    if len(rows)!=2*len(fields)**2:
         raise ValueError('Missing server-generated history records')
     def normalize(value):
         if isinstance(value,list):

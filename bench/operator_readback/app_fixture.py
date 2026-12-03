@@ -8,6 +8,8 @@ from alerta.fastpath import create_app
 
 
 def application():
+    # Timings are sequential. Both workers run on the same permitted logical CPU.
+    os.sched_setaffinity(0, {min(os.sched_getaffinity(0))})
     if not Path(alerta.__file__).resolve().is_relative_to(Path(os.environ['EXPECTED_VENV']).resolve()):
         raise RuntimeError('Application did not load from the expected installed wheel')
     from alerta.models.alert import Alert

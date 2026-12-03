@@ -5,7 +5,7 @@ out=${1:?Supply output JSON path}
 rig=$(mktemp -d)
 trap 'rm -rf -- "$rig"' EXIT
 control=5564b3a6aa0e9b9df4d1ded22751e23697374c6f
-candidate=13a7c4a29aff9308aeb4b5162bfb052b13733f7f
+candidate=836ee921134cad1588823c50aaf7a3076bced33b
 export SOURCE_DATE_EPOCH=1796256000 PIP_DISABLE_PIP_VERSION_CHECK=1
 for arm in control candidate; do
  sha=${!arm}

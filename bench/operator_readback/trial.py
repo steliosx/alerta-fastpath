@@ -21,7 +21,7 @@ sys.path.insert(0, str(HERE.parent))
 from pool_matrix import command, daemon, db_url, wait_ready
 
 ARMS = ('control', 'candidate')
-SIZES = ('shallow', 'deep', 'quoted', 'escaped', 'jsonlike', 'nulls')
+SIZES = ('deep', 'quoted', 'escaped', 'jsonlike', 'nulls', 'shallow')
 PAIRS = 8
 PG_PORT = 17432
 ROWS = 100_000
@@ -231,6 +231,11 @@ def measured_reads(rig, env, keys):
                     expected=view
                     code,_,_,_=api(ports[a],keys['foreign'],path+'?view=operator-ack')
                     check(code==404,'Protected row visible to foreign tenant')
+                # Warm both workers in alternating order before sampling the shape.
+                for warmup in range(12):
+                    for a in ARMS if warmup%2 else ARMS[::-1]:
+                        status,_,_=sampled_get(ports[a],keys['desk'],path+'?view=operator-ack')
+                        check(status==200,'Paired GET warmup failed')
                 rows={a:[] for a in ARMS}
                 bodyhash=None
                 for rep in range(101):
