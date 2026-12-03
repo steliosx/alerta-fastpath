@@ -21,6 +21,7 @@ from alerta.models.heartbeat import HeartbeatStatus
 from alerta.utils.format import DateTime
 from alerta.utils.response import absolute_url
 
+from .history_cast import HistoryCaster
 from .history_page import configure_indexed_history, indexed_page
 from .pool import PostgresEngine, pool_settings
 from .utils import Alerts, Query
@@ -97,7 +98,11 @@ class Backend(Database):
             if app.config.get('FASTPATH_MULTI_CUSTOMER_QUEUE') is True:
                 app.extensions['fastpath.multi_customer_queue'] = self._has_customer_queue_index(conn)
             configure_indexed_history(app, conn)
-            engine.history = register_composite(schema + '.history' if schema else 'history', conn)
+            history_type = schema + '.history' if schema else 'history'
+            if app.config.get('FASTPATH_HISTORY_TOKENIZER') is True:
+                engine.history = register_composite(history_type, conn, factory=HistoryCaster)
+            else:
+                engine.history = register_composite(history_type, conn)
         register_adapter(dict, Json)
         register_adapter(datetime, self._adapt_datetime)
         from alerta.models.alert import History

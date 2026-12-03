@@ -35,6 +35,12 @@ The native pool is lazy and local to each worker process. For example, two VMs w
 
 Checkout checks for a writable connection. Its deadline covers waiting for a slot, connecting, and checking the writer role. Exhaustion or inability to acquire a writer returns HTTP 503. A slow connection attempt retains its slot until it finishes. Configure SQL and network timeouts separately for in-flight operations. Teardown rolls back pending work and resets the session before reuse. The app never automatically replays a write after a broken connection. A lost response around commit needs reconciliation using application IDs.
 
+## Decode wide PostgreSQL history entries
+
+If your senders include long text in alert history, set `FASTPATH_HISTORY_TOKENIZER = True` in the Python service configuration and restart the API workers. The optional decoder reads PostgreSQL composite fields before the existing typed casts, site lookup and serializer. Records shorter than 256 characters use the stock psycopg decoder. Remove the setting and restart the workers to roll back.
+
+On a 100,000-alert test with 99 wide entries per alert, full detail reads used 16–55% less worker CPU, depending on sender text. The one-entry fixture cost about 0.03 ms more CPU per full read. Measure the actual mixture of short, quoted and escaped records at your site. [Six-shape benchmark and reproduction commands](https://github.com/steliosx/alerta-fastpath/blob/4ea742ec024ff20fa5f67b1ceb7407ce3e08d5c1/bench/results/2026-12-03-history-tokenizer.md)
+
 ## Start and check the API
 
 Run this command in the configured service environment. The loopback listener is suitable for a TLS reverse proxy on the same host.
