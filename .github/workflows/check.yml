@@ -1,4 +1,4 @@
-name: Available-slot sender versus immediate and timed dispatch on native HA
+name: Sustained mixed-rate WAN sender under a transient writer stall
 on:
   workflow_dispatch:
 permissions:
@@ -6,7 +6,7 @@ permissions:
 jobs:
   compare:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
@@ -60,18 +60,19 @@ jobs:
           wheel="$RUNNER_TEMP/pilot-wheel/alerta_fastpath-9.1.0+fastpath.1-py3-none-any.whl"
           status=0
           .venv/bin/python bench/wan_sender_flush.py --disposable-local --pg-bin /usr/lib/postgresql/16/bin \
-            --haproxy "$RUNNER_TEMP/haproxy-3.4.7/haproxy" --rtt-ms 50 --order "$ORDER" --wheel "$wheel" --policy-set available --partial "$RUNNER_TEMP/partial.json" > "$RUNNER_TEMP/receipts.json" || status=$?
+            --haproxy "$RUNNER_TEMP/haproxy-3.4.7/haproxy" --rtt-ms 50 --order "$ORDER" --wheel "$wheel" --policy-set sustained --partial "$RUNNER_TEMP/partial.json" > "$RUNNER_TEMP/receipts.json" || status=$?
           if [ "$status" -ne 0 ]; then
             if [ -s "$RUNNER_TEMP/partial.json" ]; then
               gzip -nc "$RUNNER_TEMP/partial.json" | base64 -w 512 | sed "s/^/FASTPATH_WAN_FLUSH_PARTIAL /"
             fi
             exit "$status"
           fi
-          gzip -nc "$RUNNER_TEMP/receipts.json" | base64 -w 512 | sed "s/^/FASTPATH_WAN_FLUSH_GZIP /"
+          gzip -nc "$RUNNER_TEMP/receipts.json" > "$RUNNER_TEMP/receipts.json.gz"
+          .venv/bin/python bench/audit_sustained_sender.py "$RUNNER_TEMP/receipts.json.gz"
       - name: Retain independent sender timings and physical ledgers
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: sender-available-${{ matrix.order }}
-          path: ${{ runner.temp }}/receipts.json
+          name: sender-sustained-${{ matrix.order }}
+          path: ${{ runner.temp }}/receipts.json.gz
           retention-days: 14
           if-no-files-found: error

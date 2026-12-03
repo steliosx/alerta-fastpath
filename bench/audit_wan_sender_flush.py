@@ -60,27 +60,31 @@ def audit_reservations(events, batches):
     require(not active and not waiting, 'unresolved offer or slot')
 
 
-def check_arm(arm):
+def check_arm(arm, expected_due=None, critical_due=None):
     site, rate, policy = (arm[k] for k in ('site', 'rate', 'policy'))
     prefix = f'flush-{site}-{rate}-{policy}'
     def check(condition, msg):
         require(condition, (prefix, msg))
 
-    every = RATES[rate]
+    if expected_due is None:
+        every = RATES[rate]
+        expected_due = [i * every for i in range(N)]
+        critical_due = [(0.5, 18.5, 34.5)[i] * every for i in range(3)]
+    n = len(expected_due)
     size, timer = (4, None) if policy == 'available' else POLICIES[policy]
     events, batches, urgent, db = (arm[k] for k in ('events', 'batches', 'urgent', 'rows'))
     if policy == 'available':
         audit_reservations(events, batches)
-    check(len(events) == N and [x['i'] for x in events] == list(range(N)), 'source event ordinals')
-    check([x['due'] for x in events] == [i * every for i in range(N)], 'schedule')
-    check([i for b in batches for i in b['offered']] == list(range(N)), 'all source ordinals dispatched in order')
-    check(sum(len(b['ids']) for b in batches) == N, 'one HTTP ID for each offer')
-    check(len(db) == N + 3 and len(urgent) == 3, 'durability or urgent count')
+    check(len(events) == n and [x['i'] for x in events] == list(range(n)), 'source event ordinals')
+    check([x['due'] for x in events] == expected_due, 'schedule')
+    check([i for b in batches for i in b['offered']] == list(range(n)), 'all source ordinals dispatched in order')
+    check(sum(len(b['ids']) for b in batches) == n, 'one HTTP ID for each offer')
+    check(len(db) == n + len(critical_due) and len(urgent) == len(critical_due), 'durability or urgent count')
     rows = {r[0]: r for r in db}
     check(len(rows) == len(db), 'unique durable IDs')
     digest = sha256(json.dumps(db, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
     check(arm['sha256'] == {'a': digest, 'b': digest} and arm['fence'], 'replay and physical digests')
-    check(arm['key_delta'] == {'west': len(batches), 'east': 6} and arm['foreign'] == {'east': 404, 'west': 404},
+    check(arm['key_delta'] == {'west': len(batches), 'east': 2 * len(urgent)} and arm['foreign'] == {'east': 404, 'west': 404},
           'key use and foreign reads')
     parts = {k: [] for k in ('jitter', 'fill', 'backlog', 'rest', 'total')}
     durations = []
@@ -119,14 +123,14 @@ def check_arm(arm):
     for _, delta in sorted(durations):
         running += delta
         check(0 <= running <= 2, 'generic dispatch concurrency')
-    check(running == 0 and len(seen) == N, 'drain')
+    check(running == 0 and len(seen) == n, 'drain')
     urgent_latency, urgent_write, urgent_get = [], [], []
     overlapping_post = overlapping_roundtrip = 0
     for i, z in enumerate(urgent):
         r = rows[z['id']]
         check(z['post'] == 201 and z['get'] == 200 and z['correct'] and set(z['wheels']) == {WHEEL}
               and set(z['workers']) <= GENERIC_WORKERS and z['id'] not in seen, 'urgent request/readback')
-        check(z['due'] == (0.5, 18.5, 34.5)[i] * every and z['i'] == i, 'urgent schedule')
+        check(z['due'] == critical_due[i] and z['i'] == i, 'urgent schedule')
         check(r[1:8] == ['east', f'{prefix}-z{i}', 'zabbix.trigger.873', 'critical', 'Production', ['Zabbix'], 'Zabbix']
               and r[9] == f'{prefix}-z{i}' and r[10:12] == [0,z['id']] and r[12] >= 1
               and r[13]['zabbixEventId'] == str(90000 + i) and r[13]['zabbixTriggerId'] == '873', 'urgent fields')

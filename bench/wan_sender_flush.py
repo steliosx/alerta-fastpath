@@ -12,6 +12,8 @@ import sys
 from tempfile import TemporaryDirectory
 import time
 
+import psycopg2
+
 from ha_capacity import add_lab_options, http_path_samples, prepare_lab, wait_pair, wait_replay
 from ha_sender_burst import PATH, PROFILE
 from ha_topology import ROOT, SITES, VOTERS, http, until
@@ -82,9 +84,11 @@ def send(lab, site, prefix, origin, ids, ready, why):
                 prefix=headers['prefix'], preference=headers['prefer'], response_fields=sorted(body))
 
 
-def urgent(lab, site, prefix, origin, every_ms):
+def urgent(lab, site, prefix, origin, every_ms, offsets=None):
     results = []
-    for ordinal, offered in enumerate((every_ms / 2, (N // 2 + .5) * every_ms, (N - 1.5) * every_ms)):
+    if offsets is None:
+        offsets = (every_ms / 2, (N // 2 + .5) * every_ms, (N - 1.5) * every_ms)
+    for ordinal, offered in enumerate(offsets):
         sleep_to(origin, offered)
         start = stamp(origin)
         resource = f'{prefix}-z{ordinal}'
@@ -106,16 +110,19 @@ def urgent(lab, site, prefix, origin, every_ms):
     return results
 
 
-def schedule_available(lab, site, prefix, rate):
+def schedule_available(lab, site, prefix, rate, offers=None, critical_due=None, origin=None):
     """Reserve a free HTTP slot now, coalescing only FIFO offers already waiting for a slot."""
-    every = RATES_MS[rate]
-    origin = time.monotonic() + .08
+    every = RATES_MS.get(rate)
+    if offers is None:
+        offers = [i * every for i in range(N)]
+    if origin is None:
+        origin = time.monotonic() + .08
     events, waiting, batches = [], [], []
     reservations = {}
     order = itertools.count()
     with ThreadPoolExecutor(SLOTS) as sender, ThreadPoolExecutor(1) as urgent_lane:
-        urgent_job = urgent_lane.submit(urgent, lab, site, prefix, origin, every)
-        while len(events) < N or waiting or reservations:
+        urgent_job = urgent_lane.submit(urgent, lab, site, prefix, origin, every, critical_due)
+        while len(events) < len(offers) or waiting or reservations:
             for job in tuple(reservations):
                 if job.done():
                     ix = reservations.pop(job)
@@ -130,9 +137,9 @@ def schedule_available(lab, site, prefix, rate):
                 batches.append(dict(submit_sequence=next(order)))
                 job = sender.submit(send, lab, site, prefix, origin, ids, ready, reason)
                 reservations[job] = ix
-            if len(events) < N:
+            if len(events) < len(offers):
                 ix = len(events)
-                due = ix * every
+                due = offers[ix]
                 until_offer = origin + due / 1000 - time.monotonic()
                 if until_offer <= 0:
                     events.append(dict(i=ix, due=due, arrived=stamp(origin), offer_sequence=next(order),
@@ -151,15 +158,18 @@ def schedule_available(lab, site, prefix, rate):
     return events, batches, critical
 
 
-def schedule(lab, site, prefix, rate, policy):
+def schedule(lab, site, prefix, rate, policy, offers=None, critical_due=None, origin=None):
     if policy == AVAILABLE_POLICY:
-        return schedule_available(lab, site, prefix, rate)
-    every = RATES_MS[rate]
+        return schedule_available(lab, site, prefix, rate, offers, critical_due, origin)
+    every = RATES_MS.get(rate)
+    if offers is None:
+        offers = [i * every for i in range(N)]
     size, deadline_ms = POLICIES[policy]
-    origin = time.monotonic() + .08
+    if origin is None:
+        origin = time.monotonic() + .08
     events, pending, jobs = [], [], []
     with ThreadPoolExecutor(SLOTS) as sender, ThreadPoolExecutor(1) as urgent_lane:
-        urgent_future = urgent_lane.submit(urgent, lab, site, prefix, origin, every)
+        urgent_future = urgent_lane.submit(urgent, lab, site, prefix, origin, every, critical_due)
         deadline = None
 
         def flush(why):
@@ -168,8 +178,8 @@ def schedule(lab, site, prefix, rate, policy):
             jobs.append(sender.submit(send, lab, site, prefix, origin, pending, ready, why))
             pending, deadline = [], None
 
-        while len(events) < N or pending:
-            next_due = len(events) * every if len(events) < N else float('inf')
+        while len(events) < len(offers) or pending:
+            next_due = offers[len(events)] if len(events) < len(offers) else float('inf')
             if pending and (deadline <= next_due or stamp(origin) >= deadline):
                 sleep_to(origin, deadline)
                 flush('timer')
@@ -187,10 +197,40 @@ def schedule(lab, site, prefix, rate, policy):
     return events, batches, critical
 
 
+# A twelve-second busy period in the middle of a 32-second remote shift.
+SUSTAINED = list(range(0, 10000, 125)) + list(range(10000, 22000, 6)) + list(range(22000, 32000, 125))
+CRITICAL_DUE = [500 + i * 1000 for i in range(32)]
+
+
+def stall_writer(lab, origin):
+    # Exact disposable cluster endpoint; the session releases its own lock on failure.
+    with closing(psycopg2.connect(host='127.0.0.1', port=lab.ports['a', 'pg'], dbname='fastpath',
+                                  user='postgres', password=lab.secret['pg'], connect_timeout=2,
+                                  options='-c lock_timeout=1500 -c idle_in_transaction_session_timeout=4000',
+                                  application_name='synthetic-sender-writer-pause')) as conn:
+        with conn.cursor() as cur:
+            sleep_to(origin, 16000)
+            cur.execute('LOCK TABLE alerts IN ACCESS EXCLUSIVE MODE')
+            acquired = stamp(origin)
+            time.sleep(1.2)
+            conn.commit()
+            return dict(acquired=acquired, released=stamp(origin))
+
+
 def run_arm(lab, site, rate, policy):
     prefix = f'flush-{site}-{rate}-{policy}'
     previous = key_counts(lab, 'a')
-    events, batches, critical = schedule(lab, site, prefix, rate, policy)
+    pause = None
+    if rate == 'sustained':
+        origin = time.monotonic() + .3
+        with ThreadPoolExecutor(1) as control:
+            gate = control.submit(stall_writer, lab, origin)
+            events, batches, critical = schedule(lab, site, prefix, rate, policy, SUSTAINED, CRITICAL_DUE, origin)
+            pause = gate.result()
+        assert 16000 <= pause['acquired'] <= 17000 and 1199 <= pause['released'] - pause['acquired'] <= 2000
+    else:
+        events, batches, critical = schedule(lab, site, prefix, rate, policy)
+    expected = len(SUSTAINED) + len(CRITICAL_DUE) if rate == 'sustained' else N + 3
     worker_names = {'a-app1', 'a-app2'}
     assert all(b['http'] == 201 and b['response_ok'] and len(b['offered']) == len(b['ids'])
                and all(isinstance(i, str) and i for i in b['ids']) and b['worker'] in worker_names
@@ -203,14 +243,14 @@ def run_arm(lab, site, rate, policy):
     assert all(r['post'] == 201 and r['get'] == 200 and r['correct'] and set(r['workers']) <= worker_names
                and set(r['wheels']) == {WHEEL} for r in critical), 'urgent write or readback mismatch'
     all_ids = [ident for batch in batches for ident in batch['ids']] + [r['id'] for r in critical]
-    assert len(set(all_ids)) == N + 3
+    assert len(set(all_ids)) == expected
     # Resolve every returned ID against both physical members after the leader WAL fence.
     fence = wait_replay(lab, 'a')
     query = """SELECT id, customer, resource, event, severity, environment, service, origin,
                       value, text, duplicate_count, last_receive_id, cardinality(history), attributes
                  FROM alerts WHERE resource LIKE %s ORDER BY resource"""
     actual = {s: lab.sql(s, query, (prefix + '-%',)) for s in SITES}
-    assert actual['a'] == actual['b'] and len(actual['a']) == N + 3
+    assert actual['a'] == actual['b'] and len(actual['a']) == expected
     by_id = {r[0]: r for r in actual['a']}
     for batch in batches:
         for i, ident in zip(batch['offered'], batch['ids']):
@@ -231,7 +271,7 @@ def run_arm(lab, site, rate, policy):
         code, _, headers = request(lab, site, 'GET', '/alert/' + ident, tenant)
         assert code == 404 and headers['app'] in worker_names and headers['wheel'] == WHEEL
         foreign[tenant] = code
-    return dict(foreign=foreign, site=site, rate=rate, policy=policy, events=events, batches=batches, urgent=critical,
+    return dict(pause=pause, foreign=foreign, site=site, rate=rate, policy=policy, events=events, batches=batches, urgent=critical,
                 key_delta=delta, rows=actual['a'], sha256={s: digest(rows) for s, rows in actual.items()}, fence=fence)
 
 
@@ -249,6 +289,9 @@ def run(path, args):
         policies = POLICIES if args.policy_set == 'timed' else {
             'single': POLICIES['single'], 'short': POLICIES['short'], AVAILABLE_POLICY: (AVAILABLE_CAP, None)}
         arms = list(itertools.product(SITES, RATES_MS, policies))
+        if args.policy_set == 'sustained':
+            policies = {'short': POLICIES['short'], AVAILABLE_POLICY: (AVAILABLE_CAP, None)}
+            arms = [('b', 'sustained', policy) for policy in policies]
         if args.order == 'reverse':
             arms.reverse()
         output = []
@@ -261,7 +304,7 @@ def run(path, args):
         assert wait_pair(lab, 'a') == '00000001' and lab.voters() == list(VOTERS)
         return dict(source=SOURCE, wheel=WHEEL, files=files, harness=subprocess.check_output(
             ['git','-C',ROOT,'rev-parse','HEAD'],text=True).strip(), order=args.order, pg=lab.sql('a','SHOW server_version')[0][0],
-            rates=RATES_MS, policies=policies, slots=SLOTS, events=N, budget_ms=BUDGET_MS,
+            rates=RATES_MS, policies=policies, slots=SLOTS, events=len(SUSTAINED) if args.policy_set == 'sustained' else N, budget_ms=BUDGET_MS,
             calibration=calibration, http_calibration=http_cal, arms=output)
 
 
@@ -269,7 +312,7 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     add_lab_options(parser)
     parser.add_argument('--wheel', type=Path, required=True)
-    parser.add_argument('--policy-set', choices=('timed', 'available'), default='timed')
+    parser.add_argument('--policy-set', choices=('timed', 'available', 'sustained'), default='timed')
     parser.add_argument('--partial', type=Path, help='Preserve each completed arm if another one fails')
     parser.add_argument('--order', choices=('forward', 'reverse'), required=True)
     args = parser.parse_args()
