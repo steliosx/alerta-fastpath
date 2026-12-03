@@ -96,3 +96,24 @@ The client first checks a successful ACK from each desk and waits for both to re
 The lab kills its original A Patroni and etcd process handles and immediately stops the pinned private postmaster. It requires all three listeners to close and must then observe B still in recovery. B must subsequently win the election on a newer PostgreSQL timeline. Both B and C must independently serve linearizable etcd reads of the new leader with A offline. The trial stops on an inconclusive fencing observation. The only injected fault surfaces are handles owned by this disposable process. Its timing excludes private network provisioning, lost end-user connectivity and production fencing infrastructure.
 
 Each desk issues distinct ACKs with its own clock during failover. `first_correct_put_and_read_ms` measures the first finished ACK and correct same-alert read served through B after the loss trigger, including request and scheduling delay. `on_old_writer`, `on_standby_before_fence`, `on_new_writer` and `cutover_receipts` separate returned 200s from missing replies and other HTTP outcomes, and reconcile tenant, status, actor, exact history text and count for each ID. A different tenant's row must retain its full fingerprint and remain hidden at both desks. `DEMONSTRATED_ASYNC_ACK_LOSS` means the new timeline preserved the healthy pair but lost the exact confirmed gap write and the independently observed write with a discarded reply. `total_returned_200_lost_ids` also includes any confirmed old-site requests lost during the cutover. Repeating this controlled gap can characterize recovery bounds under stated conditions. It cannot estimate the probability of losing a normal production write.
+
+### Observed recovery and lost ACKs on December 3, 2026
+
+Both independent cold clusters lost an ACK that had returned HTTP 200 and had already been read back from A. In each trial A accepted that ACK after its replication link was cut. B's last durably received WAL position stayed still while A generated 3,280 further WAL bytes. After B promoted, it held the original open alert with exactly its seed history. The two ACKs replicated before the cut survived, and the east tenant's alert stayed unchanged and hidden from both west desks. [Native receipts and timings](../bench/results/2026-12-03-unplanned-site-loss-native.json) · [PgBouncer receipts and timings](../bench/results/2026-12-03-unplanned-site-loss-pgbouncer.json)
+
+| Observation | Native pool | PgBouncer transaction pool |
+| --- | ---: | ---: |
+| WAL link cut to failure trigger | 0.384 s | 0.436 s |
+| Old A fenced, with B observed still in recovery | 0.043 s | 0.035 s |
+| B first observed serving Patroni primary status | 22.673 s | 22.914 s |
+| B first observed on a writable SQL timeline | 22.829 s | 23.224 s |
+| First completed correct ACK and read through desk A | 27.270 s | 36.474 s |
+| First completed correct ACK and read through desk B | 26.511 s | 36.291 s |
+| Cutover requests returning 200 / 500 / 503 / no response | 2 / 1 / 70 / 0 | 2 / 1 / 90 / 1 |
+
+Times after the first row are measured from the original writer loss trigger. Both survivors read B as the new etcd leader, and PostgreSQL advanced from timeline 1 to 2. A pilot exposed a short period in which Patroni already answered its primary endpoint while PostgreSQL was completing recovery. The completed fixture measures SQL readiness and a full desk mutation plus readback separately. The local trials used PostgreSQL 18.6, Patroni 4.1.5, etcd 3.7.2, HAProxy 3.4.7, Gunicorn 27.0.1 and a target 40 ms emulated WAN round trip. The PgBouncer arm used 1.26.0. Each column is one election. More independently timed failures are needed to compare recovery distributions across pool configurations.
+
+Two distinct failure outcomes matter when an operator considers retrying:
+
+- In each arm the scripted client discarded a reply for an ACK independently seen on A. Its history was absent from B after promotion, just like the confirmed gap ACK.
+- During the PgBouncer cutover, a separate operator request timed out after 3.003 s. Its alert on the new writer contained the exact ACK once, despite the client receiving no response. All 91 HTTP 500/503 responses in that cutover and all 71 in the native cutover left their target alerts untouched. Reconcile the specific action on the new primary before retrying an uncertain mutation. Treat an asynchronous primary's returned 200 as proof of its local transaction at the time of the response.
