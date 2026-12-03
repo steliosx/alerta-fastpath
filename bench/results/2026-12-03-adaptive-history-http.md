@@ -16,3 +16,16 @@ Both arms used Fastpath `5e6c99290b54c6cfe1d78c49a392026fd789bf09`, the producti
 All six combinations passed anonymous denial, expected result membership and complete response-byte checks. Every timed sample matched the expected digest. In a separate equal-time fixture the flat and adaptive queries returned different valid orders on three of four small pages at 1k and four of four at 100k. The adaptive pages consistently matched the timestamp, parent ID and array position rule. Clients depending on incidental tie order could see different records at a page boundary.
 
 These are warm-cache, one-client loopback reads on a shared laptop running CPython 3.12.16. Cases rotated and arm order alternated. Timings include the final HTTP response byte. At 1k there were three pairs per case and at 100k six. Concurrent host activity limits timing precision. Tail latency, production concurrency, cross-site behavior, steady-state write throughput and total shift performance require separate measurements. The raw results include every sample, response byte count and digest, untimed tie verdicts and estimated plans. [1k raw JSON, gzip](2026-12-03-history-adaptive-http-laptop-1k.json.gz) · [100k raw JSON, gzip](2026-12-03-history-adaptive-http-laptop-100k.json.gz)
+
+## Independent hosted repetition at 100,000 alerts
+
+PostgreSQL 16.16 on a GitHub-hosted runner reproduced the large-table gains across all six authenticated requests. The trial alternated the query order across six pairs per case. The two arms returned identical response bytes in the measured workload. A separate tie fixture reproduced the same documented ordering difference on all four small pages. [Hosted run](https://github.com/steliosx/alerta-fastpath/actions/runs/47035292568) · [Raw JSON, gzip](2026-12-03-history-adaptive-http-hosted-100k.json.gz)
+
+| Caller | Events | Flat median (ms) | Adaptive median (ms) | Speedup |
+| --- | ---: | ---: | ---: | ---: |
+| Admin | 10 | 444.67 | 8.06 | 55.16× |
+| Admin | 100 | 456.84 | 11.56 | 39.51× |
+| Admin | 1000 | 552.67 | 40.18 | 13.75× |
+| Tenant | 10 | 86.58 | 8.09 | 10.70× |
+| Tenant | 100 | 92.30 | 10.57 | 8.73× |
+| Tenant | 1000 | 126.29 | 39.82 | 3.17× |
