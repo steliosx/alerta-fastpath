@@ -78,10 +78,11 @@ def parse_log(text, clients, transactions):
     not a number (pgbench writes 'failed' or 'skipped' there), or another number of lines
     than clients times transactions is refused.
 
-    The transaction numbers of each client must be 'transactions' different numbers in one
-    run without a gap, with the same first number (0 or 1) for all clients. Then a line
-    that is in the log two times in place of another line is refused, although the number
-    of lines is correct.
+    The transaction numbers of each client must be 1 to 'transactions', each one time.
+    pgbench 18.7 numbers the lines of each client from 1 in its normal log (measured by
+    Codex with two clients). Then a line that is in the log two times in place of another
+    line is refused, although the number of lines is correct, and so is a log in which
+    all numbers are moved by one.
     """
     by_script, per_client = {}, {}
     for line in text.splitlines():
@@ -93,9 +94,8 @@ def parse_log(text, clients, transactions):
         per_client.setdefault(client, []).append(number)
     if sorted(per_client) != list(range(clients)) or {len(v) for v in per_client.values()} != {transactions}:
         raise RuntimeError(f"The pgbench log does not have {transactions} commits for each of {clients} clients")
-    first = min(min(numbers) for numbers in per_client.values())
-    expected = list(range(first, first + transactions))
-    if first not in (0, 1) or any(sorted(numbers) != expected for numbers in per_client.values()):
+    expected = list(range(1, transactions + 1))
+    if any(sorted(numbers) != expected for numbers in per_client.values()):
         raise RuntimeError("The pgbench log does not have each transaction number of each client exactly one time")
     return by_script
 

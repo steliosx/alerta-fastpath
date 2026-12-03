@@ -13,7 +13,7 @@ def line(client, number, micros, script):
 
 
 def log(clients, transactions, script=lambda client, number: 0 if number % 5 else 1, micros=lambda c, n: 1000 + n):
-    return "\n".join(line(c, n, micros(c, n), script(c, n)) for c in range(clients) for n in range(transactions))
+    return "\n".join(line(c, n, micros(c, n), script(c, n)) for c in range(clients) for n in range(1, transactions + 1))
 
 
 def statement(script, **values):
@@ -69,19 +69,19 @@ class SummaryWriteTrialTests(unittest.TestCase):
 
     def test_a_line_that_replaces_another_line_of_its_client_is_refused(self):
         lines = log(2, 6).splitlines()
-        self.assertEqual(lines[3].split()[3], lines[4].split()[3])  # same client, same script
+        self.assertEqual(lines[2].split()[3], lines[3].split()[3])  # same client, same script
         refused = "each transaction number of each client exactly one time"
         with self.assertRaisesRegex(RuntimeError, refused):
-            trial.parse_log("\n".join(lines[:4] + [lines[3]] + lines[5:]), 2, 6)
+            trial.parse_log("\n".join(lines[:3] + [lines[2]] + lines[4:]), 2, 6)
         with self.assertRaisesRegex(RuntimeError, refused):  # a gap
             trial.parse_log("\n".join(lines[:5] + [line(0, 9, 1009, 0)] + lines[6:]), 2, 6)
-        with self.assertRaisesRegex(RuntimeError, refused):  # clients with different first numbers
-            trial.parse_log("\n".join(lines[:6] + [line(1, n, 1000 + n, 0) for n in range(1, 7)]), 2, 6)
-        with self.assertRaisesRegex(RuntimeError, refused):  # a first number that pgbench does not use
+        with self.assertRaisesRegex(RuntimeError, refused):  # one client is moved by one
+            trial.parse_log("\n".join(lines[:6] + [line(1, n, 1000 + n, 0) for n in range(0, 6)]), 2, 6)
+        with self.assertRaisesRegex(RuntimeError, refused):  # all clients are moved down by one
+            trial.parse_log("\n".join(line(c, n, 1000, 0) for c in range(2) for n in range(0, 6)), 2, 6)
+        with self.assertRaisesRegex(RuntimeError, refused):  # all clients are moved up by one
             trial.parse_log("\n".join(line(c, n, 1000, 0) for c in range(2) for n in range(2, 8)), 2, 6)
-        from_one = "\n".join(line(c, n, 1000, 0) for c in range(2) for n in range(1, 7))
-        self.assertEqual(len(trial.parse_log(from_one, 2, 6)[0]), 12)
-        self.assertEqual(len(trial.parse_log("\n".join(reversed(lines)), 2, 6)[0]), 8)
+        self.assertEqual(len(trial.parse_log("\n".join(reversed(lines)), 2, 6)[0]), 10)
 
     def test_an_arm_counts_only_if_every_commit_is_in_the_database(self):
         by_script = trial.parse_log(log(4, 10), 4, 10)
