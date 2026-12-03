@@ -15,8 +15,16 @@ from operator_browser import lab_api
 from pool_matrix import DB_PORT, db_url, matrix
 
 
-@contextmanager
 def delayed_pg_socket(socket_path, rtt_ms):
+    return delayed_connection(lambda: asyncio.open_unix_connection(str(socket_path)), rtt_ms)
+
+
+def delayed_tcp(port, rtt_ms):
+    return delayed_connection(lambda: asyncio.open_connection("127.0.0.1", port), rtt_ms)
+
+
+@contextmanager
+def delayed_connection(connect, rtt_ms):
     """Delay bytes equally in each direction. Bound buffering without serializing delay per packet."""
     loop = asyncio.new_event_loop()
     ready = threading.Event()
@@ -55,7 +63,7 @@ def delayed_pg_socket(socket_path, rtt_ms):
         upstream = None
         directions = []
         try:
-            db_reader, upstream = await asyncio.open_unix_connection(str(socket_path))
+            db_reader, upstream = await connect()
             directions = [asyncio.create_task(pipe(reader, upstream)), asyncio.create_task(pipe(db_reader, writer))]
             await asyncio.gather(*directions)
         except (OSError, asyncio.IncompleteReadError):
@@ -77,10 +85,13 @@ def delayed_pg_socket(socket_path, rtt_ms):
         async with server:
             ready.set()
             await stop.wait()
-        active = list(tasks)
-        for task in active:
-            task.cancel()
-        await asyncio.gather(*active, return_exceptions=True)
+            # Python 3.12 waits for accepted transports when the server closes.
+            # Close the active streams before awaiting the context's exit.
+            server.close()
+            active = list(tasks)
+            for task in active:
+                task.cancel()
+            await asyncio.gather(*active, return_exceptions=True)
 
     def run():
         try:
@@ -89,17 +100,17 @@ def delayed_pg_socket(socket_path, rtt_ms):
             ready.set()
             loop.close()
 
-    thread = threading.Thread(target=run, name='lab-sql-relay', daemon=True)
+    thread = threading.Thread(target=run, name='lab-wan-relay', daemon=True)
     thread.start()
     if not ready.wait(5) or not port:
-        raise RuntimeError('Disposable SQL relay did not start')
+        raise RuntimeError('Disposable WAN relay did not start')
     try:
         yield port[0]
     finally:
         loop.call_soon_threadsafe(stop.set)
         thread.join(5)
         if thread.is_alive():
-            raise RuntimeError('Disposable SQL relay did not stop')
+            raise RuntimeError('Disposable WAN relay did not stop')
 
 
 def main():
