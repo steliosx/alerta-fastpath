@@ -24,7 +24,8 @@ from site_placement import delayed_pg_socket
 SCOPES = {'large': ['large'], 'quiet': ['quiet'], 'missing': ['absent']}
 CASES = ('large', 'quiet', 'missing')
 SOURCES = {'lateral':'981d79156a5aa6af3fffa62d455322ab1194c180',
-           'scalar':'8a3dc6ee93218a8cb7a207516fdb227d637d58c6'}
+           'scalar':'8a3dc6ee93218a8cb7a207516fdb227d637d58c6',
+           'narrow':'7da23c695b45836a79113226990a888b2616e0aa'}
 
 
 def public_page(port, token, params, marker=None):
@@ -60,7 +61,7 @@ def pause_after_query(lab):
             stmt=sql.lstrip()
             if stmt.startswith('SELECT severity, status, GROUPING'):
                 kind='counts'
-            elif stmt.startswith('WITH first_page_counts AS'):
+            elif stmt.startswith(('WITH first_page_counts AS','WITH first_page_candidates AS')):
                 kind='combined'
             elif stmt.startswith('SELECT id, resource, event, environment'):
                 kind='list'
@@ -78,7 +79,7 @@ def pause_after_query(lab):
             output.write_text(json.dumps({'ms':plan['Execution Time'],'plan':describe(plan['Plan'])}))
         if marker in ('open-to-closed','closed-to-open') and (
                 sql.lstrip().startswith('SELECT severity, status, GROUPING') or
-                sql.lstrip().startswith('WITH first_page_counts AS')):
+                sql.lstrip().startswith(('WITH first_page_counts AS','WITH first_page_candidates AS'))):
             directory=Path(os.environ['LAB_PAUSES'])
             (directory/(marker+'.read')).touch(exist_ok=False)
             deadline=time.monotonic()+8
@@ -156,7 +157,7 @@ def summaries(cur):
                     WHERE dbid=(SELECT oid FROM pg_database WHERE datname=current_database())""")
     keys={'ordinary_counts':0,'combined':0}
     for query,calls in cur:
-        if query.lstrip().startswith('WITH first_page_counts AS'):
+        if query.lstrip().startswith(('WITH first_page_counts AS','WITH first_page_candidates AS')):
             keys['combined']+=calls
         elif query.lstrip().startswith('SELECT severity, status, GROUPING'):
             keys['ordinary_counts']+=calls
@@ -188,6 +189,7 @@ def run(args, lab, env, admin, cmd, sql, unused, driver):
         FROM (SELECT id AS rowid, substring(resource FROM 6)::integer n FROM alerts) f WHERE id=rowid;
         UPDATE alerts SET resource='snapshot-canary' WHERE resource='node-1'; VACUUM ANALYZE alerts;""")
     with (lab/'conf.py').open('a') as file:
+        file.write(f'\nFASTPATH_PAIRED_COUNTS = {args.paired!r}\n')
         file.write(f"\nCUSTOMER_VIEWS=True\nBASE_URL='https://desk.invalid'\nOAUTH2_CLIENT_ID={joint.AUDIENCE!r}\n"
                    "FASTPATH_CONSISTENT_FIRST_PAGE=os.environ.get('ONE_PAGE')=='on'\n")
     pause_after_query(lab)
@@ -255,13 +257,14 @@ def run(args, lab, env, admin, cmd, sql, unused, driver):
                                                            samples_ms=timings,statements=observed,concurrent=changed,plans=plans))
             finally:
                 cmd('dropdb','sample')
-    return dict(driver=driver,application=source,variant=args.variant,wheel_sha256=wheel,postgres=cmd('postgres','--version'),
+    return dict(driver=driver,application=source,variant=args.variant,paired=args.paired,wheel_sha256=wheel,postgres=cmd('postgres','--version'),
                 rows=args.rows,http_digests=signatures,site_loaders=sites,runs=output)
 
 
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--disposable-local',required=True,action='store_true')
+    parser.add_argument('--paired',action='store_true')
     parser.add_argument('--variant',choices=SOURCES,default='lateral')
     parser.add_argument('--smoke',action='store_true')
     args=parser.parse_args()
