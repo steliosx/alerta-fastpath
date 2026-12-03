@@ -5,6 +5,7 @@ import copy
 import json
 from pathlib import Path
 import re
+import time
 import unittest
 import unittest.mock
 from urllib.parse import parse_qs, urlsplit
@@ -17,18 +18,21 @@ BACKEND = (ROOT / "alerta" / "database" / "backends" / "postgres" / "base.py").r
 MARGIN = trial.HOUR
 
 
-def seed_rows(rows=2):
+def seed_rows(rows=2, desk=0, control=0):
     """The rows that fixture_sql() describes, with ages in place of times."""
     out = {}
-    for name, spec in trial.GROUPS.items():
-        for i in range(1, rows + 1):
+    groups = [(name, spec, rows) for name, spec in trial.GROUPS.items()]
+    groups += [("desk", trial.QUIET, desk), ("control", trial.QUIET, control)]
+    for name, spec, count in groups:
+        for i in range(1, count + 1):
             alert_id = f"{name}-{i:03}"
             out[alert_id] = {
                 "id": alert_id, "origin": f"hk-{name}", "status": spec["status"], "severity": spec["severity"],
                 "timeout": spec["timeout"], "last_receive_time": -spec["last_receive_age"],
                 "update_time": -spec["update_age"],
                 "history": [{"id": alert_id, "status": e["status"], "type": e["type"], "update_time": -e["age"],
-                             "user": "seed", "timeout": e["timeout"]} for e in spec["history"]],
+                             "user": "seed", "text": "synthetic seed", "timeout": e["timeout"]}
+                            for e in spec["history"]],
             }
     return out
 
@@ -63,9 +67,9 @@ class Model:
     the lab route only in the first one, so the arms differ there.
     """
 
-    def __init__(self, rows=2, wrong=None, steps_over=False, refuse=None):
-        self.refuse = refuse
-        self.dbs = {"seed": seed_rows(rows)}
+    def __init__(self, rows=2, wrong=None, steps_over=False, refuse=None, desk=0, control=0, slow=0, leak=False):
+        self.refuse, self.slow, self.leak, self.slowed = refuse, slow, leak, set()
+        self.dbs = {"seed": seed_rows(rows, desk, control)}
         self.passes, self.wal, self.wrong, self.steps_over = {}, 0, wrong, steps_over
         self.dropped, self.requests = [], []
 
@@ -93,6 +97,8 @@ class Model:
     def apply(self, db, alert_id, arm, number_of_pass):
         row = self.dbs[db].get(alert_id)
         name = alert_id.rsplit("-", 1)[0]
+        if name in trial.DESK_GROUPS:
+            return
         expect = trial.GROUPS[name]["expect"]
         if expect is None:
             if row is not None and (arm == "route" or number_of_pass == 1):
@@ -105,18 +111,45 @@ class Model:
             self.change(row, "closed" if self.wrong == (arm, name) else outcome[0], outcome[1][0])
 
     @staticmethod
-    def change(row, status, kind):
+    def change(row, status, kind, user=trial.LOGIN, text=""):
         row["status"], row["update_time"] = status, 5
         row["history"].insert(0, {"id": row["id"], "status": status, "type": kind, "update_time": 5,
-                                  "user": trial.LOGIN, "timeout": 86400})
+                                  "user": user, "text": text, "timeout": 86400})
+
+    @contextmanager
+    def serve_desk(self, db):
+        """The management client and a desk client that can see only the desk's alerts."""
+        def desk(method, path, payload=None):
+            alert_id = path.split("/")[2]
+            row = self.dbs[db].get(alert_id)
+            if row is None or not alert_id.startswith("desk-"):
+                return 404, {"status": "error"}
+            if method == "PUT":
+                if self.refuse == "desk":
+                    raise OSError("no answer")
+                self.change(row, "ack", "ack", trial.DESK_LOGIN, payload["text"])
+                if self.leak:
+                    self.dbs[db]["control-001"]["history"][0]["text"] = payload["text"]
+                return 200, {"status": "ok"}
+            return 200, {"status": "ok", "alert": {"status": row["status"]}}
+
+        with self.serve(db) as http:
+            yield http, desk
+
+    @contextmanager
+    def sampler(self, db):
+        yield lambda: 0.25
 
     @contextmanager
     def serve(self, db):
-        arm = db[len("hk_"):]
+        arm = db.split("_")[1]
 
         def http(path):
             self.requests.append((db, path))
             url = urlsplit(path)
+            if self.slow and db not in self.slowed:
+                self.slowed.add(db)  # The first request of the first pass takes some time.
+                time.sleep(self.slow)
             if self.refuse == (db, self.passes.get(db, 1)):
                 return 500, {"status": "error", "message": "stopped"}
             if url.path == "/management/housekeeping":
@@ -147,6 +180,8 @@ class Model:
     @staticmethod
     def phase_of(alert_id, number_of_pass):
         name = alert_id.rsplit("-", 1)[0]
+        if name in trial.DESK_GROUPS:
+            return None
         expect = trial.GROUPS[name]["expect"]
         if expect is None:
             return "expire"
@@ -394,6 +429,193 @@ class HousekeepingTrialTests(unittest.TestCase):
         model = Model(rows=2)
         with self.assertRaisesRegex(RuntimeError, "does not have 3 alerts in each group"):
             trial.run_housekeeping_trial(model.sql, model.clone, model.drop, model.serve, rows=3, batch=1)
+
+    # The desk mode
+
+    def test_the_desk_and_the_other_tenant_have_their_own_quiet_alerts(self):
+        sql = trial.desk_fixture_sql(2000)
+        self.assertEqual(sql.count("INSERT INTO alerts"), 2)
+        self.assertIn("generate_series(1, 2000)", sql)
+        self.assertIn(f"generate_series(1, {trial.CONTROL_ROWS})", sql)
+        self.assertRegex(sql, r"'desk', 0, false")
+        self.assertRegex(sql, r"'other', 0, false")
+        self.assertNotIn("CASE WHEN i % 2", sql)
+        quiet = trial.QUIET
+        self.assertEqual((quiet["status"], quiet["expect"]), ("open", (trial.SAME, trial.SAME)))
+        self.assertLessEqual(expiry_margin(quiet), -MARGIN)
+        self.assertEqual(delete_margins(quiet), [])
+        self.assertNotIn("desk", trial.GROUPS)
+
+    def test_an_offer_that_passes_while_a_request_is_in_flight_is_missed(self):
+        now = [0.0]
+        durations = iter([0.004, 0.035, 0.004, 0.004])  # Two offers pass during the second request.
+
+        def desk(method, path, payload=None):
+            if method == "PUT":
+                now[0] += next(durations)
+                return 200, {"status": "ok"}
+            return 200, {"alert": {"status": "ack"}}
+
+        def pause(seconds):
+            now[0] += seconds
+
+        ids = ["d", "c", "b", "a"]
+        load = trial.desk_loop(desk, ids, lambda: now[0], pause, lambda: now[0] >= 0.055, 0.01)
+        self.assertEqual([round(o["due"], 3) for o in load["offers"]], [0.0, 0.01, 0.02, 0.03, 0.04, 0.05])
+        self.assertEqual([o["taken"] for o in load["offers"]], [True, True, False, False, True, True])
+        self.assertEqual([x["id"] for x in load["samples"]], ["a", "b", "c", "d"])
+        self.assertEqual([round(x["start"], 3) for x in load["samples"]], [0.0, 0.01, 0.045, 0.05])
+        self.assertTrue(all(x["admitted"] and x["confirmed"] for x in load["samples"]))
+        self.assertFalse(load["exhausted"])
+        now[0], durations = 0.0, iter([0.004] * 9)
+        load = trial.desk_loop(desk, ["a"], lambda: now[0], pause, lambda: now[0] >= 0.055, 0.01)
+        self.assertEqual((len(load["samples"]), load["exhausted"]), (1, True))
+
+    def test_a_desk_request_without_an_answer_is_a_counted_result(self):
+        def refused(method, path, payload=None):
+            raise OSError("timed out")
+
+        sample = trial.desk_once(refused, "a", lambda: 1.0)
+        self.assertEqual((sample["ack_status"], sample["admitted"], sample["confirmed"]), (None, False, False))
+        answers = iter([(200, {"status": "ok"}), (200, {"alert": {"status": "open"}})])
+        sample = trial.desk_once(lambda *a: next(answers), "a", lambda: 1.0)
+        self.assertEqual((sample["admitted"], sample["read_status"], sample["confirmed"]), (True, 200, False))
+        sample = trial.desk_once(lambda *a: (404, {"status": "error"}), "a", lambda: 1.0)
+        self.assertEqual((sample["ack_status"], sample["admitted"], sample["read_status"]), (404, False, None))
+
+    def test_a_request_counts_only_when_it_is_fully_inside_an_interval(self):
+        def sample(start, end, ok=True):
+            return {"id": str(start), "start": start, "middle": start + (end - start) / 2, "end": end,
+                    "admitted": ok, "confirmed": ok}
+
+        inside = [sample(10 + i * 0.1, 10.05 + i * 0.1) for i in range(20)]
+        load = {"offers": [{"due": 9.99, "taken": True}, {"due": 10.0, "taken": True}, {"due": 11.0, "taken": False},
+                           {"due": 12.0, "taken": True}],
+                "samples": [sample(9.98, 10.02)] + inside + [sample(11.99, 12.01), sample(11.5, 11.6, ok=False)]}
+        watched = [(9.0, 9.0), (10.5, 0.2), (11.5, 0.75), (12.5, 8.0)]
+        facts = trial.interval_facts(load, watched, (10.0, 12.0), steps=[(10.0, 10.12), (11.55, 11.7)])
+        self.assertEqual((facts["offers"], facts["missed_offers"]), (2, 1))
+        self.assertEqual((facts["requests"], facts["admitted"], facts["readbacks"], facts["failed"]), (21, 20, 20, 1))
+        self.assertEqual(facts["ack_and_read_ms"]["n"], 20)
+        self.assertAlmostEqual(facts["ack_and_read_ms"]["p95_ms"], 50.0, places=3)
+        self.assertEqual((facts["longest_open_transaction_ms"], facts["transaction_reads"]), (750.0, 2))
+        self.assertEqual(facts["requests_that_overlap_a_step"], 4)
+        self.assertEqual(facts["seconds"], 2.0)
+        few = trial.interval_facts({"offers": [], "samples": inside[:19]}, [], (10.0, 12.0))
+        self.assertEqual(sorted(few["ack_ms"]), ["n", "p50_ms"])  # no p95 below 20 requests
+        self.assertIsNone(few["longest_open_transaction_ms"])
+        self.assertNotIn("requests_that_overlap_a_step", few)
+        self.assertEqual(trial.distribution([]), {"n": 0})
+
+    def test_the_table_must_agree_with_what_the_desk_was_told(self):
+        seed = seed_rows(1, desk=3, control=1)
+        state = copy.deepcopy(seed)
+        Model.change(state["desk-001"], "ack", "ack", trial.DESK_LOGIN, trial.DESK_TEXT + "desk-001")
+        admitted = {"id": "desk-001", "admitted": True}
+        self.assertEqual(trial.check_desk(seed, state, [admitted]), ([], 0))
+        self.assertEqual(trial.check_desk(seed, state, [dict(admitted, admitted=False)]), ([], 1))
+        self.assertEqual(trial.check_desk(seed, seed, [dict(admitted, admitted=False)]), ([], 1))
+
+        def problems(changed, samples=(admitted,)):
+            return [p["problem"] for p in trial.check_desk(seed, changed, list(samples))[0]]
+
+        self.assertEqual(problems(seed), ["an admitted ACK is not one entry of the desk"])
+        self.assertEqual(problems(state, ()), ["an alert that the desk did not take is changed"])
+        for field, value in (("user", trial.LOGIN), ("text", "other"), ("type", "status")):
+            wrong = copy.deepcopy(state)
+            wrong["desk-001"]["history"][0][field] = value
+            self.assertEqual(problems(wrong), ["an admitted ACK is not one entry of the desk"])
+        twice = copy.deepcopy(state)
+        Model.change(twice["desk-001"], "ack", "ack", trial.DESK_LOGIN, trial.DESK_TEXT + "desk-001")
+        self.assertEqual(problems(twice), ["an admitted ACK is not one entry of the desk"])
+        moved = copy.deepcopy(state)
+        moved["desk-001"]["timeout"] = 5
+        self.assertEqual(problems(moved), ["an admitted ACK is not one entry of the desk"])
+        other = copy.deepcopy(state)
+        other["control-001"]["status"] = "ack"
+        self.assertEqual(problems(other), ["an alert of the other tenant is changed"])
+        leak = copy.deepcopy(state)
+        leak["expire-001"]["history"][0]["text"] = trial.DESK_TEXT + "desk-001"
+        self.assertEqual(problems(leak), ["the desk's text is in an alert outside the desk"])
+        gone = copy.deepcopy(state)
+        del gone["desk-002"]
+        self.assertEqual(problems(gone), ["an alert that the desk did not take is changed"])
+        half = copy.deepcopy(state)
+        half["desk-001"]["status"] = "open"
+        self.assertEqual(problems(half, (dict(admitted, admitted=False),)), ["a failed ACK left another state"])
+
+    def run_desk(self, model, **changes):
+        options = dict(rows=2, batch=20, repetitions=2, idle_seconds=0.05, interval=0.005)
+        options.update(changes)
+        return trial.run_desk_trial(model.sql, model.clone, model.drop, model.serve_desk, model.sampler, **options)
+
+    def test_the_desk_works_during_the_first_pass_and_each_gate_is_reported(self):
+        model = Model(rows=2, desk=400, control=3, slow=0.3)
+        with unittest.mock.patch.object(trial, "IDLE_MISS_LIMIT", 1.0):
+            report = self.run_desk(model, idle_seconds=0.15)
+        self.assertEqual(model.dropped, ["hk_route_0", "hk_driver_0", "hk_driver_1", "hk_route_1"])
+        self.assertEqual([(c["arm"], c["repetition"]) for c in report["clones"]],
+                         [("route", 0), ("driver", 0), ("driver", 1), ("route", 1)])
+        self.assertEqual(report["gates"], dict.fromkeys(report["gates"], True), report["gates"])
+        self.assertEqual(len(report["gates"]), 10)
+        self.assertEqual((report["desk_alerts"], report["other_tenant_alerts"]), (400, 3))
+        self.assertEqual(report["prediction_failures"], [])
+        self.assertEqual(report["desk_problems"], [])
+        self.assertEqual({(i["other_tenant_read"], i["own_read"]) for i in report["isolation"]}, {(404, 200)})
+        first = report["clones"][0]
+        self.assertEqual(sorted(first["desk"]["intervals"]), ["idle_after", "idle_before", "pass"])
+        self.assertGreaterEqual(first["desk"]["intervals"]["pass"]["readbacks"], trial.MIN_SAMPLES)
+        self.assertEqual(first["desk"]["intervals"]["pass"]["longest_open_transaction_ms"], 250.0)
+        self.assertEqual(first["desk"]["intervals"]["pass"]["requests_that_overlap_a_step"],
+                         first["desk"]["intervals"]["pass"]["requests"])
+        self.assertNotIn("requests_that_overlap_a_step", first["desk"]["intervals"]["idle_before"])
+        self.assertIn("wal_bytes_with_desk", first["passes"][0])
+        self.assertEqual(sorted(report["summary"]), ["driver", "route"])
+        self.assertIsNotNone(report["summary"]["route"]["pass"]["ack_and_read_p95_ms"])
+        # The model's arms differ in the recorded groups in pass 2; the count of each outcome is kept.
+        twice = report["recorded_outcomes"]["due_twice"]
+        self.assertEqual([[o["alerts"] for o in twice[arm]] for arm in trial.ARMS], [[4], [4]])
+        self.assertNotEqual(twice["route"][0]["after_pass_1_and_2"], twice["driver"][0]["after_pass_1_and_2"])
+        self.assertEqual(len(twice["route"][0]["example"]), 2)
+        self.assertEqual(report["arm_differences_in_predicted_groups"], [])
+        self.assertGreater(report["arm_differences_by_group"]["due_twice"], 0)
+        json.dumps(report)
+
+    def test_a_short_pass_gives_no_latency_statement(self):
+        report = self.run_desk(Model(rows=2, desk=400, control=3))
+        self.assertFalse(report["gates"]["enough_requests_in_each_interval"])
+        self.assertTrue(report["gates"]["predictions_hold"])
+        self.assertEqual(report["summary"], {})
+
+    def test_each_fault_of_the_desk_run_makes_its_gate_false(self):
+        report = self.run_desk(Model(rows=2, desk=5, control=3))
+        self.assertFalse(report["gates"]["desk_alerts_enough"])
+        report = self.run_desk(Model(rows=2, desk=400, control=3, leak=True))
+        self.assertFalse(report["gates"]["desk_alerts_correct"])
+        self.assertIn("the desk's text is in an alert outside the desk", {p["problem"] for p in report["desk_problems"]})
+        self.assertIn("an alert of the other tenant is changed", {p["problem"] for p in report["desk_problems"]})
+        report = self.run_desk(Model(rows=2, desk=400, control=3, refuse="desk"))
+        self.assertFalse(report["gates"]["each_desk_request_answered"])
+        self.assertTrue(report["gates"]["desk_alerts_correct"])
+        self.assertGreater(report["clones"][0]["desk_requests_without_answer"], 0)
+        report = self.run_desk(Model(rows=2, desk=400, control=3, refuse=("hk_route_0", 1)))
+        self.assertFalse(report["gates"]["each_pass_completed"])
+        self.assertFalse(report["gates"]["predictions_hold"])
+        report = self.run_desk(Model(rows=2, desk=400, control=3, wrong=("driver", "unack")))
+        self.assertFalse(report["gates"]["predictions_hold"])
+        self.assertFalse(report["gates"]["arms_equal_in_predicted_groups"])
+        self.assertEqual({d["group"] for d in report["arm_differences_in_predicted_groups"]}, {"unack"})
+        self.assertEqual(report["summary"], {})
+        with self.assertRaisesRegex(RuntimeError, "no alerts for the desk"):
+            self.run_desk(Model(rows=2, desk=0, control=3))
+        with self.assertRaisesRegex(RuntimeError, "does not have 3 alerts in each group"):
+            self.run_desk(Model(rows=2, desk=400, control=3), rows=3)
+
+    def test_an_error_in_the_pass_stops_the_desk_and_drops_the_clone(self):
+        model = Model(rows=2, desk=400, control=3, steps_over=True)
+        with self.assertRaisesRegex(RuntimeError, "more than 1"):
+            self.run_desk(model, batch=1)
+        self.assertEqual(model.dropped, ["hk_route_0", "hk_driver_0"])
 
     def test_the_lab_needs_the_disposable_flag(self):
         with unittest.mock.patch("sys.argv", ["housekeeping_trial.py"]), unittest.mock.patch("sys.stderr"), \
