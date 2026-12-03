@@ -26,7 +26,7 @@ class DuplicateHistoryTest(unittest.TestCase):
         self.assertIn('history=CASE WHEN array_ndims(history)=1', query)
         self.assertIn('array_lower(history,1)=1', query)
         self.assertIn('array_upper(history,1)<=23', query)
-        self.assertIn('THEN history ELSE (%(history)s || history)[1:23] END',query)
+        self.assertIn('THEN history ELSE (%(history)s || history)[1:23] END', query)
         self.assertIn('customer IS NULL', query)
         self.assertIn('RETURNING *', query)
 
@@ -36,3 +36,9 @@ class DuplicateHistoryTest(unittest.TestCase):
             self.assertIn('history=(%(history)s || history)[1:1]', query)
             self.assertNotIn('array_ndims', query)
             self.assertIn('customer=%(customer)s', query)
+
+    def test_nonstandard_and_out_of_range_limits_preserve_the_original_subscript(self):
+        for limit in ('', '50', 0, -2, 2**31):
+            query = self.capture(None, limit=limit)
+            self.assertNotIn('array_ndims', query)
+            self.assertIn(f'history=(%(history)s || history)[1:{limit}]', query)
