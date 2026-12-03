@@ -435,6 +435,28 @@ class Backend(Database):
         """
         return self._updateone(update, {'id': id, 'like_id': id + '%', 'attrs': attrs}, returning=True).attributes
 
+    def action_metadata_matches(self, alert):
+        # Database.init_db mixes the selected backend into DatabaseImpl. A site
+        # backend may attach independent effects to the original write methods.
+        if type(self) is not Backend and type(self).__bases__ != (Backend, Database):
+            return False
+        if any(name in vars(self) for name in ('tag_alert', 'update_tags', 'update_attributes')):
+            return False
+        if not isinstance(alert.id, str) or not CANONICAL_UUID.fullmatch(alert.id):
+            return False
+        row = self._fetchone("""
+            SELECT 1 FROM alerts WHERE id=%(id)s AND customer IS NOT DISTINCT FROM %(customer)s
+                AND tags=%(tags)s::text[] AND attributes=%(attrs)s::jsonb
+                AND NOT EXISTS (SELECT 1 FROM alerts WHERE id LIKE %(prefix)s AND id <> %(id)s)
+        """, {'id': alert.id, 'prefix': alert.id + '%', 'customer': alert.customer, 'tags': alert.tags,
+              'attrs': alert.attributes})
+        if row is None:
+            # This includes deleted rows. Let the original writes determine the
+            # outcome, including any exception or attribute normalization.
+            return False
+        self._commit_statement()
+        return True
+
     def patch_plugin_fields(self, alert, add_tags, remove_tags, set_attrs, remove_attrs):
         if type(self).update_tags is not Backend.update_tags or type(self).update_attributes is not Backend.update_attributes:
             return NotImplemented

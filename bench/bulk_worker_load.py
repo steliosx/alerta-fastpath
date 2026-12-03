@@ -157,6 +157,8 @@ def _verify(before, after, attempted):
         event = BULK_EVENT if is_bulk else DESK_EVENT
         if (row['customer'], row['event'], row['status']) != ('west', event, 'ack'):
             raise RuntimeError('Load run persisted an incorrect tenant, event or status')
+        if row['attributes'] != old['attributes'] or set(row['tags']) != set(old['tags']):
+            raise RuntimeError('An ACK changed alert metadata in the default hook chain')
         history = row['history']
         if history[len(types):] != old['history']:
             raise RuntimeError('Load run did not preserve initial history and exact entry count')

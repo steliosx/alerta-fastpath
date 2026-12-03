@@ -14,7 +14,7 @@ from alerta.models.enums import ChangeType
 from alerta.models.history import History, RichHistory
 from alerta.models.note import Note
 from alerta.utils.format import DateTime
-from alerta.utils.hooks import status_change_hook
+from alerta.utils.hooks import send_action_status, status_change_hook
 from alerta.utils.response import absolute_url
 
 JSON = Dict[str, Any]
@@ -679,7 +679,7 @@ class Alert:
             action=action
         )
 
-        r = status_change_hook.send(self, status=new_status, text=text)
+        r = send_action_status(self, status=new_status, text=text)
         _, (_, new_status, text) = r[0]
 
         try:

@@ -1,5 +1,7 @@
+from contextvars import ContextVar
+
 import blinker
-from flask import Flask
+from flask import Flask, current_app
 
 from alerta.exceptions import ApiError, RejectException
 
@@ -9,6 +11,18 @@ pre_receive_hook = hook_signals.signal('pre-receive')
 post_receive_hook = hook_signals.signal('post-receive')
 status_change_hook = hook_signals.signal('status-change')
 take_action_hook = hook_signals.signal('take-action')
+_action_status_sender = ContextVar('action_status_sender', default=None)
+
+
+def send_action_status(alert, status, text):
+    """Preserve the signal contract for site receivers and distinguish ingestion."""
+    if not current_app.config.get('FASTPATH_SKIP_UNCHANGED_ACTION_METADATA'):
+        return status_change_hook.send(alert, status=status, text=text)
+    token = _action_status_sender.set(alert)
+    try:
+        return status_change_hook.send(alert, status=status, text=text)
+    finally:
+        _action_status_sender.reset(token)
 
 
 class HookTrigger:
@@ -33,7 +47,8 @@ class HookTrigger:
         pass
 
     def process_status_change(self, alert, status, text):
-        from alerta.utils.api import process_status
+        from alerta.utils.api import action_metadata_snapshot, action_metadata_unchanged, process_status
+        previous = action_metadata_snapshot(alert) if _action_status_sender.get() is alert else None
         try:
             alert, status, text = process_status(alert, status, text)
         except RejectException as e:
@@ -41,8 +56,9 @@ class HookTrigger:
         except Exception as e:
             raise ApiError(str(e), 500)
 
-        alert.tag(alert.tags)
-        alert.attributes = alert.update_attributes(alert.attributes)
+        if not action_metadata_unchanged(alert, previous):
+            alert.tag(alert.tags)
+            alert.attributes = alert.update_attributes(alert.attributes)
 
         return alert, status, text
 

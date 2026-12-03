@@ -67,6 +67,9 @@ class Database(Base):
         """Allow custom backends to keep their existing plugin-write methods."""
         return NotImplemented
 
+    def action_metadata_matches(self, alert):
+        return False
+
     def __init__(self, app=None):
         self.app = None
         if app is not None:

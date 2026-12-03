@@ -63,7 +63,7 @@ def celery_worker(lab, env, source):
 
 @contextmanager
 def worker_lab(lab, env, cmd, name, source, *, batches, atomic=False, without_forwarder=False,
-               lock_timeout_ms=2000):
+               lock_timeout_ms=2000, api_pool_size=4):
     jobs = name + '_jobs'
     cmd('createdb', '-T', 'seed', name)
     cmd('createdb', jobs)
@@ -86,7 +86,7 @@ CELERY_RESULT_BACKEND = {'db+' + driver!r}
     app_env = dict(env, PYTHONPATH=str(source), DATABASE_URL=url, PGOPTIONS=f'-c lock_timeout={lock_timeout_ms}',
                    ALERTA_SVR_CONF_FILE=str(conf))
     key = issue_key(lab, app_env, LOGIN, ['read:alerts', 'write:alerts'], 'west')
-    with lab_api(source, lab, app_env, key, url) as port:
+    with lab_api(source, lab, app_env, key, url, pool_size=api_pool_size) as port:
         yield port, key, jobs, app_env
 
 

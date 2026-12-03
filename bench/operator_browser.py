@@ -15,9 +15,9 @@ from pool_matrix import ROOT, daemon, db_url, matrix, transport, wait_ready
 
 
 @contextmanager
-def lab_api(source, lab, env, key, database_url):
+def lab_api(source, lab, env, key, database_url, *, pool_size=4):
     app_env = dict(env, PYTHONPATH=str(source), LAB_CHECKOUT=str(source), LAB_ARM='native',
-                   DATABASE_URL=database_url, LAB_POOL_SIZE='4')
+                   DATABASE_URL=database_url, LAB_POOL_SIZE=str(pool_size))
     with socket.socket() as listener:
         listener.bind(('127.0.0.1', 0))
         listener.listen(64)

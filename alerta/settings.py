@@ -278,6 +278,7 @@ FASTPATH_MONITOR_SNAPSHOT = False  # exact, read-only PostgreSQL metrics snapsho
 FASTPATH_TIMER_BATCH_SIZE = 1  # one durable write per decorated request by default
 FASTPATH_ATOMIC_KEY_USAGE = False  # PostgreSQL validated lookup and usage accounting
 FASTPATH_BULK_ID_BATCHES = False  # PostgreSQL ID selection and 64-row bulk hydration
+FASTPATH_SKIP_UNCHANGED_ACTION_METADATA = False  # read back unchanged built-in action metadata
 FASTPATH_HOOK_TIMING = False  # opt-in INFO timings for each configured hook invocation
 PLUGINS_RAISE_ON_ERROR = True  # raise RuntimeError exception on first failure
 

@@ -99,3 +99,25 @@ PostgreSQL chose the resource/event trigram indexes for the selective 3- and 9-c
 ## Continuing a bulk ACK after a row lock timeout
 
 A real PostgreSQL lock on the first of two west-site alerts reproduced the worker’s failure. The previous worker left both alerts open. With per-item rollback the worker acknowledged the second alert and reported one failure in the two-item task. The locked alert and both east-site controls stayed untouched in all four combinations of direct or pooled worker connections and full-row or ID selection. This exercises a recoverable SQL error on a live connection. [Five-arm PostgreSQL and Celery results](../bench/results/2026-12-03-bulk-lock-timeout-laptop.json)
+
+## Avoiding repeated metadata writes during ACK
+
+An operator ACK can pass through both an action hook and a status hook. With the built-in handlers, each can write back tags and attributes that already match PostgreSQL. `FASTPATH_SKIP_UNCHANGED_ACTION_METADATA` lets these hooks skip the write after checking the exact alert, tenant and current values. It defaults to false. The existing write path still handles custom routing, unknown plugins, attribute cleanup, multiple tags, or legacy IDs with matching prefixes. Loading a single site-defined plugin keeps the original write path. Installations using per-UPDATE database triggers, logical decoding or database auditing should check the effect of fewer row versions before enabling it.
+
+A PostgreSQL 18.6 laptop trial used a four-connection native API pool, one direct-connected Celery worker, 640 bulk alerts, and a foreground desk acknowledging its own alerts. The four arms alternated the setting off, on, on and off, and reversed the idle and loaded phases halfway through. Each arm verified status, history, operator identity, tags, attributes and tenant controls.
+
+| Measurement per arm | Off (two repetitions) | On (two repetitions) |
+| --- | ---: | ---: |
+| Alert row updates | 5,300 / 5,300 | 2,820 / 2,820 |
+| Idle desk ACK median | 70.7 / 69.3 ms | 34.4 / 35.6 ms |
+| Desk ACK median during bulk work | 125.4 / 126.7 ms | 56.5 / 58.2 ms |
+| Desk ACK p95 during bulk work | 161.7 / 147.2 ms | 132.3 / 139.3 ms |
+| Bulk completion, observed | 53.26 / 53.56 s | 29.97 / 31.40 s |
+
+One third of the fixture had two tags and exercised the fallback. Each loaded median and p95 uses 144 requests known to overlap worker progress. The desk and bulk worker touched distinct alerts. Whole-cluster WAL ranged from 3.05 to 4.50 MB and varied substantially between control repetitions. These runs support trying the flag on similar workloads. Measure your own shared-alert contention, table size and tag distribution before enabling it. [Machine-readable samples and persisted row counts](../bench/results/2026-12-03-ack-metadata-native.json)
+
+Direct database connections gave a similar median improvement on the same laptop. Under bulk load the two unoptimized runs took 134.2 and 132.7 ms, and the two optimized runs took 65.8 and 63.1 ms. Bulk completion shortened from 52.5–52.8 s to 29.8–31.4 s. A separate low-rate operator shift was running during this direct-connection comparison. On the hosted PostgreSQL 16.16 machine, bulk completion shortened from 3.00–3.01 s to 2.42–2.50 s. Its loaded median stayed around 12 ms in both modes. The faster hosted worker left fewer foreground requests inside its lifetime. Alert updates per verified desk or bulk ACK fell from 5.69 to 3.04–3.05 there. [Laptop direct](../bench/results/2026-12-03-ack-metadata-direct-laptop.json) · [Hosted direct](../bench/results/2026-12-03-ack-metadata-direct-hosted.json) · [Hosted run](https://github.com/steliosx/alerta-fastpath/actions/runs/47031327273)
+
+The legacy-prefix check matters on large tables. At 100,000 alerts the exact guard used nine PostgreSQL buffers for a custom plan on libc C. With a generic plan it used 933. C.UTF-8, libc en_US and deterministic ICU en-US used 933 with either plan on the original indexes. Adding the optional pattern index reduced custom plans to nine buffers, while a generic plan still used 723. An experimental explicit byte range plus that index used nine even for generic plans and preserved all tested matches. Keep your collation, actual ID formats, connection driver and index configuration in the trial. The shipped feature defaults off and does not install an index. [Plan shapes, buffers and matching-row checks](../bench/results/2026-12-03-ack-metadata-plans-100k.json)
+
+The direct-connection hosted trial used workflow-only commit `28c095e0b2c0cee5f2a92b8ebc751abd30f65cc8`. Its application matches `eb06153`. The laptop direct run shared the host with a low-rate operator shift. Compare paired arms on the same host and connection mode.
