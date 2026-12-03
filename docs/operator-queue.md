@@ -4,7 +4,7 @@ Use `GET /alerts/queue?status=open&page-size=25` to render the first screen. The
 
 Use exact `resource`, `event`, `environment`, `severity`, `status` or `service` parameters for picker selections. Repeat one parameter to match any listed value and combine different parameters to narrow the result. For example, `?environment=Production&severity=major&severity=critical` matches either severity in Production. The `q` and `q.df` parameters retain the existing query language. Use `q=resource:node` or `q=event:load` for a case-insensitive substring. For services, `service=Backup` selects an exact member. Use `service-contains=ack` to find a literal substring within a single service label. Punctuation such as `%` and `_` remains literal in this filter.
 
-For a pasted receipt use `?receipt-id=<last-receive-id>`. Use `?id-prefix=<prefix>` to search the original ID and most recent receipt ID case-insensitively. Prefix text is literal. Customer scope applies to both forms.
+For a pasted receipt use `?receipt-id=<last-receive-id>`. Use `?id-prefix=<prefix>` to search the original ID and most recent receipt ID case-insensitively. Prefix text is literal. Customer scope applies to both forms. For the full alert opened from a ticket or sender receipt, see the optional PostgreSQL lookup trial. [Opening a full alert from a receipt](receipt-id-detail.md)
 
 ## Pagination and totals
 
