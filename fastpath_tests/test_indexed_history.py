@@ -44,6 +44,8 @@ class IndexedHistoryTest(unittest.TestCase):
                 self.assertEqual(statement.count(query.where), 2 if expected else 1)
                 if customers:
                     self.assertEqual(bindings['customers'], customers)
+                    if expected:
+                        self.assertIn('WHERE a.customer=ANY(%(customers)s)', statement)
                 if expected:
                     self.assertEqual(bindings['offset'], (page - 1) * size)
                 else:

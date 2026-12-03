@@ -38,6 +38,7 @@ _TEMPLATE = """
            a.origin, a.customer, w.id, w.event, w.severity, w.status, w.value,
            w.text, w.type, w.update_time, w."user", w.timeout
       FROM winners w JOIN alerts a ON a.id = w.parent_id
+     WHERE {hydration}
      ORDER BY w.update_time DESC NULLS FIRST, w.parent_id, w.ordinality
 """
 
@@ -52,7 +53,15 @@ def configure_indexed_history(app, conn):
     with conn.cursor() as cur:
         cur.execute("""
             SELECT to_regprocedure('fastpath_history_peak_100_v1(history[])') IS NOT NULL
-               AND count(*) = 2
+               AND EXISTS (
+                    SELECT 1
+                      FROM pg_catalog.pg_class r
+                      JOIN pg_catalog.pg_index pk ON pk.indrelid = r.oid
+                      JOIN pg_catalog.pg_attribute id ON id.attrelid = r.oid AND id.attname = 'id'
+                     WHERE r.oid = 'alerts'::regclass AND r.relkind = 'r' AND NOT r.relhassubclass
+                       AND pk.indisprimary AND pk.indisvalid AND pk.indimmediate
+                       AND pk.indnkeyatts = 1 AND pk.indkey[0] = id.attnum
+               ) AND count(*) = 2
               FROM pg_catalog.pg_index
              WHERE indrelid = 'alerts'::regclass AND indisvalid AND indisready
                AND indexrelid IN (to_regclass('fastpath_history_peak_100_v1_all'),
@@ -62,7 +71,7 @@ def configure_indexed_history(app, conn):
     if enabled:
         app.extensions['fastpath.indexed_history'] = True
     else:
-        app.logger.warning('Indexed history requires the completed indexed_history.sql migration; using flat history.')
+        app.logger.warning('Indexed history requires the migrated ordinary alerts table and its ID primary key; using flat history.')
 
 
 def indexed_page(query, page, page_size, history_limit):
@@ -72,8 +81,10 @@ def indexed_page(query, page, page_size, history_limit):
         return None
     if query.where == _UNSCOPED and not query.vars:
         where = _UNSCOPED
+        hydration = 'TRUE'
     elif query.where == _SCOPED and query.vars.keys() == {'customers'} and len(query.vars['customers']) == 1:
         where = _SCOPED
+        hydration = 'a.customer=ANY(%(customers)s)'
     else:
         return None
 
@@ -88,7 +99,7 @@ def indexed_page(query, page, page_size, history_limit):
         seed_events=_EXPAND.format(parents='seed'),
         tail=_PARENT.format(where=where, floor=floor, count='%(tail)s', skip='%(seed)s'),
         tail_events=_EXPAND.format(parents='tail'),
-        order=_ORDER,
+        order=_ORDER, hydration=hydration,
     )
     return statement, {**query.vars, 'size': page_size, 'offset': needed - page_size,
                        'cutoff': needed - 1, 'seed': seed_count, 'tail': needed - seed_count}
