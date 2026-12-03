@@ -79,4 +79,4 @@ python bench/ha_probe_trial.py --disposable-local --haproxy "$(command -v haprox
   --samples 24 --repeat 2 > ha-probes.json
 ```
 
-The full two-order experiment verified every returned-success ACK on both PostgreSQL members. It also observed writes that committed despite inconclusive client responses. Compare the per-desk recovery intervals and final database records when sizing the client deadline. [Controlled switchover results](../bench/results/2026-12-03-planned-failover.md)
+The full two-order experiment verified every returned-success ACK on both PostgreSQL members. It also observed writes that committed despite inconclusive client responses. Compare the per-desk recovery intervals and final database records when sizing the client deadline. [Controlled switchover results](../bench/results/2026-12-03-planned-failover.md) · [Healthy desk p95 and switchover recovery with each readiness request](../bench/results/2026-12-03-ha-readiness.md)
