@@ -29,10 +29,10 @@ jobs:
           fi
           echo 'create_main_cluster = false' | sudo tee -a /etc/postgresql-common/createcluster.conf >/dev/null
           sudo apt-get install -y --no-install-recommends postgresql-18
-      - name: Qualify full authenticated urgency sort across matched layouts and projection variants
+      - name: Compare the official PyPI Alerta 9.1.0 wheel with and without an open-customer index
         env:
           FASTPATH_PG_BINDIR: /usr/lib/postgresql/18/bin
         run: |
           set -euo pipefail
-          bash bench/urgency_sort/run.sh "$RUNNER_TEMP/urgency.json"
-          gzip -nc "$RUNNER_TEMP/urgency.json" | base64 -w 512 | sed 's/^/FASTPATH_URGENCY_GZIP /'
+          bash bench/urgency_sort/run_upstream.sh "$RUNNER_TEMP/urgency.json"
+          gzip -nc "$RUNNER_TEMP/urgency.json" | base64 -w 512 | sed 's/^/ALERTA_UPSTREAM_OPEN_GZIP /'

@@ -113,13 +113,14 @@ def serve(rig,env,uri,ranks):
             yield port
 
 
-def seed(rig,env):
+def seed(rig,env,*,upstream=False):
     catalog=db_url('postgres',rig)
     query(catalog,'CREATE DATABASE seed')
     uri=db_url('seed',rig)
     conf=rig/'seed.conf.py'
     conf.write_text("AUTH_REQUIRED=True\nALLOW_READONLY=False\nDATABASE_RAISE_ON_ERROR=True\nDEBUG=False\n")
-    command([rig/'venv/bin/python','-I','-c','from alerta.fastpath import create_app; create_app()'],
+    factory='from alerta.app import create_app; create_app()' if upstream else 'from alerta.fastpath import create_app; create_app()'
+    command([rig/'venv/bin/python','-I','-c',factory],
             dict(env,DATABASE_URL=uri,ALERTA_SVR_CONF_FILE=str(conf)),rig)
     check(one(uri,"SELECT to_regclass('alerts') IS NOT NULL"),'Schema bootstrap failed')
     query(uri,"""INSERT INTO alerts(id,resource,event,environment,severity,correlate,status,service,"group",value,text,tags,attributes,

@@ -1,0 +1,2 @@
+# Published alerta-server 9.1.0 wheel verified against https://pypi.org/pypi/alerta-server/9.1.0/json
+alerta-server==9.1.0 --hash=sha256:50e3d49655e14a2361341871901b9a23a8a99658c1c93316a636f8585ab3e2df
