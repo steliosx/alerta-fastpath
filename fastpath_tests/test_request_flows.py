@@ -142,6 +142,10 @@ class RequestFlowTest(unittest.TestCase):
             self.assertEqual(statement.count(query.where), 2)
             self.assertIn('WHERE c.severity_names IS NOT NULL', statement)
             self.assertEqual(bound, {**query.vars, '_counted_limit': 10})
+            self.assertIn('array_agg(severity::text', statement)
+            self.assertIn('array_agg(status::text', statement)
+            read.return_value = [meta(None, ['major'], [1], ['open'], [1])]
+            self.assertEqual(db.get_counted_first_alert_page(query, False, False, 10), ({'major': 1}, {'open': 1}, []))
             read.return_value = [meta(None, None, None, None, None)]
             self.assertEqual(db.get_counted_first_alert_page(query, False, False, 10), ({}, {}, []))
 
@@ -158,6 +162,9 @@ class RequestFlowTest(unittest.TestCase):
             self.assertIs(db.get_counted_first_alert_page(query, False, False, 10), NotImplemented)
         with patch.object(Backend, 'get_alerts'):
             self.assertIs(db.get_counted_first_alert_page(query, False, False, 10), NotImplemented)
+        for custom_bindings in (None, ('east',)):
+            custom = query._replace(vars=custom_bindings)
+            self.assertIs(db.get_counted_first_alert_page(custom, False, False, 10), NotImplemented)
         query.vars['_counted_limit'] = 77
         self.assertIs(db.get_counted_first_alert_page(query, False, False, 10), NotImplemented)
         self.assertEqual(query.vars['_counted_limit'], 77)
