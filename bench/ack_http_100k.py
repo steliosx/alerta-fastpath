@@ -101,7 +101,7 @@ def seed(cur, rows, groups):
                 FROM generate_series(1,%s) i) x""", (rows,))
     for case, numbers in groups.items():
         cur.execute("""UPDATE alerts SET customer='west', tags=%s, attributes=%s WHERE id=ANY(%s)""",
-                    (['desk'] if case == 'eligible' else ['desk','zone'], Json({'routing': {'enabled': True}}),
+                    (['desk'] if case == 'eligible' else ['desk', 'zone'], Json({'routing': {'enabled': True}}),
                      [row_id(i) for i in numbers]))
     # Ten legacy-length IDs are included in the stated fixture size. Their IDs
     # have independent prefixes; each desk action targets one canonical row.
@@ -158,28 +158,28 @@ def target(cur, ident):
 
 
 def verify(before, after):
-    if (before['customer'], before['status'], after['customer'], after['status']) != ('west','open','west','ack'):
+    if (before['customer'], before['status'], after['customer'], after['status']) != ('west', 'open', 'west', 'ack'):
         raise AssertionError('Incorrect site scope or ACK state')
     if set(before['tags']) != set(after['tags']) or before['attributes'] != after['attributes']:
         raise AssertionError('An ACK changed the tag set or attributes')
-    mutable = {'status','history','timeout','update_time','tags'}
-    if {k:v for k,v in before.items() if k not in mutable} != {k:v for k,v in after.items() if k not in mutable}:
+    mutable = {'status', 'history', 'timeout', 'update_time', 'tags'}
+    if {k:v for k, v in before.items() if k not in mutable} != {k:v for k, v in after.items() if k not in mutable}:
         raise AssertionError('An ACK changed an unrelated alert field')
     h, *rest = after['history']
     expected = (before['id'], before['event'], 'ack', 'ack', ACTOR, NOTE, TIMEOUT)
-    if tuple(h[k] for k in ('id','event','status','type','user','text','timeout')) != expected or rest != before['history']:
+    if tuple(h[k] for k in ('id', 'event', 'status', 'type', 'user', 'text', 'timeout')) != expected or rest != before['history']:
         raise AssertionError('Unexpected history actor, note, timeout, membership or extra entry')
     if (h['update_time'], h['severity'], h['value'], after['timeout']) != (
-            after['update_time'], before['severity'], before['value'], TIMEOUT):
-        raise AssertionError('History timestamp, severity, value or stored timeout differs from the alert')
+            after['update_time'], before['severity'], before['value'], before['timeout']):
+        raise AssertionError('History timestamp, severity, value, or original alert timeout differs')
 
 
 def put(port, key, ident, *, authenticated=True):
     url = '/alert/' + ident + '/action'
-    headers = {'Content-Type':'application/json','Accept-Encoding':'identity'}
+    headers = {'Content-Type':'application/json', 'Accept-Encoding':'identity'}
     if authenticated:
         headers['Authorization'] = 'Key ' + key
-    body = json.dumps({'action':'ack','text':NOTE,'timeout':TIMEOUT}).encode()
+    body = json.dumps({'action':'ack', 'text':NOTE, 'timeout':TIMEOUT}).encode()
     connection = HTTPConnection('127.0.0.1', port, timeout=30)
     try:
         start = perf_counter_ns()
@@ -187,7 +187,7 @@ def put(port, key, ident, *, authenticated=True):
         response = connection.getresponse()
         result = response.read(65537)
         elapsed = (perf_counter_ns() - start) / 1_000_000
-        if len(result) > 65536 or response.getheader('Content-Encoding','identity') != 'identity':
+        if len(result) > 65536 or response.getheader('Content-Encoding', 'identity') != 'identity':
             raise AssertionError('Invalid ACK response size or encoding')
         return response.status, result, elapsed
     finally:
@@ -196,147 +196,147 @@ def put(port, key, ident, *, authenticated=True):
 
 def probes(cur, source, variant):
     raw = captured(source)
-    args = dict(id=row_id(1), prefix=row_id(1)+'%', like_id=row_id(1)+'%', customer='west',
-                tags=['desk'],attrs=Json({'routing':{'enabled':True}}))
+    args = dict(id=row_id(1), prefix=row_id(1) + '%', like_id=row_id(1) + '%', customer='west',
+                tags=['desk'], attrs=Json({'routing':{'enabled':True}}))
     # Actual production fetch and write SQL. UPDATE plans run inside rolled-back
     # transactions after all HTTP samples and unaffected-row verification.
     result = {}
-    for name in ('guard','tag_update','attr_update'):
+    for name in ('guard', 'tag_update', 'attr_update'):
         cur.execute('BEGIN')
         try:
             cur.execute('EXPLAIN (ANALYZE,BUFFERS,WAL,TIMING OFF,FORMAT JSON) '+raw[name], args)
             data = cur.fetchall()
             root = data[0][0][0]['Plan']
-            result[name] = {**scale.plan_facts(data), 'wal_bytes':root.get('WAL Bytes',0),
-                            'planner_observation':'guard unused with switch disabled' if name=='guard' and variant=='legacy' else 'probe'}
+            result[name] = {**scale.plan_facts(data), 'wal_bytes':root.get('WAL Bytes', 0),
+                            'planner_observation':'guard unused with switch disabled' if name == 'guard' and variant == 'legacy' else 'probe'}
         finally:
             cur.execute('ROLLBACK')
     return result
 
 
 def run(lab, env, bootstrap_key, cmd, sql, product, head, rows, pairs, include_sparse):
-    if subprocess.check_output(['git','-C',str(ROOT),'diff','--name-only',product,head,'--','alerta'],text=True).strip():
+    if subprocess.check_output(['git', '-C', str(ROOT), 'diff', '--name-only', product, head, '--', 'alerta'], text=True).strip():
         raise ValueError('The benchmark branch must have identical application sources to #15')
     arms = ARMS if include_sparse else ARMS[:2]
     groups, visits = schedule(rows, pairs, arms)
     ids = [row_id(i) for values in groups.values() for i in values]
-    src = lab/'baseline'
+    src = lab / 'baseline'
     if include_sparse:
-        sparse_source(src, lab/'sparse-src')
+        sparse_source(src, lab / 'sparse-src')
     sql('seed', "ALTER SYSTEM SET shared_preload_libraries='pg_stat_statements'")
-    cmd('pg_ctl','-D',lab/'pg','-l',lab/'pg.log','-w','restart')
+    cmd('pg_ctl', '-D', lab / 'pg', '-l', lab / 'pg.log', '-w', 'restart')
     template = 'ack_template'
-    cmd('createdb','--template=template0','--encoding=UTF8', *scale.COLLATIONS['libc-c-utf8'], template)
-    setup = dict(env, DATABASE_URL=db_url(template,lab), PYTHONPATH=str(src))
-    west = issue_key(lab, setup, ACTOR, ('read:alerts','write:alerts'), customer='west')
-    with closing(db_connect(lab,env,template)) as dbc:
+    cmd('createdb', '--template=template0', '--encoding=UTF8', *scale.COLLATIONS['libc-c-utf8'], template)
+    setup = dict(env, DATABASE_URL=db_url(template, lab), PYTHONPATH=str(src))
+    west = issue_key(lab, setup, ACTOR, ('read:alerts', 'write:alerts'), customer='west')
+    with closing(db_connect(lab, env, template)) as dbc:
         dbc.autocommit = True
         with dbc.cursor() as cur:
             cur.execute('CREATE EXTENSION pg_stat_statements')
             cur.execute('SELECT datlocprovider,datcollate FROM pg_database WHERE datname=current_database()')
             locale = cur.fetchone()
-            if locale != ('c','C.UTF-8'):
+            if locale != ('c', 'C.UTF-8'):
                 raise AssertionError(f'Expected the stock libc C.UTF-8 comparison, found {locale}')
             indexes = installed_indexes(cur)
-            if set(indexes) != {'alerts_pkey','env_res_evt_cust_key'}:
+            if set(indexes) != {'alerts_pkey', 'env_res_evt_cust_key'}:
                 raise AssertionError(f'The shipped alerts index set changed: {sorted(indexes)}')
-            seed(cur,rows,groups)
+            seed(cur, rows, groups)
             if installed_indexes(cur) != indexes:
                 raise AssertionError('Seeder introduced a non-stock index')
-            original = unaffected_digest(cur,ids)
+            original = unaffected_digest(cur, ids)
             cur.execute("SELECT count(*) FROM alerts WHERE customer='east'")
             foreign = cur.fetchone()[0]
-            if original[0] != rows-len(ids) or foreign < rows // 3:
+            if original[0] != rows - len(ids) or foreign < rows // 3:
                 raise AssertionError('Incorrect total or tenant population')
     for arm in arms:
-        cmd('createdb','-T',template,arm)
-    sources = {arm:lab/'sparse-src' if arm=='sparse' else src for arm in arms}
+        cmd('createdb', '-T', template, arm)
+    sources = {arm:lab / 'sparse-src' if arm == 'sparse' else src for arm in arms}
     indices = {}
     results = {k:{arm:[] for arm in arms} for k in CASES}
     plan = {}
     with ExitStack() as stack:
-        cursors={}
-        ports={}
+        cursors = {}
+        ports = {}
         for arm in arms:
-            conn=stack.enter_context(closing(db_connect(lab,env,arm)))
-            conn.autocommit=True
-            cur=cursors[arm]=stack.enter_context(conn.cursor())
-            if arm=='sparse':
+            conn = stack.enter_context(closing(db_connect(lab, env, arm)))
+            conn.autocommit = True
+            cur = cursors[arm] = stack.enter_context(conn.cursor())
+            if arm == 'sparse':
                 cur.execute(sparse.INDEX)
                 cur.execute('ANALYZE alerts')
-            indices[arm]=installed_indexes(cur)
-            if set(indices[arm])!=set(indexes) | ({'lab_id_continuation'} if arm=='sparse' else set()):
+            indices[arm] = installed_indexes(cur)
+            if set(indices[arm]) != set(indexes) | ({'lab_id_continuation'} if arm == 'sparse' else set()):
                 raise AssertionError('Unexpected index set in a measured arm')
-            options=CONF+'FASTPATH_SKIP_UNCHANGED_ACTION_METADATA = '+str(arm!='legacy')+'\n'
-            proc = worker(lab,env,sources[arm],west,'api-'+arm,options,database=arm)
+            options = CONF + 'FASTPATH_SKIP_UNCHANGED_ACTION_METADATA = ' + str(arm != 'legacy') + '\n'
+            proc = worker(lab, env, sources[arm], west, 'api-' + arm, options, database=arm)
             ports[arm] = stack.enter_context(proc)
-            if put(ports[arm],west,ids[0],authenticated=False)[0] not in (401,403):
+            if put(ports[arm], west, ids[0], authenticated=False)[0] not in (401, 403):
                 raise AssertionError('Anonymous ACK must be denied')
-        sql('seed','CHECKPOINT')
+        sql('seed', 'CHECKPOINT')
         expected_body = None
         for case, number, order, measured in visits:
             ident = row_id(number)
             for arm in order:
-                cur=cursors[arm]
-                old=target(cur,ident)
-                before=stats(cur)
+                cur = cursors[arm]
+                old = target(cur, ident)
+                before = stats(cur)
                 cur.execute('SELECT pg_current_wal_insert_lsn()')
-                start=cur.fetchone()[0]
-                code, body, ms=put(ports[arm],west,ident)
-                cur.execute('SELECT pg_wal_lsn_diff(pg_current_wal_insert_lsn(),%s)::bigint',(start,))
-                wal=cur.fetchone()[0]
-                delta=changes(before,stats(cur))
-                if code!=200 or json.loads(body)!={'status':'ok'} or (expected_body is not None and body!=expected_body):
+                start = cur.fetchone()[0]
+                code, body, ms = put(ports[arm], west, ident)
+                cur.execute('SELECT pg_wal_lsn_diff(pg_current_wal_insert_lsn(),%s)::bigint', (start,))
+                wal = cur.fetchone()[0]
+                delta = changes(before, stats(cur))
+                if code != 200 or json.loads(body) != {'status':'ok'} or (expected_body is not None and body != expected_body):
                     raise AssertionError(f'Invalid HTTP ACK response for {arm}/{case}, HTTP {code}')
-                expected_body=body
-                verify(old,target(cur,ident))
-                guard=delta.get('metadata_guard',{}).get('calls',0)
-                tag=delta.get('metadata_tag_write',{}).get('calls',0)
-                attrs=delta.get('metadata_attribute_write',{}).get('calls',0)
-                if delta.get('action_history_write',{}).get('calls',0)!=1:
+                expected_body = body
+                verify(old, target(cur, ident))
+                guard = delta.get('metadata_guard', {}).get('calls', 0)
+                tag = delta.get('metadata_tag_write', {}).get('calls', 0)
+                attrs = delta.get('metadata_attribute_write', {}).get('calls', 0)
+                if delta.get('action_history_write', {}).get('calls', 0) != 1:
                     raise AssertionError(f'Expected a single history-producing UPDATE: {delta}')
-                if arm!='legacy' and case=='eligible':
-                    if guard<=0 or tag or attrs:
+                if arm != 'legacy' and case == 'eligible':
+                    if guard <= 0 or tag or attrs:
                         raise AssertionError(f'Eligible ACK did not use the metadata guard exclusively: {delta}')
-                elif guard or tag<=0 or attrs<=0:
+                elif guard or tag <= 0 or attrs <= 0:
                     raise AssertionError(f'Fallback did not issue the original writes: {delta}')
                 if measured:
-                    results[case][arm].append({'fixture_number':number,'elapsed_ms':round(ms,4),
-                                               'wal_bytes':wal,'statements':delta})
+                    results[case][arm].append({'fixture_number':number, 'elapsed_ms':round(ms, 4),
+                                               'wal_bytes':wal, 'statements':delta})
         for arm in arms:
-            cur=cursors[arm]
-            if unaffected_digest(cur,ids)!=original:
+            cur = cursors[arm]
+            if unaffected_digest(cur, ids) != original:
                 raise AssertionError(f'{arm} modified a non-target alert')
-            plan[arm]=probes(cur,sources[arm],arm)
-    summary={}
-    for case,treatments in results.items():
-        summary[case]={}
-        for arm,samples in treatments.items():
-            ranked=sorted(s['elapsed_ms'] for s in samples)
-            summary[case][arm]={'median_ms':median(ranked),'p95_ms':ranked[math.ceil(.95*len(ranked))-1] if len(ranked)>=20 else None,
+            plan[arm] = probes(cur, sources[arm], arm)
+    summary = {}
+    for case, treatments in results.items():
+        summary[case] = {}
+        for arm, samples in treatments.items():
+            ranked = sorted(s['elapsed_ms'] for s in samples)
+            summary[case][arm] = {'median_ms':median(ranked), 'p95_ms':ranked[math.ceil(.95*len(ranked))-1] if len(ranked) >= 20 else None,
                                 'mean_wal_bytes':sum(s['wal_bytes'] for s in samples)/len(samples)}
-    return dict(schema=1,product=product,benchmark=head,collation=locale[1],postgres=cmd('postgres','--version'),
-                rows=rows,non_target_digest=original[1],untouched_rows=original[0],untouched_east=foreign,
-                measured_pairs=pairs,untimed_warmup_per_case=2,api_threads=4,api_pool_slots=4,seed_indexes=indexes,
-                arm_indexes=indices,body_sha256=sha256(expected_body).hexdigest(),summary=summary,results=results,
-                probes=plan,method='Matched warm loopback HTTP with one scoped operator, one active client, and real native pooled APIs. '
+    return dict(schema=1, product=product, benchmark=head, collation=locale[1], postgres=cmd('postgres', '--version'),
+                rows=rows, non_target_digest=original[1], untouched_rows=original[0], untouched_east=foreign,
+                measured_pairs=pairs, untimed_warmup_per_case=2, api_threads=4, api_pool_slots=4, seed_indexes=indexes,
+                arm_indexes=indices, body_sha256=sha256(expected_body).hexdigest(), summary=summary, results=results,
+                probes=plan, method='Matched warm loopback HTTP with one scoped operator, one active client, and real native pooled APIs. '
                   'Distinct west alerts for each operation, one or two tags, rotated arm order. Raw intervals end after transfer. '
                   'pg_stat_statements supplies actual PostgreSQL calls and buffers. Independent bounded probes run after timing. '
                   'The guard is opt-in; eligible built-in handlers only. All other metadata paths fall back.')
 
 
 def main():
-    parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--disposable-local',action='store_true',required=True)
-    parser.add_argument('--rows',type=int,choices=(1000,100000),default=100000)
-    parser.add_argument('--pairs',type=int,choices=(3,24,48),default=24)
-    parser.add_argument('--include-sparse',action='store_true',help='Also exercise the guarded #19 SQL in a disposable export')
-    args=parser.parse_args()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--disposable-local', action='store_true', required=True)
+    parser.add_argument('--rows', type=int, choices=(1000, 100000), default=100000)
+    parser.add_argument('--pairs', type=int, choices=(3, 24, 48), default=24)
+    parser.add_argument('--include-sparse', action='store_true', help='Also exercise the guarded #19 SQL in a disposable export')
+    args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix='fp-ack100-') as directory:
-        result=matrix(Path(directory),SimpleNamespace(rows=1),baseline=PRODUCT,
-                      experiment=lambda *args2:run(*args2,rows=args.rows,pairs=args.pairs,include_sparse=args.include_sparse))
-    print(json.dumps(result,indent=2))
+        result = matrix(Path(directory), SimpleNamespace(rows=1), baseline=PRODUCT,
+                      experiment=lambda *args2:run(*args2, rows=args.rows, pairs=args.pairs, include_sparse=args.include_sparse))
+    print(json.dumps(result, indent=2))
 
 
-if __name__=='__main__':
+if __name__ == '__main__':
     main()
