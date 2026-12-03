@@ -1,0 +1,424 @@
+{
+  "baseline": "f61981bf5da353cfeb117b45bed465ac76e0bd9e",
+  "source": "7f08c5697acb04aacbc2e16e5ec5357720012668",
+  "rows": 100000,
+  "cycles": 5,
+  "postgres": "postgres (PostgreSQL) 16.16 (Ubuntu 16.16-1.pgdg24.04+1)",
+  "schema": 1,
+  "results": [
+    {
+      "rep": 0,
+      "arm": "legacy",
+      "millis": {
+        "arrival_to_visible": {
+          "n": 5,
+          "p50": 38.448,
+          "p95": 44.068,
+          "p99": 44.068,
+          "max": 44.068
+        },
+        "search_to_correct_result": {
+          "n": 5,
+          "p50": 16.215,
+          "p95": 46.226,
+          "p99": 46.226,
+          "max": 46.226
+        },
+        "ack_to_readback": {
+          "n": 5,
+          "p50": 25.954,
+          "p95": 30.109,
+          "p99": 30.109,
+          "max": 30.109
+        },
+        "ack_response_to_peer_visible": {
+          "n": 5,
+          "p50": 22.398,
+          "p95": 26.355,
+          "p99": 26.355,
+          "max": 26.355
+        },
+        "background_duplicate": {
+          "n": 160,
+          "p50": 17.516,
+          "p95": 28.479,
+          "p99": 43.216,
+          "max": 43.407
+        }
+      },
+      "reconciled": {
+        "alerts": 45,
+        "acknowledged": 5,
+        "duplicates": 160
+      }
+    },
+    {
+      "rep": 0,
+      "arm": "queue_shared",
+      "millis": {
+        "arrival_to_visible": {
+          "n": 5,
+          "p50": 33.803,
+          "p95": 39.009,
+          "p99": 39.009,
+          "max": 39.009
+        },
+        "search_to_correct_result": {
+          "n": 5,
+          "p50": 11.15,
+          "p95": 14.218,
+          "p99": 14.218,
+          "max": 14.218
+        },
+        "ack_to_readback": {
+          "n": 5,
+          "p50": 26.675,
+          "p95": 29.676,
+          "p99": 29.676,
+          "max": 29.676
+        },
+        "ack_response_to_peer_visible": {
+          "n": 5,
+          "p50": 13.915,
+          "p95": 14.914,
+          "p99": 14.914,
+          "max": 14.914
+        },
+        "background_duplicate": {
+          "n": 160,
+          "p50": 13.241,
+          "p95": 20.911,
+          "p99": 34.593,
+          "max": 39.09
+        }
+      },
+      "reconciled": {
+        "alerts": 45,
+        "acknowledged": 5,
+        "duplicates": 160
+      }
+    },
+    {
+      "rep": 0,
+      "arm": "queue_reserved",
+      "millis": {
+        "arrival_to_visible": {
+          "n": 5,
+          "p50": 35.142,
+          "p95": 37.897,
+          "p99": 37.897,
+          "max": 37.897
+        },
+        "search_to_correct_result": {
+          "n": 5,
+          "p50": 5.775,
+          "p95": 6.301,
+          "p99": 6.301,
+          "max": 6.301
+        },
+        "ack_to_readback": {
+          "n": 5,
+          "p50": 9.46,
+          "p95": 21.339,
+          "p99": 21.339,
+          "max": 21.339
+        },
+        "ack_response_to_peer_visible": {
+          "n": 5,
+          "p50": 6.195,
+          "p95": 9.138,
+          "p99": 9.138,
+          "max": 9.138
+        },
+        "background_duplicate": {
+          "n": 160,
+          "p50": 19.65,
+          "p95": 24.092,
+          "p99": 33.88,
+          "max": 37.856
+        }
+      },
+      "reconciled": {
+        "alerts": 45,
+        "acknowledged": 5,
+        "duplicates": 160
+      }
+    },
+    {
+      "rep": 1,
+      "arm": "queue_shared",
+      "millis": {
+        "arrival_to_visible": {
+          "n": 5,
+          "p50": 33.954,
+          "p95": 37.515,
+          "p99": 37.515,
+          "max": 37.515
+        },
+        "search_to_correct_result": {
+          "n": 5,
+          "p50": 13.632,
+          "p95": 22.48,
+          "p99": 22.48,
+          "max": 22.48
+        },
+        "ack_to_readback": {
+          "n": 5,
+          "p50": 24.019,
+          "p95": 29.122,
+          "p99": 29.122,
+          "max": 29.122
+        },
+        "ack_response_to_peer_visible": {
+          "n": 5,
+          "p50": 12.534,
+          "p95": 21.426,
+          "p99": 21.426,
+          "max": 21.426
+        },
+        "background_duplicate": {
+          "n": 160,
+          "p50": 13.079,
+          "p95": 20.665,
+          "p99": 37.813,
+          "max": 38.242
+        }
+      },
+      "reconciled": {
+        "alerts": 45,
+        "acknowledged": 5,
+        "duplicates": 160
+      }
+    },
+    {
+      "rep": 1,
+      "arm": "queue_reserved",
+      "millis": {
+        "arrival_to_visible": {
+          "n": 5,
+          "p50": 34.837,
+          "p95": 39.513,
+          "p99": 39.513,
+          "max": 39.513
+        },
+        "search_to_correct_result": {
+          "n": 5,
+          "p50": 5.605,
+          "p95": 6.766,
+          "p99": 6.766,
+          "max": 6.766
+        },
+        "ack_to_readback": {
+          "n": 5,
+          "p50": 10.431,
+          "p95": 15.809,
+          "p99": 15.809,
+          "max": 15.809
+        },
+        "ack_response_to_peer_visible": {
+          "n": 5,
+          "p50": 6.335,
+          "p95": 13.8,
+          "p99": 13.8,
+          "max": 13.8
+        },
+        "background_duplicate": {
+          "n": 160,
+          "p50": 20.008,
+          "p95": 23.26,
+          "p99": 32.917,
+          "max": 35.19
+        }
+      },
+      "reconciled": {
+        "alerts": 45,
+        "acknowledged": 5,
+        "duplicates": 160
+      }
+    },
+    {
+      "rep": 1,
+      "arm": "legacy",
+      "millis": {
+        "arrival_to_visible": {
+          "n": 5,
+          "p50": 11.637,
+          "p95": 39.243,
+          "p99": 39.243,
+          "max": 39.243
+        },
+        "search_to_correct_result": {
+          "n": 5,
+          "p50": 15.737,
+          "p95": 34.334,
+          "p99": 34.334,
+          "max": 34.334
+        },
+        "ack_to_readback": {
+          "n": 5,
+          "p50": 25.874,
+          "p95": 35.09,
+          "p99": 35.09,
+          "max": 35.09
+        },
+        "ack_response_to_peer_visible": {
+          "n": 5,
+          "p50": 20.321,
+          "p95": 25.496,
+          "p99": 25.496,
+          "max": 25.496
+        },
+        "background_duplicate": {
+          "n": 160,
+          "p50": 17.801,
+          "p95": 26.377,
+          "p99": 42.008,
+          "max": 46.84
+        }
+      },
+      "reconciled": {
+        "alerts": 45,
+        "acknowledged": 5,
+        "duplicates": 160
+      }
+    },
+    {
+      "rep": 2,
+      "arm": "queue_reserved",
+      "millis": {
+        "arrival_to_visible": {
+          "n": 5,
+          "p50": 34.854,
+          "p95": 37.658,
+          "p99": 37.658,
+          "max": 37.658
+        },
+        "search_to_correct_result": {
+          "n": 5,
+          "p50": 5.871,
+          "p95": 9.755,
+          "p99": 9.755,
+          "max": 9.755
+        },
+        "ack_to_readback": {
+          "n": 5,
+          "p50": 8.842,
+          "p95": 22.477,
+          "p99": 22.477,
+          "max": 22.477
+        },
+        "ack_response_to_peer_visible": {
+          "n": 5,
+          "p50": 6.692,
+          "p95": 8.005,
+          "p99": 8.005,
+          "max": 8.005
+        },
+        "background_duplicate": {
+          "n": 160,
+          "p50": 19.546,
+          "p95": 24.163,
+          "p99": 35.75,
+          "max": 40.753
+        }
+      },
+      "reconciled": {
+        "alerts": 45,
+        "acknowledged": 5,
+        "duplicates": 160
+      }
+    },
+    {
+      "rep": 2,
+      "arm": "legacy",
+      "millis": {
+        "arrival_to_visible": {
+          "n": 5,
+          "p50": 39.392,
+          "p95": 45.183,
+          "p99": 45.183,
+          "max": 45.183
+        },
+        "search_to_correct_result": {
+          "n": 5,
+          "p50": 18.676,
+          "p95": 39.234,
+          "p99": 39.234,
+          "max": 39.234
+        },
+        "ack_to_readback": {
+          "n": 5,
+          "p50": 27.082,
+          "p95": 28.72,
+          "p99": 28.72,
+          "max": 28.72
+        },
+        "ack_response_to_peer_visible": {
+          "n": 5,
+          "p50": 19.898,
+          "p95": 24.658,
+          "p99": 24.658,
+          "max": 24.658
+        },
+        "background_duplicate": {
+          "n": 160,
+          "p50": 17.147,
+          "p95": 26.985,
+          "p99": 36.732,
+          "max": 38.211
+        }
+      },
+      "reconciled": {
+        "alerts": 45,
+        "acknowledged": 5,
+        "duplicates": 160
+      }
+    },
+    {
+      "rep": 2,
+      "arm": "queue_shared",
+      "millis": {
+        "arrival_to_visible": {
+          "n": 5,
+          "p50": 34.151,
+          "p95": 37.236,
+          "p99": 37.236,
+          "max": 37.236
+        },
+        "search_to_correct_result": {
+          "n": 5,
+          "p50": 10.387,
+          "p95": 29.683,
+          "p99": 29.683,
+          "max": 29.683
+        },
+        "ack_to_readback": {
+          "n": 5,
+          "p50": 24.036,
+          "p95": 29.411,
+          "p99": 29.411,
+          "max": 29.411
+        },
+        "ack_response_to_peer_visible": {
+          "n": 5,
+          "p50": 11.859,
+          "p95": 16.089,
+          "p99": 16.089,
+          "max": 16.089
+        },
+        "background_duplicate": {
+          "n": 160,
+          "p50": 13.377,
+          "p95": 20.583,
+          "p99": 34.39,
+          "max": 38.074
+        }
+      },
+      "reconciled": {
+        "alerts": 45,
+        "acknowledged": 5,
+        "duplicates": 160
+      }
+    }
+  ]
+}
