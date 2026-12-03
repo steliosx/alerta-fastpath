@@ -631,6 +631,11 @@ class Backend(Database):
 
     def _transition_history_rows(self, select, bindings):
         if type(self)._select_rows is Backend._select_rows and '_select_rows' not in vars(self):
+            if current_app.config.get('FASTPATH_LAB_MATERIALIZED_TRANSITION') is True:
+                # Experiment only: PostgreSQL does not define ordering within tied timestamps.
+                return self._select_rows(
+                    'WITH ranked AS MATERIALIZED (' + select + ' LIMIT 100 OFFSET 0)'
+                    ' SELECT * FROM ranked LIMIT 2 OFFSET 0', bindings)
             # An ordinary psycopg2 cursor receives the whole SQL result before
             # fetchmany(2). Three rows suffice to detect a tie at either boundary.
             leading = self._select_rows(select + ' LIMIT 3 OFFSET 0', bindings)
