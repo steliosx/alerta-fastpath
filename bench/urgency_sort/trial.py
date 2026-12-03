@@ -93,7 +93,7 @@ def http(port,token,mode,case,*,plan=False,alternate=False):
 def serve(rig,env,uri,ranks):
     conf=rig/'site.py'
     common="AUTH_REQUIRED=True\nALLOW_READONLY=False\nDATABASE_RAISE_ON_ERROR=True\nCUSTOMER_VIEWS=True\nDEBUG=False\n"
-    conf.write_text(common+f"OAUTH2_CLIENT_ID={AUD!r}\nBASE_URL='https://desk.invalid/'\nFASTPATH_POOL_SIZE=2\nSEVERITY_MAP={ranks!r}\n")
+    conf.write_text(common+f"OAUTH2_CLIENT_ID={AUD!r}\nBASE_URL='https://desk.invalid/'\nADMIN_USERS=['lab-admin@example.invalid']\nFASTPATH_POOL_SIZE=2\nSEVERITY_MAP={ranks!r}\n")
     with socket.socket() as sock:
         sock.bind(('127.0.0.1',0))
         sock.listen(32)
