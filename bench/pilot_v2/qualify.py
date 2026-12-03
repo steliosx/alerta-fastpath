@@ -4,6 +4,7 @@ from collections import Counter
 from contextlib import closing, contextmanager
 from datetime import datetime, timezone
 from hashlib import sha256
+from http.client import HTTPConnection
 from importlib.util import module_from_spec, spec_from_file_location
 from itertools import product
 import json
@@ -74,9 +75,9 @@ def statements(cursor):
     for query, calls in cursor:
         text = ' '.join(query.split())
         if text.startswith('WITH first_page_counts AS'):
-            tag = 'combined'
+            tag = 'combined_paired' if 'SUM(n)' in text else 'combined'
         elif text.startswith('SELECT severity, status, GROUPING'):
-            tag = 'counts'
+            tag = 'counts_paired' if 'SUM(n)' in text else 'counts'
         elif text.startswith('WITH detail_capability AS'):
             tag = 'receipt'
         elif text.startswith('SELECT * FROM alerts WHERE (id ~*'):
@@ -119,7 +120,8 @@ def verify_pages(fx, port, keys, cursor, options, site, digests):
             code, doc, _ = fx.req(port, keys[role], 'GET', '/alerts?'+urlencode(params))
             end = datetime.now(timezone.utc)
             observed = statements(cursor)
-            want = {'combined': 1} if options[0] and eligible and not site_override else {'counts': 1, 'page': 1}
+            suffix = '_paired' if site == 'paired-counts' else ''
+            want = {'combined'+suffix: 1} if options[0] and eligible and not site_override else {'counts'+suffix: 1, 'page': 1}
             tag = role+'/'+name
             require(observed == want, ('page SQL', options, site, tag, observed, want))
             require(code == 200 and doc['status'] == 'ok' and doc['total'] == (len(all_rows) if page else 0), tag)
@@ -148,7 +150,13 @@ def verify_details(fx, port, keys, cursor, options, site, layout, cases, digests
     site_override = site in ('both', 'detail')
     for name, (role, identifier, winners) in cases.items():
         cursor.execute('SELECT pg_stat_statements_reset()')
-        code, doc, _ = fx.req(port, keys[role], 'GET', '/alert/'+identifier)
+        trace = fx.uid('pilot-replayed-request-'+name)
+        with closing(HTTPConnection('127.0.0.1', port, timeout=10)) as http:
+            http.request('GET', '/alert/'+identifier, headers={'Authorization': keys[role], 'X-Request-ID': trace})
+            response = http.getresponse()
+            raw = response.read(1024*1024+1)
+            require(len(raw) <= 1024*1024 and response.getheader('X-Request-ID') == trace, ('detail transport', name))
+            code, doc = response.status, json.loads(raw)
         observed = statements(cursor)
         primary = identifier.lower() == identifier and len(identifier) == 36 and name not in ('custom-prefix', 'short-legacy-regex')
         direct = name in ('hot-primary', 'primary-precedence', 'live-parent')
@@ -170,7 +178,7 @@ def verify_details(fx, port, keys, cursor, options, site, layout, cases, digests
             if name == 'primary-precedence':
                 require(record['id'] == identifier, 'primary priority')
         else:
-            require(code == 404 and 'alert' not in doc, ('missing', name, code))
+            require(code == 404 and 'alert' not in doc and doc['requestId'] == trace, ('missing', name, code))
         # Legacy ambiguous winners can change with the physical plan/index layout.
         cache_key = ('site/' if site_override else 'normal/') + name + ('/'+layout if len(winners) > 1 else '')
         value = digest(doc)
@@ -184,6 +192,7 @@ def setup_seed(fx, args, lab, env, cmd, sql):
     with (lab/'conf.py').open('a') as config:
         config.write(f"\nCUSTOMER_VIEWS=True\nOAUTH2_CLIENT_ID={fx.AUD!r}\nBASE_URL='https://desk.invalid'\n"
                      "FASTPATH_POOL_SIZE=4\n"
+                     "if os.environ.get('PILOT_SITE')=='paired-counts': FASTPATH_PAIRED_COUNTS=True\n"
                      "if os.environ.get('PILOT_PAGE')=='1': FASTPATH_CONSISTENT_FIRST_PAGE=True\n"
                      "if os.environ.get('PILOT_RECEIPT')=='1': FASTPATH_RECEIPT_ID_DETAIL=True\n")
     sql('seed', "ALTER SYSTEM SET shared_preload_libraries='pg_stat_statements'")
@@ -249,12 +258,13 @@ def qualify(args, lab, env, admin, cmd, sql, unused, driver):
                 require(all(x[2] and x[3] for x in schemas[layout]), 'index state')
                 profiles=[((a,b),'stock') for a,b in product((False,True), repeat=2)]
                 if layout == 'present':
+                    profiles.append(((True,True),'paired-counts'))
                     profiles.extend((flags, site) for site in ('page','detail','both') for flags in
                                     ((False,False),(True,True)))
                 for flags, site in profiles:
                     with worker(fx, lab, env, uri, flags, site, len(results)) as (port, loaded):
                         require(loaded['flags'] == list(flags) and loaded['wheel_sha256'] == wheel_hash and
-                                loaded['pool_slots'] == 4 and loaded['paired_counts'] is False, loaded)
+                                loaded['pool_slots'] == 4 and loaded['paired_counts'] == (site=='paired-counts'), loaded)
                         for sourcefile, seen in loaded['modules'].items():
                             require(seen == sha256((args.rig/'source'/sourcefile).read_bytes()).hexdigest(), sourcefile)
                         pages = verify_pages(fx, port, keys, cur, flags, site, list_bodies)
