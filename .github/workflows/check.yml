@@ -1,5 +1,11 @@
 name: Compare response CPU and indexed HTTP history
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      reverse:
+        description: Start the candidate Gunicorn process first
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -8,6 +14,7 @@ jobs:
     timeout-minutes: 20
     env:
       FASTPATH_PG_BINDIR: /usr/lib/postgresql/16/bin
+      REVERSE: ${{ inputs.reverse }}
       BEFORE: b8bd741adaecc9a5a2874ee0d7c83933a8f73173
       AFTER: 5f786bb0cd919f035605cab291843952f4aef1bd
     steps:
@@ -30,7 +37,9 @@ jobs:
           # The profiler resolves its source tree from its path under bench.
           cp "$RUNNER_TEMP/history_cpu_profile.py" bench/hosted_history_cpu.py
           python bench/hosted_history_cpu.py --before "$BEFORE" --after "$AFTER" > "$RUNNER_TEMP/render_cpu.json"
-          python bench/history_render_pairs.py > "$RUNNER_TEMP/render_http.json"
+          flags=()
+          if [[ "$REVERSE" == true ]]; then flags+=(--reverse-workers); fi
+          python bench/history_render_pairs.py "${flags[@]}" > "$RUNNER_TEMP/render_http.json"
           for sample in render_cpu render_http; do
             gzip -nc "$RUNNER_TEMP/$sample.json" | base64 -w 512 | sed "s/^/FASTPATH_${sample}_GZIP /"
           done
