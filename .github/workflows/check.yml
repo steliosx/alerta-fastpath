@@ -8,7 +8,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 50
     env:
-      FASTPATH_PG_BINDIR: /usr/lib/postgresql/16/bin
+      FASTPATH_PG_BINDIR: /usr/lib/postgresql/18/bin
       LC_ALL: C.UTF-8
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
@@ -23,7 +23,7 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends postgresql-16 pgbouncer
+          sudo apt-get install -y --no-install-recommends postgresql-18 pgbouncer
           python -m venv .venv
           . .venv/bin/activate
           bash scripts/install-locked.sh
