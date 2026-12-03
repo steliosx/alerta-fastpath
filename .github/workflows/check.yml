@@ -1,4 +1,4 @@
-name: Installed stock and Fastpath Gunicorn worker budgets
+name: Two application sites sharing a finite PostgreSQL budget
 on:
   workflow_dispatch:
     inputs:
@@ -30,14 +30,14 @@ jobs:
           sudo apt-get install -y --no-install-recommends postgresql-16 pgbouncer
           mkdir -m 700 "$RUNNER_TEMP/rig"
           bash bench/stock_shift/build.sh "$RUNNER_TEMP/rig"
-      - name: Verify all smoke arms with both key arrangements
+      - name: Verify all smoke arms with both load placements
         run: |
           set -euo pipefail
-          timeout 12m "$RUNNER_TEMP/rig/fastpath/venv/bin/python" -I bench/stock_shift/duplicates.py --disposable-local --rig "$RUNNER_TEMP/rig" --smoke > "$RUNNER_TEMP/smoke.json"
-          gzip -nc "$RUNNER_TEMP/smoke.json" | base64 -w 512 | sed 's/^/FASTPATH_WORKERS_SMOKE_GZIP /'
+          timeout 12m "$RUNNER_TEMP/rig/fastpath/venv/bin/python" -I bench/stock_shift/placement.py --disposable-local --rig "$RUNNER_TEMP/rig" --smoke > "$RUNNER_TEMP/smoke.json"
+          gzip -nc "$RUNNER_TEMP/smoke.json" | base64 -w 512 | sed 's/^/FASTPATH_PLACEMENT_SMOKE_GZIP /'
       - name: Run the 100,000-row matched panel
         if: inputs.full
         run: |
           set -euo pipefail
-          timeout 53m "$RUNNER_TEMP/rig/fastpath/venv/bin/python" -I bench/stock_shift/duplicates.py --disposable-local --rig "$RUNNER_TEMP/rig" > "$RUNNER_TEMP/full.json"
-          gzip -nc "$RUNNER_TEMP/full.json" | base64 -w 512 | sed 's/^/FASTPATH_WORKERS_FULL_GZIP /'
+          timeout 53m "$RUNNER_TEMP/rig/fastpath/venv/bin/python" -I bench/stock_shift/placement.py --disposable-local --rig "$RUNNER_TEMP/rig" > "$RUNNER_TEMP/full.json"
+          gzip -nc "$RUNNER_TEMP/full.json" | base64 -w 512 | sed 's/^/FASTPATH_PLACEMENT_FULL_GZIP /'

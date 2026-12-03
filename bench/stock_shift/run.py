@@ -57,30 +57,30 @@ def ensure(test, text):
 
 
 @contextmanager
-def worker(arm, lab, env, rig, key, cmd, *, processes=1, threads=8, observe=False):
+def worker(arm, lab, env, rig, key, cmd, *, processes=1, threads=8, observe=False, native_slots=None, shared_proxy=False, label="wsgi"):
     kind = 'stock' if arm.startswith('stock') else 'fastpath'
     use_pgb = arm.endswith('_pgb')
     with ExitStack() as stack:
-        if use_pgb:
+        if use_pgb and not shared_proxy:
             proc = stack.enter_context(daemon(['pgbouncer', str(lab/'bouncer.ini')], env, lab, lab/'pgb.log'))
             wait_ready(proc, lambda: cmd('psql','-XAt','-p',POOL_PORT,'-d','sample','-c','SELECT 1') == '1')
         sock = stack.enter_context(socket.socket())
         sock.bind(('127.0.0.1', 0))
         sock.listen(64)
         port = sock.getsockname()[1]
-        config = dict(env, API_KIND=kind, LAB_POOL_SIZE=str(threads) if arm in ('fastpath_native','fastpath_queue') else '0',
+        config = dict(env, API_KIND=kind, LAB_POOL_SIZE=str(native_slots if native_slots is not None else threads) if arm in ('fastpath_native','fastpath_queue') else '0',
                       DATABASE_URL=db_url('sample', lab, POOL_PORT if use_pgb else DB_PORT))
         if observe:
             ready = Path(stack.enter_context(tempfile.TemporaryDirectory(dir=lab)))
             config['LAB_READY_DIRECTORY'] = str(ready)
         args=[str(rig/kind/'venv/bin/gunicorn'), '--worker-class','gthread','--workers',str(processes),'--threads',str(threads),
               '--bind', f'fd://{sock.fileno()}', 'installed_app:create_app()']
-        proc = stack.enter_context(daemon(args,config,lab,lab/'wsgi.log',(sock.fileno(),)))
+        proc = stack.enter_context(daemon(args,config,lab,lab/(label+'.log'),(sock.fileno(),)))
         try:
             wait_ready(proc,lambda: request(port,key,'GET','/alerts/count')[0]==200)
         except Exception:
             # Application logs may contain credentials. Report only exception class names.
-            matches=re.findall(r'^(?:[\w.]+\.)?(\w*(?:Error|Exception)):',(lab/'wsgi.log').read_text(),re.M)
+            matches=re.findall(r'^(?:[\w.]+\.)?(\w*(?:Error|Exception)):',(lab/(label+'.log')).read_text(),re.M)
             raise RuntimeError('Worker failed readiness: '+','.join(matches[-3:])) from None
         if observe:
             wait_ready(proc, lambda: len(list(ready.iterdir())) == processes)
