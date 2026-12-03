@@ -6,6 +6,7 @@ import unittest
 from blackout_retention import (
     arm_order,
     CASES,
+    WILDCARD_CASES,
     emitted,
     lookup_callable,
     optimized_export,
@@ -24,7 +25,7 @@ class BlackoutTest(unittest.TestCase):
 
     def test_additive_scope_and_time_predicate(self):
         for views in (False, True):
-            for case in CASES:
+            for case in WILDCARD_CASES:
                 before, a = emitted(self.stock, case, views)
                 after, b = emitted(self.ranged, case, views)
                 self.assertEqual(before, after.replace(" AND " + SPAN + " @> %(create_time)s::timestamp", ""))

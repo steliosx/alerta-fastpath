@@ -63,6 +63,10 @@ CASES = (
     Case("service_mismatch", "DeskWest", START, service=("Network",)),
     Case("tags_mismatch", "DeskWest", START, tags=("shift",)),
 )
+WILDCARD_CASES = CASES + (
+    Case("wildcard_term_east", "ScopedControl", START, "east", True, True, service=("Wildcard-Only",)),
+    Case("wildcard_term_west", "ScopedControl", START, "west", False, True, service=("Wildcard-Only",)),
+)
 
 
 def optimized_export(original):
@@ -125,11 +129,9 @@ def emitted(scope, case, views):
 
 def install(shape, size, cur):
     historical_start = "timestamp '2023-01-01' + i * interval '13 minutes'"
-    if shape == "overlapping":
+    if shape in ("overlapping", "wildcard_overlap"):
         start = f"CASE WHEN mod(i,10) < 8 THEN timestamp '2023-01-01' ELSE {historical_start} END"
-        end = (
-            f"CASE WHEN mod(i,10) < 8 THEN timestamp '2028-01-01' ELSE {historical_start} + interval '3 hours' END"
-        )
+        end = f"CASE WHEN mod(i,10) < 8 THEN timestamp '2028-01-01' ELSE {historical_start} + interval '3 hours' END"
     else:
         # Mostly completed windows, plus scheduled and currently active rules.
         start = (
@@ -137,12 +139,16 @@ def install(shape, size, cur):
             f"WHEN mod(i,100)=1 THEN timestamp '2026-01-15 11:30' ELSE {historical_start} END"
         )
         end = f"({start}) + interval '3 hours'"
+    wildcard = "mod(i,5)<2" if shape == "wildcard_overlap" else "mod(i,401)=0"
+    unrelated_resource = (
+        "'unrelated-' || mod(i,32767)" if shape == "wildcard_overlap" else "'unrelated-resource'"
+    )
     cur.execute(
         f"""
         INSERT INTO blackouts(id,priority,environment,resource,service,event,tags,customer,start_time,end_time)
         SELECT md5('fill-'||i),4,CASE WHEN mod(i,5)=0 THEN 'Production' ELSE 'Development' END,
-               CASE WHEN mod(i,401)=0 THEN 'unrelated-resource' END,ARRAY['Desk'],
-               CASE WHEN mod(i,401)=0 THEN NULL WHEN mod(i,17)=0 THEN 'DeskFrequent' ELSE 'Noise-'||(mod(i,10007)) END,
+               CASE WHEN {wildcard} THEN {unrelated_resource} END,ARRAY['Desk'],
+               CASE WHEN {wildcard} THEN NULL WHEN mod(i,17)=0 THEN 'DeskFrequent' ELSE 'Noise-'||(mod(i,10007)) END,
                ARRAY['policy'],CASE WHEN mod(i,7)=0 THEN NULL WHEN mod(i,3)=0 THEN 'east' ELSE 'west' END,
                {start},{end} FROM generate_series(1,%s) AS i""",
         (size,),
@@ -155,6 +161,10 @@ def install(shape, size, cur):
         ("empty-window", "DeskZero", None, START, START, None, None),
         ("inverted-window", "DeskReverse", None, START + HOUR, START - HOUR, None, None),
     ]
+    if shape == "wildcard_overlap":
+        specials.append(
+            ("wildcard-control", None, "east", START - HOUR, START + HOUR, ["Wildcard-Only"], None)
+        )
     cur.executemany(
         """INSERT INTO blackouts (id,priority,environment,event,customer,start_time,end_time,service,tags)
                        VALUES (%s,4,'Development',%s,%s,%s,%s,%s,%s)""",
@@ -191,10 +201,10 @@ def ddl(cur, arm):
     return dict(build_ms=round(elapsed, 3), build_wal_bytes=wal, index_bytes=size)
 
 
-def plans_and_outcomes(cur, scope):
+def plans_and_outcomes(cur, scope, cases):
     checks = {}
     plans = {}
-    for case in CASES:
+    for case in cases:
         for views in (True, False):
             sql, params = emitted(scope, case, views)
             before, _ = sql.rsplit("LIMIT 1", 1)
@@ -249,13 +259,13 @@ def payload(case, i):
     )
 
 
-def intake(port, keys, cur, samples):
+def intake(port, keys, cur, samples, cases):
     expected = {}
-    timings = {c.name: [] for c in CASES}
+    timings = {c.name: [] for c in cases}
     for i in range(-1, samples):
         # Rotate the first policy shape so cold/warm pools do not systematically favor a case.
-        move = i % len(CASES)
-        for case in CASES[move:] + CASES[:move]:
+        move = i % len(cases)
+        for case in cases[move:] + cases[:move]:
             body = payload(case, i)
             start = perf_counter()
             code, response = request(port, keys[case.customer], "POST", "/alert", body)
@@ -283,7 +293,7 @@ def intake(port, keys, cur, samples):
     return dict(
         samples_ms=timings,
         admitted=len(actual),
-        suppressed=(samples + 1) * len(CASES) - len(actual),
+        suppressed=(samples + 1) * len(cases) - len(actual),
         state_sha256=sha256(json.dumps(sorted(actual.items()), separators=(",", ":")).encode()).hexdigest(),
     )
 
@@ -358,14 +368,27 @@ def experiment(args, lab, env, admin, cmd, sql, baseline, driver):
             lab,
         )
     phases = []
-    for shape in ("retained", "overlapping"):
+    shapes = ("wildcard_overlap",) if args.wildcard_overlap else ("retained", "overlapping")
+    cases = WILDCARD_CASES if args.wildcard_overlap else CASES
+    rule_total = args.rules + (7 if args.wildcard_overlap else 6)
+    distributions = {}
+    for shape in shapes:
         cmd("createdb", "-T", "seed", "rules")
         try:
             with connect("rules") as conn, conn.cursor() as cur:
                 install(shape, args.rules, cur)
                 cur.execute("SELECT count(*),count(*) FILTER (WHERE start_time>=end_time) FROM blackouts")
                 counts = cur.fetchone()
-            if counts != (args.rules + 6, 2):
+                cur.execute(
+                    "SELECT count(*) FILTER (WHERE event IS NULL),count(*) FILTER (WHERE customer IS NULL),"
+                    "count(*) FILTER (WHERE start_time<=%s AND end_time>%s) FROM blackouts",
+                    (START, START),
+                )
+                event_wildcards, global_rules, active = cur.fetchone()
+                distributions[shape] = dict(
+                    event_wildcards=event_wildcards, global_rules=global_rules, active_at_recent_time=active
+                )
+            if counts != (rule_total, 2):
                 raise ValueError("Incomplete seed or invalid rule branches")
             signatures = None
             for rep in range(args.repetitions):
@@ -376,10 +399,10 @@ def experiment(args, lab, env, admin, cmd, sql, baseline, driver):
                         source = ranged if mode == "interval" else ordinary
                         with connect("shift") as conn, conn.cursor() as cur:
                             build = ddl(cur, arm)
-                            checks, plans = plans_and_outcomes(cur, scopes[mode])
+                            checks, plans = plans_and_outcomes(cur, scopes[mode], cases)
                             opts = f"PLUGINS={CORE!r}\nCUSTOMER_VIEWS=True\nNOTIFICATION_BLACKOUT=False\nFWD_DESTINATIONS=[]"
                             with worker(lab, env, source, admin, "retained-blackout", opts) as port:
-                                http = intake(port, keys, cur, args.samples)
+                                http = intake(port, keys, cur, args.samples, cases)
                             writes = lifecycle(cur)
                         observed = (checks, http["state_sha256"])
                         if signatures is not None and signatures != observed:
@@ -407,9 +430,10 @@ def experiment(args, lab, env, admin, cmd, sql, baseline, driver):
         application=baseline,
         driver=driver,
         postgres=cmd("postgres", "--version"),
-        input_rules_per_shape=args.rules + 6,
+        input_rules_per_shape=rule_total,
+        distributions=distributions,
         vendor_fixtures=False,
-        cases=[c.name for c in CASES],
+        cases=[c.name for c in cases],
         source_sha256={k: sha256(v.encode()).hexdigest() for k, v in (("stock", old), ("interval", new))},
         indexes=INDEXES,
         http_samples_per_case=args.samples,
@@ -423,6 +447,11 @@ def main():
     p.add_argument("--rules", type=int, choices=(1000, 100000), default=100000)
     p.add_argument("--samples", type=int, choices=(2, 24), default=24)
     p.add_argument("--repetitions", type=int, choices=(1, 2), default=2)
+    p.add_argument(
+        "--wildcard-overlap",
+        action="store_true",
+        help="Run only the 40% wildcard-event overlapping distribution",
+    )
     args = p.parse_args()
     args.rows = 1000
     with TemporaryDirectory(prefix="fp-blackout-") as d:
