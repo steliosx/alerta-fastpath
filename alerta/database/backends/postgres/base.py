@@ -636,25 +636,29 @@ class Backend(Database):
         # NULL labels and the configured JSON decoder for actual alert fields.
         projection = self._alert_projection(raw_data, history)
         statement = f"""
-            WITH first_page_counts AS (
+            WITH first_page_candidates AS (
+                SELECT id, last_receive_time, resource, severity, status FROM alerts WHERE {query.where}
+            ), first_page_counts AS (
                 SELECT array_agg(severity::text ORDER BY severity) FILTER (WHERE by_severity=1) AS severity_names,
                        array_agg(count ORDER BY severity) FILTER (WHERE by_severity=1) AS severity_totals,
                        array_agg(status::text ORDER BY status) FILTER (WHERE by_severity=0) AS status_names,
                        array_agg(count ORDER BY status) FILTER (WHERE by_severity=0) AS status_totals
-                  FROM ({self._severity_status_sql(query)}) AS buckets
+                  FROM ({self._severity_status_sql(query, relation="first_page_candidates")}) AS buckets
             )
-            SELECT page.*,
+            SELECT full_row.*, page.ordinal,
                    CASE WHEN page.ordinal IS NULL OR page.ordinal=1 THEN c.severity_names END AS severity_names,
                    CASE WHEN page.ordinal IS NULL OR page.ordinal=1 THEN c.severity_totals END AS severity_totals,
                    CASE WHEN page.ordinal IS NULL OR page.ordinal=1 THEN c.status_names END AS status_names,
                    CASE WHEN page.ordinal IS NULL OR page.ordinal=1 THEN c.status_totals END AS status_totals
               FROM first_page_counts AS c
-              LEFT JOIN LATERAL (
-                  SELECT picked.*, row_number() OVER (ORDER BY {query.sort}) AS ordinal
-                    FROM (SELECT {projection} FROM alerts
-                           WHERE c.severity_names IS NOT NULL AND ({query.where})
+              LEFT JOIN (
+                  SELECT picked.id, row_number() OVER (ORDER BY {query.sort}) AS ordinal
+                    FROM (SELECT id, last_receive_time, resource FROM first_page_candidates
                            ORDER BY {query.sort} LIMIT %(_counted_limit)s) AS picked
               ) AS page ON TRUE
+              LEFT JOIN LATERAL (
+                  SELECT {projection} FROM alerts WHERE id=page.id
+              ) AS full_row ON TRUE
              ORDER BY page.ordinal
         """
         rows = self._fetchall(statement, dict(query.vars, _counted_limit=size))
@@ -862,8 +866,8 @@ class Backend(Database):
         return {s.status: s.count for s in self._fetchall(select, query.vars)}
 
     @staticmethod
-    def _severity_status_sql(query):
-        source = f'alerts WHERE {query.where}'
+    def _severity_status_sql(query, relation=None):
+        source = relation or f'alerts WHERE {query.where}'
         aggregate = 'COUNT(*)'
         if has_app_context() and current_app.config.get('FASTPATH_PAIRED_COUNTS') is True:
             # The inner aggregate can use partial aggregation in parallel workers.
