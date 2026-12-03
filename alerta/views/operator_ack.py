@@ -58,8 +58,8 @@ def parse_intent():
 def ensure_local_hooks(alert):
     app = current_app._get_current_object()
     registry = app.extensions.get('fastpath_plugins')
-    if (not isinstance(db, Backend) or type(db).__bases__[0] is not Backend
-            or type(alarm_model).__bases__[0] is not StateMachine
+    if (type(db).__bases__[:1] != (Backend,)
+            or type(alarm_model).__bases__[:1] != (StateMachine,)
             or type(registry) is not Plugins or registry.plugins or registry.rules
             or app.config['PLUGINS'] or app.config.get('FASTPATH_OUTBOUND_TARGETS')
             or list(status_change_hook.receivers_for(alert)) != [hooks.process_status_change]
@@ -74,7 +74,7 @@ class IntentBusy(Exception):
 def claim(cur, key, payload, issued):
     # DB time decides both validation and pruning. A retry of a pruned intent
     # is stale forever. Cleanup is bounded and skips another worker's receipts.
-    cur.execute('SELECT extract(epoch FROM clock_timestamp())::bigint AS now')
+    cur.execute('SELECT floor(extract(epoch FROM clock_timestamp()))::bigint AS now')
     now = cur.fetchone()[0]
     if not now - TTL < issued <= now + MAX_SKEW:
         raise ApiError('ACK intent expired or client clock ahead. Reconcile the alert history.', 410)
@@ -121,11 +121,16 @@ def replay_ack(alert_id):
     try:
         with conn, conn.cursor() as cur:
             try:
-                cur.execute('SELECT complete FROM fastpath_ack_receipts WHERE key = %s FOR UPDATE NOWAIT', (key,))
+                cur.execute("""
+                    SELECT complete, expires > extract(epoch FROM clock_timestamp()) AS valid
+                    FROM fastpath_ack_receipts WHERE key = %s FOR UPDATE NOWAIT
+                """, (key,))
             except LockNotAvailable:
                 raise IntentBusy from None
             receipt = cur.fetchone()
-            if receipt is None:
+            # A suspended admission can outlive the retention window before
+            # this lock. Only an unexpired locked receipt may run the action.
+            if receipt is None or not receipt[1]:
                 raise ApiError('ACK intent expired. Reconcile the alert history.', 410)
             if not receipt[0]:
                 cur.execute("""

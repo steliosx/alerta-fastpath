@@ -3,11 +3,14 @@ from contextlib import ExitStack
 from types import SimpleNamespace
 from unittest.mock import MagicMock, Mock, patch
 
+from blinker import Signal
 from flask import Flask, g
 from psycopg2.errors import LockNotAvailable
 
 from alerta.database.backends.postgres.base import Backend
+from alerta.database.base import Database
 from alerta.exceptions import ApiError
+from alerta.models.alarms import AlarmModel
 from alerta.views import operator_ack as ack
 
 
@@ -53,6 +56,40 @@ class IntentValidationTests(unittest.TestCase):
         self.assertEqual(cur.execute.call_count, 2)
 
 
+class HookAdmissionTests(unittest.TestCase):
+    def test_only_empty_builtin_registry_default_model_and_receivers_are_eligible(self):
+        app = Flask(__name__)
+        app.config['PLUGINS'] = []
+        registry = ack.Plugins(legacy=False)
+        app.extensions['fastpath_plugins'] = registry
+        db = type('DatabaseImpl', (Backend, Database), {})()
+        model = type('AlarmModelImpl', (ack.StateMachine, AlarmModel), {})()
+        status, audit = Signal(), Signal()
+        status.connect(ack.hooks.process_status_change)
+        alert = object()
+        with app.app_context(), patch.object(ack, 'db', db), patch.object(ack, 'alarm_model', model), \
+                patch.object(ack, 'status_change_hook', status), patch.object(ack, 'write_audit_trail', audit):
+            ack.ensure_local_hooks(alert)
+            receiver = Mock()
+            for signal, sender in ((status, alert), (audit, app)):
+                with self.subTest(signal=signal):
+                    with signal.connected_to(receiver, sender):
+                        with self.assertRaises(ApiError):
+                            ack.ensure_local_hooks(alert)
+            registry.plugins['custom'] = receiver
+            with self.assertRaises(ApiError):
+                ack.ensure_local_hooks(alert)
+            registry.plugins.clear()
+            registry.rules = receiver
+            with self.assertRaises(ApiError):
+                ack.ensure_local_hooks(alert)
+            registry.rules = None
+            with patch.object(ack, 'alarm_model', object()), self.assertRaises(ApiError):
+                ack.ensure_local_hooks(alert)
+            with patch.object(ack, 'db', object()), self.assertRaises(ApiError):
+                ack.ensure_local_hooks(alert)
+
+
 class TransactionTests(unittest.TestCase):
     def setUp(self):
         self.app = Flask(__name__)
@@ -85,14 +122,14 @@ class TransactionTests(unittest.TestCase):
         response, status = self.put()
         self.assertEqual((status, response.json['actionState']), (202, 'in_progress'))
         self.cur.execute.side_effect = None
-        self.cur.fetchone.return_value = (True,)
+        self.cur.fetchone.return_value = (True, True)
         response = self.put()
         self.assertEqual(response.json['actionState'], 'completed')
         self.current.from_action.assert_not_called()
         self.assertEqual(self.safe.call_count, 2)
 
     def test_identity_and_tenant_bind_key_and_payload_is_separate(self):
-        self.cur.fetchone.return_value = (True,)
+        self.cur.fetchone.return_value = (True, True)
         self.put()
         first = self.claim.call_args.args[1:3]
         self.put(text='other')
@@ -104,6 +141,15 @@ class TransactionTests(unittest.TestCase):
         self.alert.customer = 'east'
         self.put()
         self.assertNotEqual(first[0], self.claim.call_args.args[1])
+
+    def test_resumed_admission_rechecks_expiry_under_execution_lock(self):
+        self.cur.fetchone.return_value = (False, False)
+        with self.assertRaises(ApiError) as exc:
+            self.put()
+        self.assertEqual(exc.exception.code, 410)
+        self.current.from_action.assert_not_called()
+        self.assertIn('clock_timestamp()', self.cur.execute.call_args.args[0])
+        self.assertIn('FOR UPDATE NOWAIT', self.cur.execute.call_args.args[0])
 
     def test_missing_alert_and_unqualified_hook_refuse_before_claim(self):
         self.find.return_value = None
@@ -118,7 +164,7 @@ class TransactionTests(unittest.TestCase):
         self.current.from_action.assert_not_called()
 
     def test_rollback_preserves_uncompleted_receipt_after_hook_failure(self):
-        self.cur.fetchone.side_effect = [(False,), object()]
+        self.cur.fetchone.side_effect = [(False, True), object()]
         self.current.from_action.side_effect = RuntimeError('failed before commit')
         with self.assertRaises(RuntimeError):
             self.put()
@@ -126,7 +172,7 @@ class TransactionTests(unittest.TestCase):
         self.assertFalse(any('SET complete' in c.args[0] for c in self.cur.execute.call_args_list))
 
     def test_normal_action_and_completion_share_one_transaction(self):
-        self.cur.fetchone.side_effect = [(False,), object()]
+        self.cur.fetchone.side_effect = [(False, True), object()]
         response = self.put()
         self.assertEqual(response.json['actionState'], 'completed')
         self.current.from_action.assert_called_once_with('ack', 'ack operator action')
