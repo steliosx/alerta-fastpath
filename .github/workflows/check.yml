@@ -5,7 +5,7 @@ on:
       blackout_index:
         description: Run the finite retained blackout trial only
         type: choice
-        options: ['off', smoke, full, wildcard]
+        options: ['off', smoke, full, wildcard, compound]
         default: 'off'
       operator_suite:
         description: Run the operator shift and essential receiver experiments
@@ -80,7 +80,7 @@ jobs:
           done
 
   retained_blackouts:
-    if: ${{ inputs.blackout_index == 'smoke' || inputs.blackout_index == 'full' || inputs.blackout_index == 'wildcard' }}
+    if: ${{ inputs.blackout_index == 'smoke' || inputs.blackout_index == 'full' || inputs.blackout_index == 'wildcard' || inputs.blackout_index == 'compound' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     steps:
@@ -109,5 +109,6 @@ jobs:
           args=(--rules 1000 --samples 2 --repetitions 1)
           if [[ "$PROFILE" == full ]]; then args=(--rules 100000 --samples 24 --repetitions 2); fi
           if [[ "$PROFILE" == wildcard ]]; then args=(--rules 100000 --samples 24 --repetitions 2 --wildcard-overlap); fi
+          if [[ "$PROFILE" == compound ]]; then args=(--rules 100000 --samples 24 --repetitions 2 --compound); fi
           timeout 26m .venv/bin/python bench/blackout_retention.py --disposable-local "${args[@]}" > "$RUNNER_TEMP/blackout.json"
           gzip -nc "$RUNNER_TEMP/blackout.json" | base64 -w 512 | sed 's/^/FASTPATH_BLACKOUT_GZIP /'

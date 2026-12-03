@@ -6,6 +6,8 @@ import unittest
 from blackout_retention import (
     arm_order,
     CASES,
+    COMPOUND_FILTER,
+    SQL_EDGE_CASES,
     WILDCARD_CASES,
     emitted,
     lookup_callable,
@@ -22,6 +24,7 @@ class BlackoutTest(unittest.TestCase):
         text = (Path(__file__).resolve().parents[1] / RELATIVE_BACKEND).read_text()
         cls.stock = lookup_callable(text)
         cls.ranged = lookup_callable(optimized_export(text))
+        cls.compound = lookup_callable(optimized_export(text, "coalesced"))
 
     def test_additive_scope_and_time_predicate(self):
         for views in (False, True):
@@ -32,6 +35,16 @@ class BlackoutTest(unittest.TestCase):
                 self.assertEqual(a, b)
                 self.assertIn("start_time <= %(create_time)s AND end_time > %(create_time)s", before)
                 self.assertEqual("customer IS NULL OR customer=" in after, views)
+
+    def test_compound_lookup_keeps_authoritative_wildcards(self):
+        for views in (False, True):
+            for c in WILDCARD_CASES + SQL_EDGE_CASES:
+                before, params = emitted(self.stock, c, views)
+                after, candidate = emitted(self.compound, c, views)
+                self.assertEqual(after.replace(" AND " + COMPOUND_FILTER, ""), before)
+                self.assertEqual(params, candidate)
+        custom = replace(CASES[0], event=object())
+        self.assertEqual(emitted(self.stock, custom, True), emitted(self.compound, custom, True))
 
     def test_plugin_aware_datetime_keeps_original(self):
         c = CASES[0]

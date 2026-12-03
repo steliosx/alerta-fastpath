@@ -30,6 +30,14 @@ INDEXES = {
     "event_btree": "(environment,event,end_time,start_time)",
     "interval_gist": f"USING gist ({SPAN})",
 }
+
+COMPOUND_INDEXES = {
+    "stock": None,
+    "event_btree": INDEXES["event_btree"],
+    "event_resource_btree": "(environment,event,resource,end_time,start_time)",
+    "coalesced_btree": "(environment,(coalesce(event,'')),(coalesce(resource,'')),end_time,start_time)",
+}
+COMPOUND_FILTER = "coalesce(event,'') IN ('',%(event)s) AND coalesce(resource,'') IN ('',%(resource)s)"
 START = datetime(2026, 1, 15, 12)
 HISTORICAL = datetime(2024, 2, 10, 12)
 HOUR = timedelta(hours=1)
@@ -39,13 +47,14 @@ DAY = timedelta(days=1)
 @dataclass(frozen=True)
 class Case:
     name: str
-    event: str
+    event: str | None
     at: datetime
     customer: str = "west"
     suppressed: bool = False
     matches_unscoped: bool = False
     service: tuple = ("Desk", "Network")
     tags: tuple = ("policy", "shift")
+    resource: str | None = "bo-sql-probe"
 
 
 CASES = (
@@ -69,7 +78,24 @@ WILDCARD_CASES = CASES + (
 )
 
 
-def optimized_export(original):
+SQL_EDGE_CASES = (
+    Case("empty_stored_event", "", START, suppressed=True, matches_unscoped=True, resource="sql-empty-event"),
+    Case("empty_event_does_not_match_ordinary", "Another", START, resource="sql-empty-event"),
+    Case(
+        "empty_stored_resource", "ScopeEmptyRes", START, suppressed=True, matches_unscoped=True, resource=""
+    ),
+    Case("empty_resource_does_not_match_null", "ScopeEmptyRes", START, resource=None),
+    Case("null_alert_event", None, START, "east", True, True, resource="sql-null-event"),
+    Case("null_alert_event_wrong_customer", None, START, "west", False, True, resource="sql-null-event"),
+    Case(
+        "literal_punctuation", "disk_µ%/", START, suppressed=True, matches_unscoped=True, resource="node.[x]%"
+    ),
+    Case("different_punctuation", "disk_µ%/", START, resource="nodeX[x]abc"),
+)
+
+
+def optimized_export(original, variant="interval"):
+
     target = lookup_node(original)
     lines = original.splitlines(keepends=True)
     first, last = target.lineno - 1, target.end_lineno
@@ -82,6 +108,15 @@ def optimized_export(original):
         "        if type(alert.create_time) is datetime and alert.create_time.tzinfo is None:\n"
         f'            select += " AND {SPAN} @> %(create_time)s::timestamp"\n'
     )
+    if variant == "coalesced":
+        # A legacy empty string shares the wildcard bucket. Its original equality predicate
+        # still decides whether it matches. Custom non-scalar objects use the shipped query.
+        extra = (
+            "        if type(alert.event) in (str, type(None)) and type(alert.resource) in (str, type(None)):\n"
+            f'            select += " AND {COMPOUND_FILTER}"\n'
+        )
+    elif variant != "interval":
+        raise ValueError("Unknown disposable source variant")
     return (
         "".join(lines[:first])
         + block.replace(ORIGINAL_RETURN, extra + ORIGINAL_RETURN)
@@ -110,7 +145,7 @@ def emitted(scope, case, views):
     alert = SimpleNamespace(
         create_time=case.at,
         environment="Development",
-        resource="bo-sql-probe",
+        resource=case.resource,
         service=list(case.service),
         event=case.event,
         group="Desk",
@@ -127,7 +162,7 @@ def emitted(scope, case, views):
     return result[0]
 
 
-def install(shape, size, cur):
+def install(shape, size, cur, compound):
     historical_start = "timestamp '2023-01-01' + i * interval '13 minutes'"
     if shape in ("overlapping", "wildcard_overlap"):
         start = f"CASE WHEN mod(i,10) < 8 THEN timestamp '2023-01-01' ELSE {historical_start} END"
@@ -170,6 +205,20 @@ def install(shape, size, cur):
                        VALUES (%s,4,'Development',%s,%s,%s,%s,%s,%s)""",
         specials,
     )
+    if compound:
+        cur.executemany(
+            """INSERT INTO blackouts (id,priority,environment,event,resource,customer,start_time,end_time)
+                           VALUES (%s,4,'Development',%s,%s,%s,%s,%s)""",
+            [
+                (ident, event, resource, customer, START - HOUR, START + HOUR)
+                for ident, event, resource, customer in (
+                    ("legacy-empty-event", "", "sql-empty-event", "west"),
+                    ("legacy-empty-resource", "ScopeEmptyRes", "", None),
+                    ("nullable-event-control", None, "sql-null-event", "east"),
+                    ("literal-punctuation", "disk_µ%/", "node.[x]%", None),
+                )
+            ],
+        )
     cur.execute("VACUUM (ANALYZE) blackouts")
 
 
@@ -183,11 +232,10 @@ def wal_since(cur, before):
     return int(cur.fetchone()[0])
 
 
-def ddl(cur, arm):
+def ddl(cur, index):
     cur.execute("CHECKPOINT")
     before = end_lsn(cur)
     started = perf_counter()
-    index = INDEXES[arm]
     if index:
         cur.execute("CREATE INDEX blackout_trial ON blackouts " + index)
     elapsed = (perf_counter() - started) * 1000
@@ -326,8 +374,8 @@ def lifecycle(cur, n=1024):
     return result
 
 
-def arm_order(rep):
-    order = tuple(INDEXES)
+def arm_order(rep, indexes=INDEXES):
+    order = tuple(indexes)
     return order if rep % 2 == 0 else order[::-1]
 
 
@@ -346,6 +394,16 @@ def experiment(args, lab, env, admin, cmd, sql, baseline, driver):
     new = optimized_export(old)
     (ranged / RELATIVE_BACKEND).write_text(new)
     scopes = {"stock": lookup_callable(old), "interval": lookup_callable(new)}
+    sources = {"stock": ordinary, "interval": ranged}
+    texts = {"stock": old, "interval": new}
+    if args.compound:
+        folder = lab / "coalesced"
+        shutil.copytree(ordinary, folder, symlinks=True)
+        text = optimized_export(old, "coalesced")
+        (folder / RELATIVE_BACKEND).write_text(text)
+        scopes["coalesced"] = lookup_callable(text)
+        sources["coalesced"] = folder
+        texts["coalesced"] = text
     keys = {}
     for tenant in ("west", "east"):
         keys[tenant] = command(
@@ -368,15 +426,21 @@ def experiment(args, lab, env, admin, cmd, sql, baseline, driver):
             lab,
         )
     phases = []
-    shapes = ("wildcard_overlap",) if args.wildcard_overlap else ("retained", "overlapping")
-    cases = WILDCARD_CASES if args.wildcard_overlap else CASES
-    rule_total = args.rules + (7 if args.wildcard_overlap else 6)
+    shapes = (
+        ("wildcard_overlap",) if (args.wildcard_overlap or args.compound) else ("retained", "overlapping")
+    )
+    cases = WILDCARD_CASES if (args.wildcard_overlap or args.compound) else CASES
+    rule_total = args.rules + (7 if (args.wildcard_overlap or args.compound) else 6)
+    indexes = COMPOUND_INDEXES if args.compound else INDEXES
+    sql_cases = cases + SQL_EDGE_CASES if args.compound else cases
+    if args.compound:
+        rule_total += 4
     distributions = {}
     for shape in shapes:
         cmd("createdb", "-T", "seed", "rules")
         try:
             with connect("rules") as conn, conn.cursor() as cur:
-                install(shape, args.rules, cur)
+                install(shape, args.rules, cur, args.compound)
                 cur.execute("SELECT count(*),count(*) FILTER (WHERE start_time>=end_time) FROM blackouts")
                 counts = cur.fetchone()
                 cur.execute(
@@ -392,14 +456,14 @@ def experiment(args, lab, env, admin, cmd, sql, baseline, driver):
                 raise ValueError("Incomplete seed or invalid rule branches")
             signatures = None
             for rep in range(args.repetitions):
-                for arm in arm_order(rep):
+                for arm in arm_order(rep, indexes):
                     cmd("createdb", "-T", "rules", "shift")
                     try:
-                        mode = "interval" if arm == "interval_gist" else "stock"
-                        source = ranged if mode == "interval" else ordinary
+                        mode = {"interval_gist": "interval", "coalesced_btree": "coalesced"}.get(arm, "stock")
+                        source = sources[mode]
                         with connect("shift") as conn, conn.cursor() as cur:
-                            build = ddl(cur, arm)
-                            checks, plans = plans_and_outcomes(cur, scopes[mode], cases)
+                            build = ddl(cur, indexes[arm])
+                            checks, plans = plans_and_outcomes(cur, scopes[mode], sql_cases)
                             opts = f"PLUGINS={CORE!r}\nCUSTOMER_VIEWS=True\nNOTIFICATION_BLACKOUT=False\nFWD_DESTINATIONS=[]"
                             with worker(lab, env, source, admin, "retained-blackout", opts) as port:
                                 http = intake(port, keys, cur, args.samples, cases)
@@ -434,8 +498,9 @@ def experiment(args, lab, env, admin, cmd, sql, baseline, driver):
         distributions=distributions,
         vendor_fixtures=False,
         cases=[c.name for c in cases],
-        source_sha256={k: sha256(v.encode()).hexdigest() for k, v in (("stock", old), ("interval", new))},
-        indexes=INDEXES,
+        sql_cases=[c.name for c in sql_cases],
+        source_sha256={k: sha256(v.encode()).hexdigest() for k, v in texts.items()},
+        indexes=indexes,
         http_samples_per_case=args.samples,
         phases=phases,
     )
@@ -451,6 +516,11 @@ def main():
         "--wildcard-overlap",
         action="store_true",
         help="Run only the 40% wildcard-event overlapping distribution",
+    )
+    p.add_argument(
+        "--compound",
+        action="store_true",
+        help="Compare compound event/resource B-trees on wildcard-heavy rules",
     )
     args = p.parse_args()
     args.rows = 1000
