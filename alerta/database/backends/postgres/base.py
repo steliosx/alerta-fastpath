@@ -649,10 +649,10 @@ class Backend(Database):
                    CASE WHEN page.ordinal IS NULL OR page.ordinal=1 THEN c.status_names END AS status_names,
                    CASE WHEN page.ordinal IS NULL OR page.ordinal=1 THEN c.status_totals END AS status_totals
               FROM first_page_counts AS c
-              LEFT JOIN LATERAL (
+              LEFT JOIN (
                   SELECT picked.*, row_number() OVER (ORDER BY {query.sort}) AS ordinal
                     FROM (SELECT {projection} FROM alerts
-                           WHERE c.severity_names IS NOT NULL AND ({query.where})
+                           WHERE (SELECT severity_names IS NOT NULL FROM first_page_counts) AND ({query.where})
                            ORDER BY {query.sort} LIMIT %(_counted_limit)s) AS picked
               ) AS page ON TRUE
              ORDER BY page.ordinal

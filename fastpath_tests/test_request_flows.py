@@ -140,7 +140,7 @@ class RequestFlowTest(unittest.TestCase):
                              ({'major': 1, None: 1}, {'open': 2}, [first, second]))
             statement, bound = read.call_args.args
             self.assertEqual(statement.count(query.where), 2)
-            self.assertIn('WHERE c.severity_names IS NOT NULL', statement)
+            self.assertIn('SELECT severity_names IS NOT NULL FROM first_page_counts', statement)
             self.assertEqual(bound, {**query.vars, '_counted_limit': 10})
             self.assertIn('array_agg(severity::text', statement)
             self.assertIn('array_agg(status::text', statement)
