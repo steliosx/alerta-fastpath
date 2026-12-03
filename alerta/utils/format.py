@@ -26,6 +26,12 @@ class AlertaJsonProvider(JSONProvider):
 
 class CustomJSONEncoder(json.JSONEncoder):
     def default(self, o: Any) -> Any:  # pylint: disable=method-hidden
+        # PostgreSQL returns builtin datetime values. In a PostgreSQL-only
+        # installation a failed optional BSON import otherwise searches sys.path
+        # once for every timestamp in the response.
+        if type(o) is datetime.datetime:
+            return DateTime.iso8601(o)
+
         from alerta.models.alert import Alert, History
 
         # only required if using MongoDB backend
