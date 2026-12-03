@@ -1,6 +1,12 @@
 name: Measure authenticated operator ACKs during each housekeeping pass
 on:
   workflow_dispatch:
+    inputs:
+      workers:
+        description: Synchronous application processes available to the desk and maintenance caller
+        type: choice
+        options: ['1', '2']
+        default: '2'
 permissions:
   contents: read
 jobs:
@@ -35,6 +41,7 @@ jobs:
       - name: Compare the real housekeeping route and bounded driver under a desk workload
         env:
           FASTPATH_PG_BINDIR: /usr/lib/postgresql/18/bin
+          TRIAL_WORKERS: ${{ inputs.workers }}
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/hk"
@@ -47,7 +54,7 @@ jobs:
               opts=(--rows 500 --batch 20)
             fi
             code=0
-            "$RUNNER_TEMP/venv/bin/python" -B bench/housekeeping_trial.py --disposable-local --desk "${opts[@]}" > "$RUNNER_TEMP/$size.json" || code=$?
+            "$RUNNER_TEMP/venv/bin/python" -B bench/housekeeping_trial.py --disposable-local --desk --workers "$TRIAL_WORKERS" "${opts[@]}" > "$RUNNER_TEMP/$size.json" || code=$?
             python -m json.tool "$RUNNER_TEMP/$size.json" >/dev/null
             gzip -nc "$RUNNER_TEMP/$size.json" | base64 -w 512 | sed "s/^/FASTPATH_HK_${size^^}_GZIP /"
             python - "$RUNNER_TEMP/$size.json" "$size" "$code" <<'PYTHON'
