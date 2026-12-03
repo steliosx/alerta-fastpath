@@ -85,7 +85,8 @@ def pause_after_query(lab):
             return result
         Alert.from_record = classmethod(site_convert)
     elif mode == 'backend':
-        concrete = type(app.extensions['alerta.postgres'])
+        from alerta.app import db as registered_database
+        concrete = type(registered_database)
         get_alerts = concrete.get_alerts
         def site_get(db, *args, **kwargs):
             records = get_alerts(db, *args, **kwargs)
