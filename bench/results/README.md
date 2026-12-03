@@ -1,5 +1,7 @@
 # Benchmark results
 
+[Two sustained desk shifts with stock Alerta and Fastpath](2026-12-03-sustained-stock-desk.md) tracks full lists, confirmed operator ACKs, four senders, admission misses and database maintenance in five-minute windows.
+
 [Service-desk, WAN placement and essential integration benchmarks](2026-12-02-operator-shift.md)
 
 [Bulk acknowledgements on PostgreSQL](../../docs/operator-queue.md#following-a-bulk-action-to-completion) covers worker completion, API-key revocation, crash recovery and foreground latency during a 640-alert job.
