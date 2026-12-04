@@ -32,12 +32,18 @@ EXIT = {
 class Failure(Exception):
     """A failure with a kind from EXIT, the HTTP status when there is one, and a message."""
 
-    def __init__(self, kind, message, http=None):
+    def __init__(self, kind, message, http=None, outcome=None):
         super().__init__(message)
         self.kind, self.message, self.http = kind, message, http
+        # For a request that can change data: 'not_done' (the server refused it) or 'unknown'
+        # (the request was sent, and the answer does not tell if the change was made).
+        self.outcome = outcome
 
     def as_dict(self):
-        return {"kind": self.kind, "http": self.http, "message": self.message}
+        out = {"kind": self.kind, "http": self.http, "message": self.message}
+        if self.outcome:
+            out["outcome"] = self.outcome
+        return out
 
 
 def kind_of(status):
@@ -51,7 +57,19 @@ def kind_of(status):
 
 
 def is_full_id(value):
-    return bool(FULL_ID.fullmatch(value))
+    return isinstance(value, str) and bool(FULL_ID.fullmatch(value))
+
+
+def clean_key(value):
+    """The key without spaces at its ends, or None. The server reads only the first word of
+    the header, so a key with a space or a control character in it is refused here: the
+    server would see, and could repeat, another text than the one this tool knows."""
+    key = (value or "").strip()
+    if not key:
+        return None
+    if not re.fullmatch(r"[!-~]+", key):
+        raise Failure("usage", "The API key has a space or a character that is not printable ASCII.")
+    return key
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -69,7 +87,7 @@ class Client:
         if parts.scheme not in ("http", "https") or not parts.netloc:
             raise Failure("usage", "The endpoint must be an http or https URL.")
         self.endpoint = endpoint.rstrip("/")
-        self._key = key
+        self._key = clean_key(key)
         self.timeout = timeout
         self._open = opener or urllib.request.build_opener(NoRedirect).open
 
@@ -78,7 +96,17 @@ class Client:
 
     def request(self, method, path, query=None, body=None):
         """One request. Gives (HTTP status, JSON object). A GET is tried a second time after
-        a network error or a 502, 503 or 504; a request that can change data is sent one time."""
+        a network error or a 502, 503 or 504; a request that can change data is sent one time.
+        A Failure of a request that can change data has an 'outcome'."""
+        try:
+            return self._request(method, path, query, body)
+        except Failure as failure:
+            if method != "GET":
+                refused = failure.http is not None and 400 <= failure.http < 500
+                failure.outcome = "not_done" if refused else "unknown"
+            raise
+
+    def _request(self, method, path, query, body):
         url = self.endpoint + path
         if query:
             url += "?" + urllib.parse.urlencode(query, doseq=True)
@@ -97,8 +125,13 @@ class Client:
                 with self._open(request, timeout=self.timeout) as response:
                     status, raw = response.status, response.read()
             except urllib.error.HTTPError as error:
-                status, raw = error.code, error.read()
-                error.close()
+                status = error.code
+                try:
+                    raw = error.read()
+                except (OSError, http.client.HTTPException):
+                    raw = b""  # The status is known; the text of the error is lost.
+                finally:
+                    error.close()
                 if status in RETRY_STATUS and not last:
                     continue
             except (urllib.error.URLError, http.client.HTTPException, socket.timeout, TimeoutError,
@@ -117,7 +150,10 @@ class Client:
             answer = None
         if status >= 300:
             message = str((answer.get("message") if isinstance(answer, dict) else None) or f"HTTP {status}")
-            if self._key:  # The server puts a refused key into its message.
+            if status == 401:
+                # The server puts the refused key into its message, so that text is not used.
+                message = "The server refused the API key." if self._key else "The server needs an API key."
+            elif self._key:
                 message = message.replace(self._key, "<key>")
             if 300 <= status < 400:
                 raise Failure("unexpected", f"HTTP {status}: the endpoint redirects. Give the final URL.", status)
@@ -131,9 +167,10 @@ class Client:
 
         Gives (items, facts). The loop stops when the server says that there is no more, or
         when 'limit' items are read; 'truncated' is then true if the server has more.
+        'shrunk' is true when a page was gone because the list became shorter during the read.
         """
         query = list(query or [])
-        items, page, total, more = [], 1, None, False
+        items, page, total, more, shrunk = [], 1, None, False, False
         while True:
             # The page size is the same for each page: another size would shift the pages.
             size = page_size if limit is None else min(page_size, limit)
@@ -141,7 +178,7 @@ class Client:
                 _, answer = self.request("GET", path, query + [("page", page), ("page-size", size)])
             except Failure as failure:
                 if failure.http == 416 and page > 1:  # The list became shorter while we read it.
-                    more = False
+                    more, shrunk = False, True
                     break
                 raise
             got = answer.get(key)
@@ -161,13 +198,29 @@ class Client:
             if not more or not got:
                 break
             page += 1
-        return items, {"returned": len(items), "total": total, "truncated": bool(more), "pages_read": page}
+        return items, {"returned": len(items), "total": total, "truncated": bool(more), "pages_read": page,
+                       "shrunk": shrunk}
+
+    def whole(self, path, key, query=None, limit=None):
+        """A list that the server gives in one answer, without pages (services, groups, tags).
+        The total is the count of that answer; 'truncated' tells if 'limit' cut it."""
+        _, answer = self.request("GET", path, list(query or []))
+        got = answer.get(key)
+        if not isinstance(got, list):
+            raise Failure("unexpected", f"The answer of {path} has no list '{key}'.")
+        items = got if limit is None else got[:limit]
+        return items, {"returned": len(items), "total": len(got), "truncated": len(items) < len(got),
+                       "pages_read": 1, "shrunk": False}
 
     def alert(self, alert_id):
-        """One alert. The server also accepts the start of an id and gives any match; the
-        answer is accepted only when its id starts with the requested text."""
+        """One alert. The server also accepts the start of an id, and the id of the last
+        receipt of a duplicate, and then gives the alert that matches. The answer is accepted
+        only when its id starts with the requested text; for a full id that is: the same id."""
         _, answer = self.request("GET", "/alert/" + urllib.parse.quote(alert_id, safe=""))
         alert = answer.get("alert")
         if not isinstance(alert, dict) or not str(alert.get("id", "")).startswith(alert_id.lower()):
-            raise Failure("unexpected", "The server gave another alert than the requested one.")
+            other = alert.get("id") if isinstance(alert, dict) and is_full_id(alert.get("id")) else None
+            raise Failure("unexpected", "The server gave another alert than the requested one"
+                          + (f": {other}. The requested text is not the id of that alert (it can be the id "
+                             "of its last receipt). Use the id of the alert." if other else "."))
         return alert

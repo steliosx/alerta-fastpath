@@ -1,7 +1,8 @@
 """The table of the commands. The parser, the 'schema' output and the route test use it.
 
 Each command names the one route that it calls. A command of the kind 'each' calls its route
-one time for each selected alert.
+one time for each selected alert. 'paged': False is a list that the server gives in one answer.
+'done' is the HTTP status of a change that was made (200 when the key is absent).
 """
 
 FILTERS = "Filters as KEY=VALUE (for example status=open, severity=major, environment=Production)."
@@ -26,11 +27,11 @@ COMMANDS = [
      "filters": True, "help": "The history entries of the alerts that match."},
     {"name": "environments", "kind": "list", "method": "GET", "path": "/environments", "key": "environments",
      "filters": True, "help": "The environments with their counts."},
-    {"name": "services", "kind": "list", "method": "GET", "path": "/services", "key": "services",
+    {"name": "services", "kind": "list", "paged": False, "method": "GET", "path": "/services", "key": "services",
      "filters": True, "help": "The services with their counts."},
-    {"name": "groups", "kind": "list", "method": "GET", "path": "/alerts/groups", "key": "groups",
+    {"name": "groups", "kind": "list", "paged": False, "method": "GET", "path": "/alerts/groups", "key": "groups",
      "filters": True, "help": "The alert groups with their counts."},
-    {"name": "tags", "kind": "list", "method": "GET", "path": "/alerts/tags", "key": "tags",
+    {"name": "tags", "kind": "list", "paged": False, "method": "GET", "path": "/alerts/tags", "key": "tags",
      "filters": True, "help": "The tags with their counts."},
     {"name": "heartbeats", "kind": "list", "method": "GET", "path": "/heartbeats", "key": "heartbeats",
      "filters": True, "help": "The heartbeats."},
@@ -51,7 +52,7 @@ COMMANDS = [
     {"name": "action", "kind": "each", "method": "PUT", "path": "/alert/<alert_id>/action", "changes": True,
      "action": None, "help": "Do a named action (also a custom one) on the selected alerts."},
     {"name": "note", "kind": "each", "method": "PUT", "path": "/alert/<alert_id>/note", "changes": True,
-     "body": "note", "help": "Add a note to the selected alerts."},
+     "body": "note", "done": 201, "help": "Add a note to the selected alerts."},
     {"name": "tag", "kind": "each", "method": "PUT", "path": "/alert/<alert_id>/tag", "changes": True,
      "body": "tags", "help": "Add tags to the selected alerts."},
     {"name": "untag", "kind": "each", "method": "PUT", "path": "/alert/<alert_id>/untag", "changes": True,
