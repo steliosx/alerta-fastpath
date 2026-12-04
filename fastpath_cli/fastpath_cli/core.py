@@ -35,9 +35,10 @@ class Failure(Exception):
     def __init__(self, kind, message, http=None, outcome=None):
         super().__init__(message)
         self.kind, self.message, self.http = kind, message, http
-        # For a request that can change data: 'not_done' (the answer shows that the server
-        # refused it before the change) or 'unknown' (the request was sent, and the answer
-        # does not tell if the change was made).
+        # For a request that can change data: 'unknown' when the request was sent and the
+        # answer is not the answer of a done change. An HTTP status does not tell if the
+        # server refused before or after it stored the change. 'not_done' is only for a
+        # refusal in this tool, before the request was sent.
         self.outcome = outcome
 
     def as_dict(self):
@@ -95,18 +96,19 @@ class Client:
     def __repr__(self):
         return f"Client({self.endpoint!r})"
 
-    def request(self, method, path, query=None, body=None, not_done=()):
+    def request(self, method, path, query=None, body=None):
         """One request. Gives (HTTP status, JSON object). A GET is tried a second time after
         a network error or a 502, 503 or 504; a request that can change data is sent one time.
 
-        A Failure of a request that can change data has an 'outcome'. It is 'unknown', but
-        'not_done' for an HTTP status in 'not_done': the caller names the statuses that the
-        route gives only before it changes data."""
+        A Failure of a request that can change data has the outcome 'unknown', for each HTTP
+        status: a plugin of the server can give a status such as 401, 403 or 404 after the
+        change was stored, and the answer is then the same as for a refusal before it. The
+        kind of the Failure still tells what the server said."""
         try:
             return self._request(method, path, query, body)
         except Failure as failure:
             if method != "GET":
-                failure.outcome = "not_done" if failure.http in not_done else "unknown"
+                failure.outcome = "unknown"
             raise
 
     def _request(self, method, path, query, body):
@@ -242,23 +244,31 @@ class Client:
     def rows_for(self, alert_id):
         """Each alert that the server finds for this text as an id: an alert whose id, or
         whose id of the last receipt, starts with the text. The statements of the server
-        that change or delete an alert use the same start-of-id rule, so this list is the
-        bound of one change request, as far as this key can see."""
+        that change or delete an alert use the same start-of-id rule. The list shows only
+        what this key can read; the statements of the server do not have that limit.
+
+        Gives (rows, total, complete). The read stops after three rows. 'complete' is true
+        only when the server said that there is no more, the list did not change during the
+        read and the total of each page is the count of the rows. When it is false, an alert that is not
+        in the rows can be there."""
         items, facts = self.pages("/alerts", "alerts", [("id", alert_id)], limit=3, page_size=3)
         if any(not isinstance(item, dict) for item in items):
             raise Failure("unexpected", "The answer of /alerts has an item that is not an alert.")
-        return items, facts["total"]
+        total, totals = facts["total"], facts["totals"]
+        complete = (not facts["truncated"] and not facts["shrunk"] and bool(totals)
+                    and all(isinstance(n, int) and not isinstance(n, bool) and n == len(items) for n in totals))
+        return items, total, complete
 
     def exact_target(self, alert_id):
         """The one alert with this full id. A Failure when the text is not the id of exactly
         one alert that the server would find for a change."""
         if not is_full_id(alert_id):
             raise Failure("usage", "A change needs the full id (36 characters).")
-        rows, total = self.rows_for(alert_id)
+        rows, total, complete = self.rows_for(alert_id)
         ids = [row.get("id") for row in rows]
-        if not rows and total == 0:
+        if not rows and complete:
             raise Failure("not_found", f"No alert has the id {alert_id}.", 404)
-        if ids != [alert_id] or total != 1:
+        if ids != [alert_id] or not complete:
             other = [i for i in ids if i != alert_id and isinstance(i, str)][:2]
             raise Failure("unexpected", f"The id {alert_id} is not the id of exactly one alert on the server"
                           + (": the server finds " + ", ".join(other) + " for it (an id that starts with "

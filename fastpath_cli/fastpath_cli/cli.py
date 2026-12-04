@@ -5,7 +5,8 @@ The contract, for a program that calls this tool:
   --help and --version.
 - The exit code is one of core.EXIT; 'fastpath-cli schema' prints the codes and the commands.
 - The tool never asks a question. A delete needs --yes. --dry-run sends no change.
-- A change needs --accept-prefix-match (see ACCEPT below and the README).
+- This version sends no change of an alert that is there (see EXACT_WRITES below and the
+  README): ack, close, note, tag, delete and the like work only with --dry-run. 'send' works.
 - The API key comes from the environment or from a file, never from an argument, and it is
   in no output.
 """
@@ -42,9 +43,20 @@ WRITE_FILTER_HELP = ("Filters as KEY=VALUE that select the alerts. Only: " + ", 
                      + " (each also as KEY!=VALUE), " + ", ".join(WRITE_FILTERS_NO_NOT) + " and attributes.KEY. "
                      "The value is compared as it is; a value that starts with '~' is refused.")
 # The statements of the server that change or delete one alert find it with 'id = TEXT or id
-# starts with TEXT'. This tool cannot see how many rows such a statement changes. A change
-# command is refused without this option; with it the tool does its own check first.
-ACCEPT = "--accept-prefix-match"
+# starts with TEXT' (set_alert, tag_alert, untag_alert, delete_alert and add_history in
+# alerta/database/backends/postgres/base.py). They can work on more rows than the one alert
+# that the handler found, also on rows that the key cannot read, and no answer of the server
+# tells how many rows were changed. A check in this tool cannot close that, and an option
+# cannot make the caller the owner of those rows. So this version sends no such change: with
+# False here, each command of the kind 'each' runs only with --dry-run. No argument and no
+# variable of the environment changes this value. Set it to True in the source only for a
+# server whose statements change exactly the one alert of the handler, in its scope, and that
+# was reviewed for that.
+EXACT_WRITES = False
+NO_WRITES = ("Nothing was changed, and no request was sent. This version of the tool does not change or delete "
+             "an alert that is there: the server finds the alert for such a change with 'the id is, or starts "
+             "with, the text', so one request can change more alerts than the selected one, and the tool cannot "
+             "see or prevent that. No option enables it. Use --dry-run to see the selection.")
 SEND_FIELDS = ("resource", "event", "environment", "severity", "group", "value", "text", "origin", "type",
                "customer")
 
@@ -123,15 +135,12 @@ def build_parser():
             sub.add_argument("--expect-id", action="append", metavar="ID",
                              help="With --filter: a full id that the selection must have. Give each expected id. "
                                   "When the selection is not exactly this set, nothing is changed.")
-            sub.add_argument(ACCEPT, action="store_true", dest="accept_prefix_match",
-                             help="Needed for each change (not for --dry-run). The server finds the alert for a "
-                                  "change with 'the id is, or starts with, the text', and this tool cannot see how "
-                                  "many alerts the server changes. The tool first checks that the server finds "
-                                  "exactly one alert for the id; this option accepts the risk that is left.")
             sub.add_argument("--max-changes", type=int, default=DEFAULT_MAX_CHANGES,
                              help="Refuse, and change nothing, when more alerts are selected "
                                   f"(default {DEFAULT_MAX_CHANGES}).")
-            sub.add_argument("--dry-run", action="store_true", help="Show the selected alerts; change nothing.")
+            sub.add_argument("--dry-run", action="store_true",
+                             help="Show the selected alerts; change nothing. In this version a command that "
+                                  "changes an alert that is there works only with this option.")
             sub.add_argument("--no-readback", action="store_true",
                              help="Do not read each alert again after the change.")
             if "action" in spec:
@@ -170,14 +179,21 @@ def schema(parser):
         "environment": {ENV_ENDPOINT: "The API URL.", ENV_KEY: "The API key.",
                         ENV_KEY_FILE: f"A file with the API key, used when {ENV_KEY} is not set."},
         "output": "One JSON object on standard output: {ok, command, ...}. With ok false it has "
-                  "error {kind, http, message}. A change command gives changed, failed (each with outcome: "
-                  "not_done or unknown), uncertain, not_attempted and readback_failed; do not send a change "
-                  "again for an id in uncertain or readback_failed before you read that alert. For a command "
-                  "that changes data, the exit code does not tell if the change was made: 'outcome' does.",
+                  "error {kind, http, message}. For a command that changes data, the exit code and the HTTP "
+                  "status do not tell if the change was made. The error of a request that was sent has "
+                  "outcome 'unknown', also for 401, 403 and 404: read the data before you send the request "
+                  "again. See 'changes_of_alerts' for the commands that change an alert that is there.",
+        "changes_of_alerts": {
+            "enabled": EXACT_WRITES, "dry_run_works": True,
+            "commands": [spec["name"] for spec in COMMANDS if spec["kind"] == "each"],
+            "cause": "The change statements of the server find an alert by the start of its id, so one "
+                     "request can change more than the selected alert. With enabled false, these commands "
+                     "run only with --dry-run, and no option changes that."},
         "exit_codes": EXIT,
         "global_arguments": arguments(parser)[:2],
         "commands": [{"name": name, "help": sub.description,
                       "changes_data": bool(by_name.get(name, {}).get("changes")),
+                      "dry_run_only": by_name.get(name, {}).get("kind") == "each" and not EXACT_WRITES,
                       "method": by_name.get(name, {}).get("method"), "path": by_name.get(name, {}).get("path"),
                       "arguments": arguments(sub)} for name, sub in subs.items()],
     }
@@ -267,7 +283,6 @@ def run_list(client, spec, args):
         items, facts = client.whole(spec["path"], spec["key"], filters_of(args), limit=args.limit)
     if getattr(args, "ids_only", False):
         items = [item.get("id") for item in items]
-    facts = {name: value for name, value in facts.items() if name not in ("shrunk", "totals")}
     return dict(facts, items=items)
 
 
@@ -283,11 +298,10 @@ def run_send(client, spec, args):
     if args.dry_run:
         return {"dry_run": True, "request": {"method": "POST", "path": spec["path"], "body": body}}
     try:
-        status, answer = client.request("POST", spec["path"], body=body, not_done=spec["not_done"])
-    except Failure as failure:
-        if failure.outcome == "unknown":
-            failure.message += (" The alert can be stored. Read the alerts with this resource and event before "
-                                "you send it again.")
+        status, answer = client.request("POST", spec["path"], body=body)
+    except Failure as failure:  # The request was sent: the result is unknown for each status.
+        failure.message += (" The alert can be stored. Read the alerts with this resource and event before "
+                            "you send it again.")
         raise
     # 201 is a stored alert, and the answer must have its id. The server can also add a sent
     # alert to an alert that is there (a duplicate or a correlated event): the id is then the
@@ -371,29 +385,43 @@ def body_of(spec, args):
 def read_after(client, spec, alert_id, note_id=None):
     """The second read. Gives facts for the entry, or raises a Failure."""
     if spec["method"] == "DELETE":
-        rows, total = client.rows_for(alert_id)
-        if rows or total != 0:
-            raise Failure("unexpected", "The alert is still there after the delete.", 200)
+        rows, _, complete = client.rows_for(alert_id)
+        if rows:
+            raise Failure("unexpected", "The server still finds an alert for the id after the delete.", 200)
+        if not complete:
+            raise Failure("unexpected", "The read after the delete is not complete; it does not show that "
+                                        "the alert is gone.", 200)
         return {"gone": True}
     if note_id is not None:
         _, answer = client.request("GET", f"/alert/{alert_id}/notes")
         notes = answer.get("notes")
-        if not isinstance(notes, list) or note_id not in [n.get("id") for n in notes if isinstance(n, dict)]:
-            raise Failure("unexpected", "The notes of the alert do not have the new note.", 200)
+        if not isinstance(notes, list):
+            raise Failure("unexpected", "The answer has no list of notes.", 200)
+        mine = [n for n in notes if isinstance(n, dict) and n.get("id") == note_id]
+        if not mine:
+            # The server gives a limited count of notes, so a note that is not in the list can
+            # be stored. That is 'not confirmed' (null); it is not 'absent'.
+            return {"note_confirmed": None}
+        if parent_of(mine[0]) != alert_id:
+            raise Failure("unexpected", "The note is on another alert than the selected one.", 200)
         return {"note_confirmed": True}
     return {"status_after": client.exact_target(alert_id).get("status")}
+
+
+def parent_of(note):
+    """The id of the alert that a note is on, from the answer of the server."""
+    related = note.get("related")
+    return related.get("alert") if isinstance(related, dict) else None
 
 
 def change_one(client, spec, args, alert_id, body):
     """One change and its second read. A Failure here is before or in the change request."""
     client.exact_target(alert_id)  # Directly before the change: the server finds exactly this alert.
-    status, answer = client.request(spec["method"], path_of(spec, alert_id=alert_id), body=body,
-                                    not_done=spec["not_done"])
+    status, answer = client.request(spec["method"], path_of(spec, alert_id=alert_id), body=body)
     if status == 202:
-        # Accepted but stopped (the server found a forwarding loop). On an action route that
-        # can be after the change was stored.
-        raise Failure("rejected", str(answer.get("message") or "accepted, stopped"), 202,
-                      outcome="not_done" if 202 in spec["not_done"] else "unknown")
+        # Accepted but stopped (the server found a forwarding loop). That can be after the
+        # change was stored.
+        raise Failure("rejected", str(answer.get("message") or "accepted, stopped"), 202, outcome="unknown")
     if status != spec.get("done", 200) or answer.get("status") != "ok":
         raise Failure("unexpected", f"HTTP {status} without the status and the fields of a done change on this "
                                     "route.", status, outcome="unknown")
@@ -404,6 +432,10 @@ def change_one(client, spec, args, alert_id, body):
         if not isinstance(note_id, str) or not note_id or not isinstance(note, dict) or note.get("id") != note_id:
             raise Failure("unexpected", "HTTP 201 without the two equal ids of the new note. The note can be "
                                         "stored.", status, outcome="unknown")
+        if parent_of(note) != alert_id:
+            raise Failure("unexpected", "The answer does not say that the new note is on the selected alert. "
+                                        "The note can be stored, also on another alert.", status,
+                          outcome="unknown")
         entry["note_id"] = note_id
     if args.no_readback:
         return entry
@@ -421,16 +453,22 @@ def change_one(client, spec, args, alert_id, body):
 
 def look_again(client, alert_id):
     """For a change with an unknown result: what a read shows now. It is a help for the
-    caller, not a result of the change. Gives None when the read fails."""
+    caller, not a result of the change. Gives None when the read fails. 'found' is null when
+    the alert is not in the rows and the read is not complete: that does not show that the
+    alert is absent."""
     try:
-        rows, total = client.rows_for(alert_id)
+        rows, _, complete = client.rows_for(alert_id)
         mine = [row for row in rows if row.get("id") == alert_id]
-        return {"found": bool(mine), "status": mine[0].get("status") if mine else None}
+        if mine:
+            return {"found": True, "status": mine[0].get("status"), "complete": complete}
+        return {"found": False if complete else None, "status": None, "complete": complete}
     except Exception:
         return None
 
 
 def run_each(client, spec, args):
+    if not args.dry_run and not EXACT_WRITES:
+        raise Failure("usage", NO_WRITES)
     if spec.get("confirm") and not (args.yes or args.dry_run):
         raise Failure("usage", "A delete needs --yes (or --dry-run to see the selection).")
     ids = selected_ids(client, args)
@@ -439,20 +477,14 @@ def run_each(client, spec, args):
               "path": spec["path"], "body": body}}
     if args.dry_run:
         return dict(result, would_change=ids)
-    if not args.accept_prefix_match:
-        raise Failure("usage", f"Nothing was changed. A change needs {ACCEPT}: the server finds the alert for a "
-                               "change with 'the id is, or starts with, the text', and this tool cannot see how "
-                               "many alerts the server changes. The tool checks first that the server finds "
-                               f"exactly one alert for each id. Give {ACCEPT} to accept the risk that is left, "
-                               "or --dry-run to see the selection.")
-    result["accepted_prefix_match"] = True
     changed, failed, not_attempted = [], [], []
     for n, alert_id in enumerate(ids):
         stop = False
         try:
             changed.append(change_one(client, spec, args, alert_id, body))
         except Failure as failure:
-            # A Failure without an outcome is from the check before the change request.
+            # A Failure without an outcome is from the check in this tool before the change
+            # request: only that is 'not_done'.
             failed.append(dict(failure.as_dict(), id=alert_id, outcome=failure.outcome or "not_done"))
             if failed[-1]["outcome"] == "unknown" and not args.no_readback:
                 failed[-1]["now"] = look_again(client, alert_id)
@@ -476,7 +508,8 @@ def run_each(client, spec, args):
         result["exit_message"] = (
             f"Of {len(ids)} selected alerts: {len(changed)} changed, {len(failed) - len(uncertain)} not done, "
             f"{len(uncertain)} with an unknown result, {len(not_attempted)} not attempted; the second read "
-            f"failed for {len(unread)} changed alerts. Read an alert again before you send its change again.")
+            f"failed for {len(unread)} changed alerts. Read an alert again before you send its change again; "
+            "an HTTP status does not tell if a change was stored.")
     return result
 
 

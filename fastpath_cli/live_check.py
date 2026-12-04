@@ -4,7 +4,7 @@ Use it only on a lab that you can throw away, with a database that has no other 
 
     FASTPATH_ENDPOINT=http://127.0.0.1:8080 FASTPATH_KEY=... python -B live_check.py --disposable-lab
 
-Scopes of the key: read:alerts, write:alerts and delete:alerts, and for the list steps
+Scopes of the key: read:alerts and write:alerts (for the sends), and for the list steps
 read:heartbeats and read:blackouts. The step for the management status is optional and needs
 read:management. An admin key has each of them.
 
@@ -18,24 +18,27 @@ What the check does, and what it does not do:
   (a correlated event), the alert keeps its id, gets the new values and a count of 0, but the
   id of the last receipt is another one. An id that does not pass is in 'unverified_ids' of
   the report and is never changed and never deleted.
-- It stops before the changes when the three fixtures are not the complete set that the
+- It stops before the next steps when the three fixtures are not the complete set that the
   server gives for the three resource names.
-- Each change selects the fixtures by their exact ids. The one change by a filter gives the
-  three fixture ids with --expect-id, so the tool compares the selection with them in the
-  same call and changes nothing when another alert is selected.
-- Each change has --accept-prefix-match (see the README of the tool). This check gives it
-  only because --disposable-lab says that the database has no other data.
-- The cleanup deletes only the verified ids, one read after each delete. It runs also after a
-  failed step, and the report tells which ids were deleted and which are left.
-- After the cleanup it reads the three resource names one more time. The check passes only
-  when that list is complete and empty (with --keep: exactly the fixtures). A fixture that is
-  still there goes to 'residual'. An alert that is not a fixture (for example from a send
-  whose answer was lost) is in 'unowned_ids'; it is not deleted. A list that cannot be read
-  makes the check fail.
+- It sends no change of an alert that is there, makes no note and deletes nothing: this
+  version of the tool refuses each such change (see EXACT_WRITES in fastpath_cli/cli.py). The
+  check proves the refusal: each change command without --dry-run must give a usage error,
+  and the three fixtures must have the same status, tags and notes after it. The selection
+  rules are checked with --dry-run.
+- So there is no cleanup. The three alerts STAY on the server; that is by design, and it is
+  the cause that the lab must be one that you throw away. They have a timeout of one hour;
+  the server sets them to 'expired', and later deletes them, only when its housekeeping route
+  runs. The report has them in 'retained_ids'.
+- At the end it reads the three resource names one more time. The check passes only when
+  that list is complete (a total that is a number and is the count of the items, not cut, not
+  changed during the read) and has exactly the fixtures. A fixture that is not in the list is
+  in 'missing_ids'. An alert that is not a fixture (for example from a send whose answer was
+  lost) is in 'unowned_ids'. A list that is not complete makes the check fail, and the three
+  lists are then null: nothing is known.
 - Each output of the tool is searched for the key. That is possible only when the key is in
   FASTPATH_KEY; with a key file the report says 'real_key_checked': false and the check fails.
 - The report is printed in each case. It has no key and no endpoint. The exit code is 0 only
-  when each needed step passed, the cleanup is complete and no key was seen in an output.
+  when each needed step passed and no key was seen in an output.
 """
 import argparse
 import json
@@ -47,8 +50,6 @@ import uuid
 
 HERE = pathlib.Path(__file__).resolve().parent
 EVENT = "LabCliCheck"
-ACCEPT = "--accept-prefix-match"
-
 
 class Stop(Exception):
     """A guard failed: no more writes."""
@@ -92,9 +93,6 @@ class Check:
         found = answer.get("alert")
         return found if code == 0 and isinstance(found, dict) else {}
 
-    def status_of(self, alert_id):
-        return self.alert(alert_id).get("status")
-
 
 def by_resource(names):
     return [x for name in names for x in ("-f", "resource=" + name)]
@@ -104,12 +102,17 @@ def expect(ids):
     return [x for i in ids for x in ("--expect-id", i)]
 
 
-def one(alert_id):
-    return ("--id", alert_id, "--max-changes", "1", ACCEPT)
-
-
-def changed_ids(answer):
-    return sorted(c.get("id") for c in answer.get("changed", []) if isinstance(c, dict))
+def complete_list(code, answer):
+    """The ids of a list answer of the tool, or None when the answer is not a complete list:
+    each item is a text, the list is not cut and did not change during the read, and the
+    total of each page is a number that is the count of the items."""
+    items, totals = answer.get("items"), answer.get("totals")
+    good = (code == 0 and isinstance(items, list) and all(isinstance(i, str) for i in items)
+            and answer.get("truncated") is False and answer.get("shrunk") is False
+            and answer.get("returned") == len(items) and isinstance(totals, list) and bool(totals)
+            and all(isinstance(n, int) and not isinstance(n, bool) and n == len(items)
+                    for n in totals + [answer.get("total")]))
+    return items if good else None
 
 
 def reads(check, names, ids, marker):
@@ -147,58 +150,60 @@ def reads(check, names, ids, marker):
                exit=code)
 
 
-def changes(check, names, ids, marker):
-    all_open = lambda: all(check.status_of(i) == "open" for i in ids)  # noqa: E731
-    code, answer = check.call("ack", "--id", ids[0][:8], "--dry-run")  # a dry run: no alert can change
-    check.step("a short id is refused for a change", code == 2 and all_open(), exit=code)
+def state(check, ids):
+    """What a change would change: the status, the tags and the notes of each fixture."""
+    out = []
+    for alert_id in ids:
+        found = check.alert(alert_id)
+        code, answer = check.call("notes", alert_id)
+        notes = (answer.get("data") or {}).get("notes") if code == 0 else None
+        out.append((found.get("status"), sorted(found.get("tags") or []), notes))
+    return out
+
+
+def refusals(check, names, ids, marker):
+    """No step here sends a change of an alert that is there. The one write is a second send."""
+    before = state(check, ids)
+    check.guard("the fixtures are open and have no note", before == [("open", [marker], [])] * 3)
+    same = lambda: state(check, ids) == before  # noqa: E731
+    code, answer = check.call("schema")
+    facts = (answer.get("schema") or {}).get("changes_of_alerts") or {}
+    check.guard("the tool says that it sends no change of an alert", code == 0 and facts.get("enabled") is False,
+                exit=code)
+    refused = {}
+    for argv in (("ack", "--id", ids[0]), ("unack", "--id", ids[0]), ("shelve", "--id", ids[1]),
+                 ("unshelve", "--id", ids[1]), ("close", *by_resource(names), *expect(ids)),
+                 ("action", "--name", "ack", "--id", ids[0]), ("note", "--id", ids[0], "--text", "note " + marker),
+                 ("tag", "--id", ids[2], "--tag", marker + "_extra"), ("untag", "--id", ids[2], "--tag", marker),
+                 ("delete", "--id", ids[2], "--yes")):
+        code, answer = check.call(*argv)
+        refused[argv[0]] = code == 2 and (answer.get("error") or {}).get("kind") == "usage"
+    check.step("each change of an alert is refused, and the fixtures are the same", all(refused.values())
+               and same(), not_refused=sorted(name for name, good in refused.items() if not good))
+    code, answer = check.call("ack", "--id", ids[0][:8], "--dry-run")
+    check.step("a short id is refused for a change", code == 2, exit=code)
     code, answer = check.call("close", *by_resource(names), "--max-changes", "2", "--dry-run")
-    check.step("the limit of changes refuses", code == 2 and all_open(), exit=code)
-    code, answer = check.call("close", "--id", ids[0], "--max-changes", "1")
-    check.step("a change without " + ACCEPT + " is refused", code == 2 and all_open(), exit=code)
+    check.step("the limit of changes refuses", code == 2, exit=code)
     code, answer = check.call("close", *by_resource(names[:2]), *expect(ids), "--max-changes", "3", "--dry-run")
-    check.step("a selection that is not the expected set is refused", code == 10 and all_open(), exit=code)
+    check.step("a selection that is not the expected set is refused", code == 10, exit=code)
     code, answer = check.call("close", "-f", "id=", "--dry-run")
     check.step("an empty id filter is refused", code == 2, exit=code)
-    code, answer = check.call("ack", *one(ids[0]), "--text", "live check", "--action-timeout", "600")
-    check.step("ack", code == 0 and changed_ids(answer) == [ids[0]]
-               and answer["changed"][0].get("status_after") == "ack" and check.status_of(ids[0]) == "ack", exit=code)
-    code, answer = check.call("unack", *one(ids[0]))
-    check.step("unack", code == 0 and check.status_of(ids[0]) == "open", exit=code)
-    code, answer = check.call("shelve", *one(ids[1]))
-    check.step("shelve", code == 0 and check.status_of(ids[1]) == "shelved", exit=code)
-    code, answer = check.call("unshelve", *one(ids[1]))
-    check.step("unshelve", code == 0 and check.status_of(ids[1]) == "open", exit=code)
-    code, answer = check.call("note", *one(ids[0]), "--text", "note " + marker)
-    noted = code == 0 and bool(answer.get("changed")) and answer["changed"][0].get("note_confirmed") is True
-    code, answer = check.call("notes", ids[0])
-    notes = (answer.get("data") or {}).get("notes") or []
-    check.step("note and notes", noted and "note " + marker in [n.get("text") for n in notes], exit=code)
-    extra = marker + "_extra"
-    code, answer = check.call("tag", *one(ids[2]), "--tag", extra)
-    check.step("tag", code == 0 and extra in check.alert(ids[2]).get("tags", []), exit=code)
-    code, answer = check.call("untag", *one(ids[2]), "--tag", extra)
-    tags = check.alert(ids[2]).get("tags")
-    check.step("untag", code == 0 and isinstance(tags, list) and extra not in tags and marker in tags, exit=code)
+    code, answer = check.call("close", *by_resource(names), *expect(ids), "--max-changes", "3", "--dry-run")
+    check.step("a dry run gives exactly the fixtures", code == 0
+               and sorted(answer.get("would_change", [])) == sorted(ids), exit=code)
     code, answer = check.call("history", *by_resource(names), "--limit", "200")
-    check.step("history has the actions", code == 0 and {"ack", "unack", "shelve", "unshelve"} <=
-               {h.get("type") for h in answer.get("items", [])}, exit=code, entries=answer.get("returned"))
+    check.step("history", code == 0 and isinstance(answer.get("items"), list), exit=code,
+               entries=answer.get("returned"))
     # A second send of the same alert makes a duplicate: the alert keeps its id and gets a new
-    # id of the last receipt. That id must be refused for a change.
+    # id of the last receipt. That id must be refused as the target of a change (a dry run).
     code, answer = check.call(*send_arguments(names[2], marker))
     after = check.alert(ids[2])
     receipt = after.get("lastReceiveId")
     check.guard("a second send is a duplicate of the fixture", code == 0 and answer.get("id") == ids[2]
                 and after.get("duplicateCount") == 1 and isinstance(receipt, str) and receipt != ids[2], exit=code)
-    code, answer = check.call("ack", *one(receipt))
-    check.step("the id of a last receipt is refused for a change", code == 10 and all_open(), exit=code)
-    # The change by a filter. The tool compares the selection with the fixture ids in the same
-    # call (--expect-id), first in a dry run.
-    code, answer = check.call("close", *by_resource(names), *expect(ids), "--max-changes", "3", "--dry-run")
-    check.guard("dry run gives exactly the fixtures and changes nothing", code == 0
-                and sorted(answer.get("would_change", [])) == sorted(ids) and all_open(), exit=code)
-    code, answer = check.call("close", *by_resource(names), *expect(ids), "--max-changes", "3", ACCEPT)
-    check.step("close by a filter", code == 0 and changed_ids(answer) == sorted(ids)
-               and all(check.status_of(i) == "closed" for i in ids), exit=code)
+    code, answer = check.call("ack", "--id", receipt, "--dry-run")
+    check.step("the id of a last receipt is refused for a change", code == 10, exit=code)
+    check.step("the fixtures are the same at the end", same())
 
 
 def send_arguments(name, marker):
@@ -227,33 +232,14 @@ def fixtures(check, names, marker, owned, unverified):
         unverified.remove(sent)
         owned.append(sent)
     code, answer = check.call("alerts", *by_resource(names), "--ids-only")
-    check.guard("the fixtures are the complete set for the three names", code == 0 and len(set(owned)) == 3
-                and sorted(answer.get("items", [])) == sorted(owned) and answer.get("total") == 3, exit=code)
-
-
-def cleanup(check, owned):
-    """Deletes only the verified ids. Gives the facts for the report; it does not raise."""
-    facts = {"attempted": True, "deleted": [], "residual": list(owned), "error": None}
-    try:
-        for alert_id in owned:
-            code, answer = check.call("delete", *one(alert_id), "--yes")
-            gone = code == 0 and [c.get("id") for c in answer.get("changed", []) if c.get("gone")] == [alert_id]
-            if not gone:  # A second look: the delete can be done although its answer was lost.
-                code, answer = check.call("alert", alert_id)
-                gone = code == 5
-            if gone:
-                facts["deleted"].append(alert_id)
-                facts["residual"].remove(alert_id)
-    except Exception as error:  # The report must be printed.
-        facts["error"] = type(error).__name__
-    return facts
+    check.guard("the fixtures are the complete set for the three names", len(set(owned)) == 3
+                and sorted(complete_list(code, answer) or []) == sorted(owned), exit=code)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--disposable-lab", action="store_true",
                         help="Confirm that the server is a lab with a database that has no other data.")
-    parser.add_argument("--keep", action="store_true", help="Do not delete the alerts at the end.")
     args = parser.parse_args()
     if not args.disposable_lab:
         parser.error("This check writes alerts. Give --disposable-lab to confirm that the server is a lab.")
@@ -265,37 +251,28 @@ def main():
         check.guard("config", code == 0 and isinstance(answer.get("data"), dict), exit=code)
         fixtures(check, names, marker, owned, unverified)
         reads(check, names, owned, marker)
-        changes(check, names, owned, marker)
+        refusals(check, names, owned, marker)
     except Stop as stop:
         stopped = str(stop)
-    except Exception as error:  # The report must be printed and the cleanup must run.
+    except Exception as error:  # The report must be printed.
         stopped = "fault in the check: " + type(error).__name__
         check.step("the check itself", False, error=type(error).__name__)
-    done = cleanup(check, owned) if owned and not args.keep else \
-        {"attempted": False, "deleted": [], "residual": list(owned), "error": None}
     code, answer = check.call("alerts", *by_resource(names), "--ids-only")
-    left = answer.get("items")
-    if not (code == 0 and isinstance(left, list) and answer.get("truncated") is False
-            and all(isinstance(i, str) for i in left)):
-        left = None  # The list cannot be read: nothing is known about what is there.
+    left = complete_list(code, answer)  # None: the list is not complete, and nothing is known.
+    retained = None if left is None else sorted(i for i in owned if i in left)
+    missing = None if left is None else sorted(i for i in owned if i not in left)
     unowned = None if left is None else sorted(i for i in left if i not in owned)
-    if left is not None and not args.keep:
-        for alert_id in [i for i in owned if i in left]:  # It is there, also when the delete said 'gone'.
-            if alert_id not in done["residual"]:
-                done["residual"].append(alert_id)
-            if alert_id in done["deleted"]:
-                done["deleted"].remove(alert_id)
-    wanted = sorted(owned) if args.keep else []
-    check.step("the last list of the three names is complete and has no alert that must not be there",
-               left is not None and sorted(left) == wanted, exit=code, readable=left is not None)
+    check.step("the last list of the three names is complete and has exactly the fixtures",
+               left is not None and sorted(left) == sorted(owned), exit=code, readable=left is not None,
+               total=answer.get("total"), returned=answer.get("returned"))
     check.step("the key is in no output", bool(check.secrets) and not check.key_seen,
                real_key_checked=bool(check.secrets))
-    if not args.keep:
-        check.step("the cleanup is complete", not done["residual"] and not unverified and not done["error"])
     needed = [s for s in check.steps if s.get("required", True)]
     report = {"tool": "fastpath-cli live check", "marker": marker, "stopped_at": stopped,
-              "fixture_ids": owned, "unverified_ids": unverified, "unowned_ids": unowned,
-              "last_list": left, "cleanup": done,
+              "fixture_ids": owned, "unverified_ids": unverified, "retained_ids": retained,
+              "missing_ids": missing, "unowned_ids": unowned, "last_list": left,
+              "cleanup": {"attempted": False, "cause": "this version of the tool deletes nothing; the alerts "
+                                                       "of the run stay on the lab"},
               "real_key_checked": bool(check.secrets),
               "passed": sum(s["passed"] for s in needed), "failed": sum(not s["passed"] for s in needed),
               "optional_failed": [s["step"] for s in check.steps if not s.get("required", True) and not s["passed"]],
