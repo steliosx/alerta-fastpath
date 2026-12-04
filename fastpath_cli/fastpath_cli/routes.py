@@ -2,8 +2,23 @@
 
 Each command names the one route that it calls. A command of the kind 'each' calls its route
 one time for each selected alert. 'paged': False is a list that the server gives in one answer.
+'has_more': False is a paged list whose answer has no 'more'.
 'done' is the HTTP status of a change that was made (200 when the key is absent).
+'not_done' has the HTTP statuses that the route gives only before it changes data; with
+another failure status the result of the change is unknown. The statuses come from the
+handlers in alerta/views/alerts.py:
+- action: the plugins before and after the change and the change are in one block, so 400,
+  409 and 202 can come after the change. Only 401 and 403 (the check of the key) and 404 (the
+  lookup) come before it.
+- note, delete: the plugins run before the change only, so each 4xx (and the 202 of note) is
+  before it.
+- tag, untag: no plugin; each 4xx is before the change.
+- send: a plugin can refuse after the alert is stored, so only 401 is before it.
+This reads the status only. A plugin that gives 401, 403 or 404 after a change is not covered.
 """
+
+ANY_4XX = tuple(range(400, 500))
+ACTION_NOT_DONE = (401, 403, 404)
 
 FILTERS = "Filters as KEY=VALUE (for example status=open, severity=major, environment=Production)."
 
@@ -24,7 +39,7 @@ COMMANDS = [
     {"name": "alerts", "kind": "list", "method": "GET", "path": "/alerts", "key": "alerts", "filters": True,
      "help": "The alerts that match. Reads each page, up to --limit."},
     {"name": "history", "kind": "list", "method": "GET", "path": "/alerts/history", "key": "history",
-     "filters": True, "help": "The history entries of the alerts that match."},
+     "has_more": False, "filters": True, "help": "The history entries of the alerts that match."},
     {"name": "environments", "kind": "list", "method": "GET", "path": "/environments", "key": "environments",
      "filters": True, "help": "The environments with their counts."},
     {"name": "services", "kind": "list", "paged": False, "method": "GET", "path": "/services", "key": "services",
@@ -38,27 +53,30 @@ COMMANDS = [
     {"name": "blackouts", "kind": "list", "method": "GET", "path": "/blackouts", "key": "blackouts",
      "filters": True, "help": "The blackouts."},
     {"name": "send", "kind": "send", "method": "POST", "path": "/alert", "changes": True,
+     "not_done": (401,),
      "help": "Send one alert."},
     {"name": "ack", "kind": "each", "method": "PUT", "path": "/alert/<alert_id>/action", "changes": True,
-     "action": "ack", "help": "Acknowledge the selected alerts."},
+     "not_done": ACTION_NOT_DONE, "action": "ack", "help": "Acknowledge the selected alerts."},
     {"name": "unack", "kind": "each", "method": "PUT", "path": "/alert/<alert_id>/action", "changes": True,
-     "action": "unack", "help": "Remove the acknowledgement of the selected alerts."},
+     "not_done": ACTION_NOT_DONE, "action": "unack", "help": "Remove the acknowledgement of the selected alerts."},
     {"name": "shelve", "kind": "each", "method": "PUT", "path": "/alert/<alert_id>/action", "changes": True,
-     "action": "shelve", "help": "Shelve the selected alerts."},
+     "not_done": ACTION_NOT_DONE, "action": "shelve", "help": "Shelve the selected alerts."},
     {"name": "unshelve", "kind": "each", "method": "PUT", "path": "/alert/<alert_id>/action", "changes": True,
-     "action": "unshelve", "help": "Unshelve the selected alerts."},
+     "not_done": ACTION_NOT_DONE, "action": "unshelve", "help": "Unshelve the selected alerts."},
     {"name": "close", "kind": "each", "method": "PUT", "path": "/alert/<alert_id>/action", "changes": True,
-     "action": "close", "help": "Close the selected alerts."},
+     "not_done": ACTION_NOT_DONE, "action": "close", "help": "Close the selected alerts."},
     {"name": "action", "kind": "each", "method": "PUT", "path": "/alert/<alert_id>/action", "changes": True,
-     "action": None, "help": "Do a named action (also a custom one) on the selected alerts."},
+     "not_done": ACTION_NOT_DONE, "action": None,
+     "help": "Do a named action (also a custom one) on the selected alerts."},
     {"name": "note", "kind": "each", "method": "PUT", "path": "/alert/<alert_id>/note", "changes": True,
-     "body": "note", "done": 201, "help": "Add a note to the selected alerts."},
+     "body": "note", "done": 201, "not_done": ANY_4XX + (202,),
+     "help": "Add a note to the selected alerts."},
     {"name": "tag", "kind": "each", "method": "PUT", "path": "/alert/<alert_id>/tag", "changes": True,
-     "body": "tags", "help": "Add tags to the selected alerts."},
+     "not_done": ANY_4XX, "body": "tags", "help": "Add tags to the selected alerts."},
     {"name": "untag", "kind": "each", "method": "PUT", "path": "/alert/<alert_id>/untag", "changes": True,
-     "body": "tags", "help": "Remove tags from the selected alerts."},
+     "not_done": ANY_4XX, "body": "tags", "help": "Remove tags from the selected alerts."},
     {"name": "delete", "kind": "each", "method": "DELETE", "path": "/alert/<alert_id>", "changes": True,
-     "confirm": True, "help": "Delete the selected alerts. Needs --yes."},
+     "not_done": ANY_4XX, "confirm": True, "help": "Delete the selected alerts. Needs --yes."},
 ]
 
 # Routes of the server that this version has no command for, each with the cause.

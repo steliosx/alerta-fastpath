@@ -25,9 +25,9 @@ export FASTPATH_KEY=...            # or FASTPATH_KEY_FILE=/path/to/file
 python -m fastpath_cli schema                       # each command, its arguments, the exit codes
 python -m fastpath_cli alerts -f status=open -f severity=major --limit 200
 python -m fastpath_cli alert <full id>
-python -m fastpath_cli ack --id <full id> --text "seen" --action-timeout 3600
 python -m fastpath_cli close -f resource=web01 --dry-run
-python -m fastpath_cli note --id <full id> --text "restarted the service"
+python -m fastpath_cli ack --id <full id> --text "seen" --action-timeout 3600 --accept-prefix-match
+python -m fastpath_cli note --id <full id> --text "restarted the service" --accept-prefix-match
 ```
 
 Run it from this folder, or install the folder (`pip install .`) to get the command
@@ -49,35 +49,63 @@ the server source.
 
 Each refusal in this list comes before the first change.
 
-- Select the alerts with `--id` (one or more) or with `--filter` / `--query`. An empty
-  selection is refused.
-- `--id` must be the full id of the alert. The tool reads each id first. The server also
-  accepts the start of an id, and the id of the last receipt of a duplicate, and then gives
-  the alert that matches; the tool refuses those, so one alert cannot get a change two times
-  under two ids.
+- **Each change needs `--accept-prefix-match`** (a dry run does not). The cause is in the
+  server: its statements that change or delete one alert find the alert with "the id is the
+  text, or the id starts with the text". An alert id is a text, so a second alert whose id
+  starts with the full id of the first one would get the same change, and the answer of the
+  server does not tell how many alerts it changed. The tool does its own check directly
+  before each change request: the server must find exactly one alert for the id, and its id
+  must be that same text. That check has limits: it sees only the alerts that the key can
+  see, and an alert can come between the check and the change. The option says that you
+  accept that. The output then has `accepted_prefix_match: true`. When the server gets a
+  change statement with the exact id, this option can go.
+- Select the alerts with `--id` (one or more) or with `--filter`. An empty selection is
+  refused. `--query` does not select alerts for a change: the parser of the server can accept
+  the start of a query text and ignore the rest.
+- `--id` must be the full id of the alert. The start of an id and the id of the last receipt
+  of a duplicate are refused, so one alert cannot get a change two times under two ids.
 - A filter for a change can use only these names: `resource`, `event`, `environment`,
-  `severity`, `status`, `service`, `group`, `value`, `text`, `tag`, `origin`, `type`,
-  `customer` (each also with `!` at the end) and `attributes.KEY`. Each filter needs a value.
-  The server ignores other names (`limit`, `page`, `sort-by` and more, also in the forms
-  `limit!` or `page.x`) and reads `id`, `from-date` and `to-date` apart from the filters; an
-  ignored name or an empty `id` selects each alert. For a read, the names of the paging and
-  of the key are refused and the other names go to the server.
+  `severity`, `status`, `group`, `value`, `text`, `origin`, `customer` (each also with `!` at
+  the end), `service`, and `attributes.KEY` (one time for each key). Each filter needs a value,
+  and the value is compared as it is: a value that starts with `~` (a pattern) is refused.
+  Not in the list, with the cause:
+  - `limit`, `page`, `sort-by` and more, also in the forms `limit!` or `page.x`: the server
+    ignores them, and then each alert is selected;
+  - `id`, `from-date`, `to-date`: the server reads them apart from the filters, and an empty
+    or wrong value selects each alert;
+  - `tag`, `type`, `service!`: the PostgreSQL backend compares them with a wrong type or a
+    wrong column today.
+  For a read, the names of the paging and of the key are refused and the other names go to
+  the server.
+- `--expect-id` (with `--filter`, one for each id): the selection must be exactly this set of
+  ids, or nothing is changed. Use it to do a change that you saw in a dry run: the two
+  selections are then compared in the one call that does the change.
 - When more than `--max-changes` alerts are selected (default 100), the tool changes nothing.
-  It uses the total of the server and the ids of the pages. When they do not agree (a page was
-  gone, an alert came two times, the count is not the total), the tool changes nothing.
+  It uses the total of each page that it reads and the ids of the pages. When they do not
+  agree (two pages give two totals, a page was gone, an alert came two times, the count is
+  not the total), the tool changes nothing.
 - The tool sends one request for each alert, one time. The result has these lists:
-  `changed` (done), `failed` (each with `outcome`: `not_done` when the server refused it,
-  `unknown` when the request was sent and the answer does not tell), `uncertain` (the ids
-  with an unknown outcome), `not_attempted` (the tool stopped before them, after a network
-  failure) and `readback_failed`.
-- After a change the tool reads the alert again and gives `status_after` (`--no-readback`
-  stops that). When that read fails, the alert stays in `changed` with a `readback_error`,
-  and the exit code is 10.
+  `changed` (done), `failed`, `uncertain`, `not_attempted` (the tool stopped before them,
+  after a network failure) and `readback_failed`.
+- Each entry in `failed` has an `outcome`. `not_done`: the answer shows that the server
+  refused before the change. `unknown`: the request was sent and the answer does not tell.
+  For `ack`, `unack`, `shelve`, `unshelve`, `close` and `action`, only HTTP 401, 403 and 404
+  are `not_done`: the server stores the action and then runs plugins, and a plugin can then
+  give the same 400, 409 or 202 as before the action was stored. For `note`, `tag`, `untag`
+  and `delete`, each HTTP 4xx is `not_done`. An entry with an unknown outcome has `now`: what
+  a read shows after the failure (`found`, `status`). It is a help for you, not a result.
+- After a change the tool reads again (`--no-readback` stops that): the status of the alert
+  (`status_after`), for a note that the notes of the alert have the id of the new note
+  (`note_confirmed`), for a delete that the server finds no alert for the id (`gone`). When
+  that read fails, the alert stays in `changed` with a `readback_error`, and the exit code
+  is 10.
 - Read an alert again before you send a change again for an id in `uncertain` or
-  `readback_failed`. A failed `send` has `error.outcome` in the same way.
-- `send`: HTTP 201 is a stored alert and must have an id. The server can add the sent alert
-  to an alert that is there (a duplicate or a correlated event); the id is then the id of that
-  alert. HTTP 202 is accepted and not stored.
+  `readback_failed`.
+- `send`: HTTP 201 is a stored alert and must have an id (`stored: true`). The server can add
+  the sent alert to an alert that is there (a duplicate or a correlated event); the id is then
+  the id of that alert. HTTP 202 is, as a rule, an alert that was not stored (a blackout),
+  but a plugin can give it after the alert was stored, so `stored` is then `null`. A failed
+  send has `error.outcome`; only HTTP 401 is `not_done`.
 - A redirect is not followed, so the key goes only to the endpoint that you gave.
 - A read is tried a second time after a network error or a 502, 503 or 504. A change is sent
   one time only.
@@ -97,12 +125,18 @@ Each refusal in this list comes before the first change.
 | 9 | partial | Some of the selected alerts changed and some failed. |
 | 10 | unexpected | The answer was not what the API promises. |
 
+For a command that changes data, the exit code does not tell if the change was made. A code
+6 or 7 can come after the server stored the change. Read `outcome` (in `error` for `send`,
+in each entry of `failed` for the other commands) before you send a change again.
+
 ## Limits
 
 - Bulk routes of the server (`/_bulk/...`) are not used; they need a task queue on the server.
 - A list can change while the tool reads its pages. An alert can then be in two pages or in
   none. A change command refuses such a selection; a read command gives what it got.
 - `services`, `groups` and `tags` come from the server in one answer; they have no page size.
+- `history` has no total from the server. The tool reads one entry more than `--limit` to
+  know if the list is cut.
 - The tag filter (`tag=`) of the PostgreSQL backend does not do a membership test for one tag
   today. That is a fault of the server, not of this tool; `live_check.py` records what the
   server does. A selection by `resource` does not have this problem.
@@ -116,7 +150,8 @@ Each refusal in this list comes before the first change.
   small server on the loopback interface; they are not proof against a real server.
 - Live, only on a lab that you can throw away, with a database that has no other data:
   `python -B live_check.py --disposable-lab`. It first reads that its three random
-  `lab_cli_` names are free, sends three alerts, accepts an id as its own only after a read,
-  changes only those ids, and deletes only those ids. The start of the file has the full rules
+  `lab_cli_` names are free, sends three alerts, accepts an id as its own only after a read
+  (the alert must have its own id as the id of the last receipt), changes only those ids,
+  deletes only those ids, and reads at the end that the three names have no alert. The start of the file has the full rules
   and the scopes of the key. The offline tests run this script against the loopback server;
   that shows that the script runs, not that the tool works with a real server.

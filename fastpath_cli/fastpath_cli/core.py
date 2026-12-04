@@ -35,8 +35,9 @@ class Failure(Exception):
     def __init__(self, kind, message, http=None, outcome=None):
         super().__init__(message)
         self.kind, self.message, self.http = kind, message, http
-        # For a request that can change data: 'not_done' (the server refused it) or 'unknown'
-        # (the request was sent, and the answer does not tell if the change was made).
+        # For a request that can change data: 'not_done' (the answer shows that the server
+        # refused it before the change) or 'unknown' (the request was sent, and the answer
+        # does not tell if the change was made).
         self.outcome = outcome
 
     def as_dict(self):
@@ -94,16 +95,18 @@ class Client:
     def __repr__(self):
         return f"Client({self.endpoint!r})"
 
-    def request(self, method, path, query=None, body=None):
+    def request(self, method, path, query=None, body=None, not_done=()):
         """One request. Gives (HTTP status, JSON object). A GET is tried a second time after
         a network error or a 502, 503 or 504; a request that can change data is sent one time.
-        A Failure of a request that can change data has an 'outcome'."""
+
+        A Failure of a request that can change data has an 'outcome'. It is 'unknown', but
+        'not_done' for an HTTP status in 'not_done': the caller names the statuses that the
+        route gives only before it changes data."""
         try:
             return self._request(method, path, query, body)
         except Failure as failure:
             if method != "GET":
-                refused = failure.http is not None and 400 <= failure.http < 500
-                failure.outcome = "not_done" if refused else "unknown"
+                failure.outcome = "not_done" if failure.http in not_done else "unknown"
             raise
 
     def _request(self, method, path, query, body):
@@ -162,18 +165,23 @@ class Client:
             raise Failure("unexpected", f"HTTP {status} without a JSON object.", status)
         return answer
 
-    def pages(self, path, key, query=None, limit=None, page_size=500):
+    def pages(self, path, key, query=None, limit=None, page_size=500, has_more=True):
         """All items of a paged list, in the order of the server.
 
         Gives (items, facts). The loop stops when the server says that there is no more, or
         when 'limit' items are read; 'truncated' is then true if the server has more.
-        'shrunk' is true when a page was gone because the list became shorter during the read.
+        'totals' has the total of each page that was read. 'shrunk' is true when a page was
+        gone because the list became shorter during the read.
+
+        has_more=False is a list whose answer has no 'more' and no total of the list
+        (history). It is read until a page is not full or until one item more than 'limit'
+        is there, so that 'truncated' comes from an item that was seen.
         """
         query = list(query or [])
-        items, page, total, more, shrunk = [], 1, None, False, False
+        items, page, totals, more, shrunk = [], 1, [], False, False
+        # The page size is the same for each page: another size would shift the pages.
+        size = page_size if limit is None else min(page_size, limit if has_more else limit + 1)
         while True:
-            # The page size is the same for each page: another size would shift the pages.
-            size = page_size if limit is None else min(page_size, limit)
             try:
                 _, answer = self.request("GET", path, query + [("page", page), ("page-size", size)])
             except Failure as failure:
@@ -185,21 +193,25 @@ class Client:
             if not isinstance(got, list):
                 raise Failure("unexpected", f"The answer of {path} has no list '{key}'.")
             items += got
-            if "more" in answer:
-                total, more = answer.get("total", total), bool(answer["more"])
+            if has_more:
+                if "more" not in answer:
+                    raise Failure("unexpected", f"The answer of {path} has no 'more'.")
+                totals.append(answer.get("total"))
+                more = bool(answer["more"])
             else:
-                # A list without 'more' (history): a full page can have a next page, and
-                # 'total' is only the count of this page.
-                total, more = None, len(got) == size
-            if limit is not None and len(items) >= limit:
-                items = items[:limit]
-                more = more or (isinstance(total, int) and total > len(items))
+                more = len(got) == size  # A full page can have a next page.
+            if limit is not None and (len(items) >= limit if has_more else len(items) > limit):
                 break
             if not more or not got:
                 break
             page += 1
+        total = totals[-1] if totals else None
+        if limit is not None and len(items) > limit:  # Items that were seen and are not given.
+            items, more = items[:limit], True
+        if isinstance(total, int) and total > len(items):
+            more = True
         return items, {"returned": len(items), "total": total, "truncated": bool(more), "pages_read": page,
-                       "shrunk": shrunk}
+                       "shrunk": shrunk, "totals": totals}
 
     def whole(self, path, key, query=None, limit=None):
         """A list that the server gives in one answer, without pages (services, groups, tags).
@@ -210,17 +222,45 @@ class Client:
             raise Failure("unexpected", f"The answer of {path} has no list '{key}'.")
         items = got if limit is None else got[:limit]
         return items, {"returned": len(items), "total": len(got), "truncated": len(items) < len(got),
-                       "pages_read": 1, "shrunk": False}
+                       "pages_read": 1, "shrunk": False, "totals": [len(got)]}
 
     def alert(self, alert_id):
         """One alert. The server also accepts the start of an id, and the id of the last
-        receipt of a duplicate, and then gives the alert that matches. The answer is accepted
-        only when its id starts with the requested text; for a full id that is: the same id."""
+        receipt of a duplicate, and then gives the alert that matches. For a full id the
+        answer is accepted only when its id is that same text; for the start of an id, when
+        its id starts with it."""
         _, answer = self.request("GET", "/alert/" + urllib.parse.quote(alert_id, safe=""))
         alert = answer.get("alert")
-        if not isinstance(alert, dict) or not str(alert.get("id", "")).startswith(alert_id.lower()):
-            other = alert.get("id") if isinstance(alert, dict) and is_full_id(alert.get("id")) else None
+        got = alert.get("id") if isinstance(alert, dict) else None
+        wanted = alert_id.lower()
+        if not isinstance(got, str) or (got != wanted if is_full_id(wanted) else not got.startswith(wanted)):
             raise Failure("unexpected", "The server gave another alert than the requested one"
-                          + (f": {other}. The requested text is not the id of that alert (it can be the id "
-                             "of its last receipt). Use the id of the alert." if other else "."))
+                          + (f": {got}. The requested text is not the id of that alert (it can be the id "
+                             "of its last receipt). Use the id of the alert." if is_full_id(got) else "."))
         return alert
+
+    def rows_for(self, alert_id):
+        """Each alert that the server finds for this text as an id: an alert whose id, or
+        whose id of the last receipt, starts with the text. The statements of the server
+        that change or delete an alert use the same start-of-id rule, so this list is the
+        bound of one change request, as far as this key can see."""
+        items, facts = self.pages("/alerts", "alerts", [("id", alert_id)], limit=3, page_size=3)
+        if any(not isinstance(item, dict) for item in items):
+            raise Failure("unexpected", "The answer of /alerts has an item that is not an alert.")
+        return items, facts["total"]
+
+    def exact_target(self, alert_id):
+        """The one alert with this full id. A Failure when the text is not the id of exactly
+        one alert that the server would find for a change."""
+        if not is_full_id(alert_id):
+            raise Failure("usage", "A change needs the full id (36 characters).")
+        rows, total = self.rows_for(alert_id)
+        ids = [row.get("id") for row in rows]
+        if not rows and total == 0:
+            raise Failure("not_found", f"No alert has the id {alert_id}.", 404)
+        if ids != [alert_id] or total != 1:
+            other = [i for i in ids if i != alert_id and isinstance(i, str)][:2]
+            raise Failure("unexpected", f"The id {alert_id} is not the id of exactly one alert on the server"
+                          + (": the server finds " + ", ".join(other) + " for it (an id that starts with "
+                             "it, or an alert that has it as the id of the last receipt)" if other else "") + ".")
+        return rows[0]

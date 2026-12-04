@@ -5,6 +5,7 @@ The contract, for a program that calls this tool:
   --help and --version.
 - The exit code is one of core.EXIT; 'fastpath-cli schema' prints the codes and the commands.
 - The tool never asks a question. A delete needs --yes. --dry-run sends no change.
+- A change needs --accept-prefix-match (see ACCEPT below and the README).
 - The API key comes from the environment or from a file, never from an argument, and it is
   in no output.
 """
@@ -25,12 +26,25 @@ DEFAULT_LIMIT, DEFAULT_MAX_CHANGES = 1000, 100
 # server would then give each alert. The server compares the name without '!' and without the
 # part after the first '.', so this tool does the same.
 NOT_A_FILTER = ("_", "callback", "token", "api-key", "page", "page-size", "limit", "q")
-# The only names that select alerts for a change. Each one is a column that the server
-# compares with the value. 'id', 'from-date' and 'to-date' are not here: the server reads them
-# apart from the filters, and an empty or wrong value can then select each alert.
-WRITE_FILTERS = ("resource", "event", "environment", "severity", "status", "service", "group", "value", "text",
-                 "tag", "origin", "type", "customer")
+# The only names that select alerts for a change. Each one is a text column that the
+# PostgreSQL backend of the server compares with the value as it is. Not here, and why:
+# - id, from-date, to-date: the server reads them apart from the filters, and an empty or
+#   wrong value can then select each alert;
+# - tag, type: the backend compares them with a wrong type or a wrong column today;
+# - a value that starts with '~': a pattern, which can match each alert;
+# - a query string (--query): the parser of the server can accept the start of a text and
+#   ignore the rest.
+WRITE_FILTERS = ("resource", "event", "environment", "severity", "status", "group", "value", "text", "origin",
+                 "customer")
+WRITE_FILTERS_NO_NOT = ("service",)  # a list column: the backend has no 'not' form for it
 ATTRIBUTE_FILTER = re.compile(r"attributes\.[A-Za-z0-9_-]+")
+WRITE_FILTER_HELP = ("Filters as KEY=VALUE that select the alerts. Only: " + ", ".join(WRITE_FILTERS)
+                     + " (each also as KEY!=VALUE), " + ", ".join(WRITE_FILTERS_NO_NOT) + " and attributes.KEY. "
+                     "The value is compared as it is; a value that starts with '~' is refused.")
+# The statements of the server that change or delete one alert find it with 'id = TEXT or id
+# starts with TEXT'. This tool cannot see how many rows such a statement changes. A change
+# command is refused without this option; with it the tool does its own check first.
+ACCEPT = "--accept-prefix-match"
 SEND_FIELDS = ("resource", "event", "environment", "severity", "group", "value", "text", "origin", "type",
                "customer")
 
@@ -105,8 +119,15 @@ def build_parser():
             sub.add_argument("--dry-run", action="store_true", help="Show the request; send nothing.")
         if spec["kind"] == "each":
             sub.add_argument("--id", "-i", action="append", help="A full alert id; give the option again for more.")
-            sub.add_argument("--filter", "-f", action="append", metavar="KEY=VALUE", help=FILTERS)
-            sub.add_argument("--query", "-q", help="A query string of the server.")
+            sub.add_argument("--filter", "-f", action="append", metavar="KEY=VALUE", help=WRITE_FILTER_HELP)
+            sub.add_argument("--expect-id", action="append", metavar="ID",
+                             help="With --filter: a full id that the selection must have. Give each expected id. "
+                                  "When the selection is not exactly this set, nothing is changed.")
+            sub.add_argument(ACCEPT, action="store_true", dest="accept_prefix_match",
+                             help="Needed for each change (not for --dry-run). The server finds the alert for a "
+                                  "change with 'the id is, or starts with, the text', and this tool cannot see how "
+                                  "many alerts the server changes. The tool first checks that the server finds "
+                                  "exactly one alert for the id; this option accepts the risk that is left.")
             sub.add_argument("--max-changes", type=int, default=DEFAULT_MAX_CHANGES,
                              help="Refuse, and change nothing, when more alerts are selected "
                                   f"(default {DEFAULT_MAX_CHANGES}).")
@@ -149,9 +170,10 @@ def schema(parser):
         "environment": {ENV_ENDPOINT: "The API URL.", ENV_KEY: "The API key.",
                         ENV_KEY_FILE: f"A file with the API key, used when {ENV_KEY} is not set."},
         "output": "One JSON object on standard output: {ok, command, ...}. With ok false it has "
-                  "error {kind, http, message}. A change command gives changed, failed, uncertain, "
-                  "not_attempted and readback_failed; do not send a change again for an id in uncertain "
-                  "or readback_failed before you read that alert.",
+                  "error {kind, http, message}. A change command gives changed, failed (each with outcome: "
+                  "not_done or unknown), uncertain, not_attempted and readback_failed; do not send a change "
+                  "again for an id in uncertain or readback_failed before you read that alert. For a command "
+                  "that changes data, the exit code does not tell if the change was made: 'outcome' does.",
         "exit_codes": EXIT,
         "global_arguments": arguments(parser)[:2],
         "commands": [{"name": name, "help": sub.description,
@@ -188,13 +210,21 @@ def filters_of(args, for_change=False):
     if bad:
         raise Failure("usage", "Not a filter: " + ", ".join(bad) + ". Use --query, --limit and --page-size.")
     if for_change:
+        seen = set()
         for name, value in query:
             plain = name[:-1] if name.endswith("!") else name
-            if plain not in WRITE_FILTERS and not ATTRIBUTE_FILTER.fullmatch(name):
-                raise Failure("usage", f"'{name}' does not select alerts for a change. Nothing was changed. Use "
-                              + ", ".join(WRITE_FILTERS) + " (also with '!' at the end) or attributes.KEY.")
-            if not value.lstrip("~").strip():
+            if not (plain in WRITE_FILTERS or name in WRITE_FILTERS_NO_NOT or ATTRIBUTE_FILTER.fullmatch(name)):
+                raise Failure("usage", f"'{name}' does not select alerts for a change. Nothing was changed. "
+                              + WRITE_FILTER_HELP)
+            if not value.strip():
                 raise Failure("usage", f"The filter '{name}' has no value. Nothing was changed.")
+            if value.startswith("~"):
+                raise Failure("usage", f"The filter '{name}' has a pattern ('~'). A change needs the exact "
+                                       "value. Nothing was changed.")
+            if name.startswith("attributes.") and name in seen:
+                raise Failure("usage", f"'{name}' is there two times; the server uses only the first value. "
+                                       "Nothing was changed.")
+            seen.add(name)
     query_text = getattr(args, "query", None)
     if query_text is not None:
         if not query_text.strip():
@@ -232,11 +262,12 @@ def run_list(client, spec, args):
         raise Failure("usage", "--limit and --page-size must be 1 or more.")
     if spec.get("paged", True):
         items, facts = client.pages(spec["path"], spec["key"], filters_of(args), limit=args.limit,
-                                    page_size=args.page_size)
+                                    page_size=args.page_size, has_more=spec.get("has_more", True))
     else:
         items, facts = client.whole(spec["path"], spec["key"], filters_of(args), limit=args.limit)
     if getattr(args, "ids_only", False):
         items = [item.get("id") for item in items]
+    facts = {name: value for name, value in facts.items() if name not in ("shrunk", "totals")}
     return dict(facts, items=items)
 
 
@@ -251,11 +282,18 @@ def run_send(client, spec, args):
         body["timeout"] = args.alert_timeout
     if args.dry_run:
         return {"dry_run": True, "request": {"method": "POST", "path": spec["path"], "body": body}}
-    status, answer = client.request("POST", spec["path"], body=body)
-    # 201 is a stored alert, and the answer must have its id. 202 is an accepted alert that
-    # was not stored as sent (for example in a blackout); the message of the server tells the
-    # cause. The server can also add a 201 alert to an alert that is there (a duplicate or a
-    # correlated event): the id is then the id of that alert.
+    try:
+        status, answer = client.request("POST", spec["path"], body=body, not_done=spec["not_done"])
+    except Failure as failure:
+        if failure.outcome == "unknown":
+            failure.message += (" The alert can be stored. Read the alerts with this resource and event before "
+                                "you send it again.")
+        raise
+    # 201 is a stored alert, and the answer must have its id. The server can also add a sent
+    # alert to an alert that is there (a duplicate or a correlated event): the id is then the
+    # id of that alert. 202 is an accepted alert that is, as a rule, not stored (for example
+    # in a blackout); but a plugin that runs after the alert is stored can give the same
+    # answer, so 'stored' is then null, not false.
     if status in (201, 202) and answer.get("status") != "ok":
         raise Failure("unexpected", f"HTTP {status} without the fields of this route. The alert can be stored.",
                       status, outcome="unknown")
@@ -265,20 +303,23 @@ def run_send(client, spec, args):
     if status not in (201, 202):
         raise Failure("unexpected", f"HTTP {status} is not an answer of this route. The alert can be stored.",
                       status, outcome="unknown")
-    return {"dry_run": False, "http": status, "stored": status == 201, "id": answer.get("id"),
+    return {"dry_run": False, "http": status, "stored": True if status == 201 else None, "id": answer.get("id"),
             "message": answer.get("message"), "alert": answer.get("alert")}
 
 
 def selected_ids(client, args):
     """The ids of the alerts that a change command will work on. Each refusal here is before
-    the first change. An id from --id is read first: it must be the id of an alert."""
+    the first change. Each id must be the id of exactly one alert that the server finds."""
     ids = list(dict.fromkeys(i.lower() for i in (args.id or [])))
+    expected = sorted({i.lower() for i in (args.expect_id or [])})
     query = filters_of(args, for_change=True)
     if ids and query:
-        raise Failure("usage", "Give --id or a filter/query, not the two.")
+        raise Failure("usage", "Give --id or --filter, not the two.")
     if not ids and not query:
-        raise Failure("usage", "Select the alerts: --id, --filter or --query. An empty selection is refused.")
-    bad = [i for i in ids if not is_full_id(i)]
+        raise Failure("usage", "Select the alerts: --id or --filter. An empty selection is refused.")
+    if expected and not query:
+        raise Failure("usage", "--expect-id is for a selection with --filter.")
+    bad = [i for i in ids + expected if not is_full_id(i)]
     if bad:
         raise Failure("usage", "A change needs the full id (36 characters). Not full: " + ", ".join(bad))
     if args.max_changes < 1:
@@ -289,24 +330,28 @@ def selected_ids(client, args):
         raise too_many
     if query:
         items, facts = client.pages("/alerts", "alerts", query, limit=args.max_changes + 1)
-        total = facts["total"]
-        if not isinstance(total, int) or isinstance(total, bool):
+        totals = facts["totals"]
+        if not totals or any(not isinstance(total, int) or isinstance(total, bool) for total in totals):
             raise Failure("unexpected", "The server gave no total for the selection. Nothing was changed.")
-        if total > args.max_changes or len(items) > args.max_changes:
+        if max(totals) > args.max_changes or len(items) > args.max_changes:  # the total of each page counts
             raise too_many
         ids = [item.get("id") if isinstance(item, dict) else None for item in items]
         if any(not is_full_id(i) for i in ids):
             raise Failure("unexpected", "The server gave an alert without a full id. Nothing was changed.")
-        if facts["truncated"] or facts["shrunk"] or len(ids) != total or len(set(ids)) != len(ids):
+        if (facts["truncated"] or facts["shrunk"] or len(set(totals)) != 1 or len(ids) != totals[0]
+                or len(set(ids)) != len(ids)):
             raise Failure("unexpected", "The selection changed while it was read (the pages do not agree with "
                                         "the total, or an alert came two times). Nothing was changed. Try again.")
-    else:
-        for alert_id in ids:
-            try:
-                client.alert(alert_id)  # Refuses a text that is the id of a last receipt, not of an alert.
-            except Failure as failure:
-                failure.message += " Nothing was changed."
-                raise
+        if expected and sorted(ids) != expected:
+            raise Failure("unexpected", "The selection is not the expected set of ids: "
+                          f"{len(set(ids) - set(expected))} ids are not expected and "
+                          f"{len(set(expected) - set(ids))} expected ids are not selected. Nothing was changed.")
+    for alert_id in ids:
+        try:
+            client.exact_target(alert_id)
+        except Failure as failure:
+            failure.message += " Nothing was changed."
+            raise
     return ids
 
 
@@ -323,39 +368,66 @@ def body_of(spec, args):
     return None
 
 
+def read_after(client, spec, alert_id, note_id=None):
+    """The second read. Gives facts for the entry, or raises a Failure."""
+    if spec["method"] == "DELETE":
+        rows, total = client.rows_for(alert_id)
+        if rows or total != 0:
+            raise Failure("unexpected", "The alert is still there after the delete.", 200)
+        return {"gone": True}
+    if note_id is not None:
+        _, answer = client.request("GET", f"/alert/{alert_id}/notes")
+        notes = answer.get("notes")
+        if not isinstance(notes, list) or note_id not in [n.get("id") for n in notes if isinstance(n, dict)]:
+            raise Failure("unexpected", "The notes of the alert do not have the new note.", 200)
+        return {"note_confirmed": True}
+    return {"status_after": client.exact_target(alert_id).get("status")}
+
+
 def change_one(client, spec, args, alert_id, body):
     """One change and its second read. A Failure here is before or in the change request."""
-    status, answer = client.request(spec["method"], path_of(spec, alert_id=alert_id), body=body)
-    if status == 202:  # Accepted but not done (the server found a forwarding loop).
-        raise Failure("rejected", str(answer.get("message") or "accepted, not done"), 202, outcome="not_done")
+    client.exact_target(alert_id)  # Directly before the change: the server finds exactly this alert.
+    status, answer = client.request(spec["method"], path_of(spec, alert_id=alert_id), body=body,
+                                    not_done=spec["not_done"])
+    if status == 202:
+        # Accepted but stopped (the server found a forwarding loop). On an action route that
+        # can be after the change was stored.
+        raise Failure("rejected", str(answer.get("message") or "accepted, stopped"), 202,
+                      outcome="not_done" if 202 in spec["not_done"] else "unknown")
     if status != spec.get("done", 200) or answer.get("status") != "ok":
         raise Failure("unexpected", f"HTTP {status} without the status and the fields of a done change on this "
                                     "route.", status, outcome="unknown")
-    entry = {"id": alert_id, "http": status}
-    if isinstance(answer.get("note"), dict):
-        entry["note_id"] = answer["note"].get("id")
+    entry, note_id = {"id": alert_id, "http": status}, None
+    if spec.get("body") == "note":
+        note = answer.get("note")
+        note_id = answer.get("id")
+        if not isinstance(note_id, str) or not note_id or not isinstance(note, dict) or note.get("id") != note_id:
+            raise Failure("unexpected", "HTTP 201 without the two equal ids of the new note. The note can be "
+                                        "stored.", status, outcome="unknown")
+        entry["note_id"] = note_id
     if args.no_readback:
         return entry
     # The change is done. A failed second read is recorded in the entry; it does not move the
     # alert to 'failed', because a second try would do the change again.
     try:
-        if spec["method"] == "DELETE":
-            try:
-                client.alert(alert_id)
-                entry["readback_error"] = {"kind": "unexpected", "http": 200,
-                                           "message": "The alert is still there after the delete."}
-            except Failure as gone:
-                if gone.kind != "not_found":
-                    raise
-                entry["gone"] = True
-        else:
-            entry["status_after"] = client.alert(alert_id).get("status")
+        entry.update(read_after(client, spec, alert_id, note_id))
     except Failure as failure:
         entry["readback_error"] = failure.as_dict()
     except Exception as error:  # The change stays in the result.
         entry["readback_error"] = {"kind": "unexpected", "http": None,
                                    "message": f"Fault in the tool: {type(error).__name__}"}
     return entry
+
+
+def look_again(client, alert_id):
+    """For a change with an unknown result: what a read shows now. It is a help for the
+    caller, not a result of the change. Gives None when the read fails."""
+    try:
+        rows, total = client.rows_for(alert_id)
+        mine = [row for row in rows if row.get("id") == alert_id]
+        return {"found": bool(mine), "status": mine[0].get("status") if mine else None}
+    except Exception:
+        return None
 
 
 def run_each(client, spec, args):
@@ -367,13 +439,23 @@ def run_each(client, spec, args):
               "path": spec["path"], "body": body}}
     if args.dry_run:
         return dict(result, would_change=ids)
+    if not args.accept_prefix_match:
+        raise Failure("usage", f"Nothing was changed. A change needs {ACCEPT}: the server finds the alert for a "
+                               "change with 'the id is, or starts with, the text', and this tool cannot see how "
+                               "many alerts the server changes. The tool checks first that the server finds "
+                               f"exactly one alert for each id. Give {ACCEPT} to accept the risk that is left, "
+                               "or --dry-run to see the selection.")
+    result["accepted_prefix_match"] = True
     changed, failed, not_attempted = [], [], []
     for n, alert_id in enumerate(ids):
         stop = False
         try:
             changed.append(change_one(client, spec, args, alert_id, body))
         except Failure as failure:
-            failed.append(dict(failure.as_dict(), id=alert_id, outcome=failure.outcome or "unknown"))
+            # A Failure without an outcome is from the check before the change request.
+            failed.append(dict(failure.as_dict(), id=alert_id, outcome=failure.outcome or "not_done"))
+            if failed[-1]["outcome"] == "unknown" and not args.no_readback:
+                failed[-1]["now"] = look_again(client, alert_id)
             stop = failure.kind == "network"  # The endpoint does not answer: do not go on.
         except Exception as error:  # The results up to here stay in the output.
             failed.append({"kind": "unexpected", "http": None, "id": alert_id, "outcome": "unknown",
@@ -392,7 +474,7 @@ def run_each(client, spec, args):
         result["exit"] = "unexpected"
     if "exit" in result:
         result["exit_message"] = (
-            f"Of {len(ids)} selected alerts: {len(changed)} changed, {len(failed) - len(uncertain)} refused, "
+            f"Of {len(ids)} selected alerts: {len(changed)} changed, {len(failed) - len(uncertain)} not done, "
             f"{len(uncertain)} with an unknown result, {len(not_attempted)} not attempted; the second read "
             f"failed for {len(unread)} changed alerts. Read an alert again before you send its change again.")
     return result

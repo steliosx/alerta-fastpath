@@ -8,6 +8,13 @@ server, because the tool has a guard against each one:
 - 'id' is a start-of-id match apart from the filters, so an empty 'id' matches each alert;
 - a full id that is the id of the last receipt of an alert gives that alert, for a read and
   for a change;
+- a change or a delete of one alert works on each row whose id starts with the id of the
+  alert that was found;
+- an action route can refuse (400, 202) before the change or after it was stored; a sent
+  alert can be refused (403) after it was stored;
+- a sent alert with the resource, event and severity of an alert that is there is a
+  duplicate (the count goes up); with another severity it is a correlated event (the count
+  goes to 0); the two keep the id and get a new id of the last receipt;
 - services, groups and tags come in one answer and ignore 'page';
 - the 401 message repeats the first word of the key header.
 The tag filter here is a membership test. The PostgreSQL backend of the server does not do
@@ -67,7 +74,14 @@ class Server:
         self.repeat_first_page = False  # each page of /alerts is the first page
         self.gone_after_page_1 = False  # page 2 of /alerts gives 416
         self.no_id = False  # a stored alert is answered without its id
-        self.send_gives = None  # a sent alert is added to this alert (a correlated event)
+        self.plant_before_send = False  # an alert with the sent resource appears directly before each send
+        self.reject_after = set()  # ids for which an action is stored and then refused with 400
+        self.loop_after = set()  # ids for which an action is stored and then answered with 202
+        self.send_reject_after = False  # a sent alert is stored and then refused with 403
+        self.note_ids_differ = False  # the answer of a new note has two ids that are not the same
+        self.drop_after_page_1 = False  # the last alert of a selection goes away after page 1 was read
+        self.delete_keeps = False  # a delete is answered as done, and the alert stays
+        self.no_list_after_delete = False  # after a delete, a list by resource gives 500
         self.loop = set()  # ids for which an action gives 202 and does nothing
         self.wrong_alert = False
         self.reject = set()
@@ -195,14 +209,19 @@ class Server:
         if method != "GET" and auth != "Key " + KEY:
             return error(403, "Missing required scope: write:alerts")
         if path == "/alerts":
+            if self.no_list_after_delete and "resource" in query and [r for r in self.requests if r[0] == "DELETE"]:
+                return error(500, "the list cannot be read")
             rows = self.matching(query)
             page, size = int(query.get("page", [1])[0]), int(query.get("page-size", [50])[0])
             pages = ((len(rows) - 1) // size) + 1
             if rows and page > pages or page < 1 or (self.gone_after_page_1 and page > 1):
                 return error(416, f"page out of range: 1-{pages}")
             start = 0 if self.repeat_first_page else (page - 1) * size
-            return 200, {"status": "ok", "page": page, "pageSize": size, "pages": pages, "more": page < pages,
-                         "alerts": rows[start:start + size], "total": len(rows) + self.total_offset}
+            answer = {"status": "ok", "page": page, "pageSize": size, "pages": pages, "more": page < pages,
+                      "alerts": rows[start:start + size], "total": len(rows) + self.total_offset}
+            if self.drop_after_page_1 and page == 1 and len(rows) > size:
+                del self.alerts[rows[-1]["id"]]
+            return 200, answer
         if path in ("/services", "/alerts/groups", "/alerts/tags"):  # one answer, 'page' is ignored
             name = path.rsplit("/", 1)[1]
             rows = [{name[:-1]: f"{name}{n}", "count": 1} for n in range(5)] if self.matching(query) else []
@@ -223,18 +242,29 @@ class Server:
         if path == "/alert" and method == "POST":
             if body["resource"].startswith("quiet"):
                 return 202, {"status": "ok", "message": "Suppressed alert during blackout period"}
+            if self.plant_before_send and not [a for a in self.alerts.values() if a["resource"] == body["resource"]]:
+                old = str(uuid.uuid4())  # another sender was first, with another severity
+                self.alerts[old] = dict(body, id=old, severity="critical", status="open", history=[], notes=[],
+                                        lastReceiveId=old, duplicateCount=3, attributes={}, tags=[])
             same = [a for a in self.alerts.values() if (a["resource"], a["event"]) == (body["resource"],
                                                                                     body["event"])]
-            if self.send_gives or same:  # a duplicate or a correlated event: 201 with the id that is there
-                alert = self.alerts[self.send_gives] if self.send_gives else same[0]
-                alert["duplicateCount"] += 1
+            if same:  # 201 with the id that is there
+                alert = same[0]
+                if alert["severity"] == body.get("severity"):
+                    alert["duplicateCount"] += 1
+                else:  # a correlated event: the new values, and the count starts again
+                    alert.update(severity=body.get("severity"), duplicateCount=0,
+                                 tags=sorted(set(alert["tags"]) | set(body.get("tags", []))))
                 alert["lastReceiveId"] = str(uuid.uuid4())
                 return 201, {"status": "ok", "id": alert["id"], "alert": alert}
             alert_id = new_id(100 + len(self.alerts) + len(self.requests))
-            self.alerts[alert_id] = dict(body, id=alert_id, status="open", history=[], notes=[],
-                                         lastReceiveId=alert_id, duplicateCount=0, attributes={})
+            self.alerts[alert_id] = dict({"tags": [], "severity": None, "attributes": {}}, **body, id=alert_id,
+                                         status="open", history=[], notes=[], lastReceiveId=alert_id,
+                                         duplicateCount=0)
             if self.no_id:
                 return 201, {}
+            if self.send_reject_after:
+                return error(403, "a plugin rejected the alert after it was stored")
             return 201, {"status": "ok", "id": alert_id, "alert": self.alerts[alert_id]}
         match = re.fullmatch(r"/alert/([^/]+)(/action|/note|/notes|/tag|/untag)?", path)
         if match:
@@ -249,23 +279,29 @@ class Server:
                        (200, {"status": "ok", "total": 1, "alert": alert})
             if alert["id"] in self.reject:
                 return error(400, "a plugin rejected the change")
-            if method == "DELETE":
-                del self.alerts[alert["id"]]
-                return 200, {"status": "ok"}
             if part == "/action" and alert["id"] in self.loop:
                 return 202, {"status": "ok", "message": "forwarding loop"}
-            if part == "/action":
-                alert["status"] = {"ack": "ack", "unack": "open", "shelve": "shelved", "unshelve": "open",
-                                   "close": "closed"}.get(body["action"], alert["status"])
-                alert["history"].append(body)
-                return 200, {"status": "ok"}
-            if part == "/note":
-                alert["notes"].append({"id": "note-1", "text": body["text"]})
-                return 201, {"status": "ok", "id": "note-1", "note": alert["notes"][-1]}
-            if part == "/tag":
-                alert["tags"] = sorted(set(alert["tags"]) | set(body["tags"]))
-            if part == "/untag":
-                alert["tags"] = sorted(set(alert["tags"]) - set(body["tags"]))
+            if part == "/note":  # a note is stored with the id of the alert that was found
+                note = {"id": f"note-{len(alert['notes']) + 1}-{alert['id'][-4:]}", "text": body["text"]}
+                alert["notes"].append(note)
+                return 201, {"status": "ok", "id": "note-0" if self.note_ids_differ else note["id"], "note": note}
+            # The statement of the server: WHERE id = the id OR id LIKE the id and more text.
+            for row in [a for a in self.alerts.values() if a["id"].startswith(alert["id"])]:
+                if method == "DELETE":
+                    if not self.delete_keeps:
+                        del self.alerts[row["id"]]
+                elif part == "/action":
+                    row["status"] = {"ack": "ack", "unack": "open", "shelve": "shelved", "unshelve": "open",
+                                     "close": "closed"}.get(body["action"], row["status"])
+                    row["history"].append(body)
+                elif part == "/tag":
+                    row["tags"] = sorted(set(row["tags"]) | set(body["tags"]))
+                elif part == "/untag":
+                    row["tags"] = sorted(set(row["tags"]) - set(body["tags"]))
+            if part == "/action" and alert["id"] in self.reject_after:
+                return error(400, "a plugin rejected the change after it was stored")
+            if part == "/action" and alert["id"] in self.loop_after:
+                return 202, {"status": "ok", "message": "forwarding loop"}
             return 200, {"status": "ok"}
         return error(404, "no such route")
 
@@ -285,6 +321,10 @@ class CliTests(unittest.TestCase):
         self.assertNotIn(KEY, lines[0])
         self.assertEqual(answer["ok"], code == 0)
         return code, answer
+
+    def do(self, *argv, env=None):
+        """A change command with the option that each change needs."""
+        return self.run_cli(*argv, cli.ACCEPT, env=env)
 
     def changes(self):
         return [r for r in self.server.requests if r[0] != "GET"]
@@ -340,16 +380,16 @@ class CliTests(unittest.TestCase):
         self.assertEqual(self.server.requests, [])
 
     def test_an_action_changes_each_selected_alert_and_reads_it_again(self):
-        code, answer = self.run_cli("ack", "--id", new_id(1), "--id", new_id(2), "--text", "by agent",
+        code, answer = self.do("ack", "--id", new_id(1), "--id", new_id(2), "--text", "by agent",
                                     "--action-timeout", "600")
         self.assertEqual((code, answer["selected"], answer["failed"]), (0, 2, []))
         self.assertEqual([(c["id"], c["http"], c["status_after"]) for c in answer["changed"]],
                          [(new_id(1), 200, "ack"), (new_id(2), 200, "ack")])
         self.assertEqual([c[3] for c in self.changes()], [{"action": "ack", "text": "by agent", "timeout": 600}] * 2)
-        code, answer = self.run_cli("action", "--name", "custom", "--id", new_id(1), "--no-readback")
+        code, answer = self.do("action", "--name", "custom", "--id", new_id(1), "--no-readback")
         self.assertNotIn("status_after", answer["changed"][0])
         self.assertEqual(self.changes()[-1][3], {"action": "custom", "text": ""})
-        code, answer = self.run_cli("close", "-f", "severity=minor")
+        code, answer = self.do("close", "-f", "severity=minor")
         self.assertEqual((answer["selected"], {c["status_after"] for c in answer["changed"]}), (3, {"closed"}))
 
     def test_a_dry_run_and_the_limit_of_changes_send_no_change(self):
@@ -369,18 +409,71 @@ class CliTests(unittest.TestCase):
 
     def test_a_partial_failure_names_each_alert_and_has_its_own_exit_code(self):
         self.server.reject.add(new_id(2))
-        code, answer = self.run_cli("ack", "--id", new_id(1), "--id", new_id(2), "--id", new_id(3))
+        code, answer = self.do("tag", "--tag", "t", "--id", new_id(1), "--id", new_id(2), "--id", new_id(3))
         self.assertEqual((code, answer["error"]["kind"]), (core.EXIT["partial"], "partial"))
         self.assertEqual([c["id"] for c in answer["changed"]], [new_id(1), new_id(3)])
         self.assertEqual(answer["failed"], [{"id": new_id(2), "kind": "rejected", "http": 400,
                                              "outcome": "not_done", "message": "a plugin rejected the change"}])
-        self.assertEqual((answer["uncertain"], answer["not_attempted"]), ([], []))
-        code, answer = self.run_cli("ack", "--id", new_id(2))
+        self.assertEqual((answer["uncertain"], answer["not_attempted"], answer["accepted_prefix_match"]),
+                         ([], [], True))
+        code, answer = self.do("tag", "--tag", "t", "--id", new_id(2))
         self.assertEqual((code, answer["changed"], answer["error"]["kind"]), (core.EXIT["rejected"], [], "rejected"))
         self.server.requests.clear()
-        code, answer = self.run_cli("ack", "--id", new_id(1), "--id", new_id(99))  # refused before a change
+        code, answer = self.do("ack", "--id", new_id(1), "--id", new_id(99))  # refused before a change
         self.assertEqual((code, answer["error"]["kind"]), (core.EXIT["not_found"], "not_found"))
         self.assertEqual(self.changes(), [])
+
+    def test_a_change_is_refused_without_the_option_for_the_prefix_rule_of_the_server(self):
+        for argv in (["ack", "--id", new_id(1)], ["close", "-f", "severity=minor"],
+                     ["delete", "--id", new_id(1), "--yes"], ["note", "--id", new_id(1), "--text", "x"],
+                     ["tag", "--id", new_id(1), "--tag", "x"], ["untag", "--id", new_id(1), "--tag", "odd"]):
+            code, answer = self.run_cli(*argv)
+            self.assertEqual((code, answer["error"]["kind"]), (2, "usage"), argv)
+            self.assertIn(cli.ACCEPT, answer["error"]["message"])
+            code, answer = self.run_cli(*argv, "--dry-run")  # a dry run does not need it
+            self.assertEqual(code, 0, argv)
+        self.assertEqual(self.changes(), [])
+
+    def test_an_id_that_the_server_finds_for_two_alerts_is_refused(self):
+        # The change statement of the server would work on the two rows.
+        longer = new_id(1) + "-copy"
+        self.server.alerts[longer] = dict(self.server.alerts[new_id(1)], id=longer, lastReceiveId=longer)
+        for argv in (["ack", "--id", new_id(1)], ["delete", "--id", new_id(1), "--yes"],
+                     ["close", "-f", "resource=web1"], ["tag", "--id", new_id(1), "--tag", "x", "--dry-run"]):
+            code, answer = self.do(*argv)
+            self.assertEqual((code, answer["error"]["kind"]), (10, "unexpected"), argv)
+            self.assertIn("Nothing was changed.", answer["error"]["message"])
+        self.assertEqual(self.changes(), [])
+        self.assertEqual({a["status"] for a in self.server.alerts.values()}, {"open"})
+        del self.server.alerts[longer]
+        # The second row comes after the selection was checked: the check directly before the
+        # change request finds it.
+        target = core.Client.exact_target
+        calls = []
+
+        def late(client, alert_id):
+            calls.append(alert_id)
+            if len(calls) == 2:
+                self.server.alerts[longer] = dict(self.server.alerts[new_id(1)], id=longer, lastReceiveId=longer)
+            return target(client, alert_id)
+        with unittest.mock.patch.object(core.Client, "exact_target", late):
+            code, answer = self.do("ack", "--id", new_id(1))
+        self.assertEqual((code, answer["changed"], answer["failed"][0]["outcome"]), (10, [], "not_done"))
+        self.assertEqual(self.changes(), [])
+
+    def test_the_expected_ids_must_be_exactly_the_selection(self):
+        minor = [new_id(n) for n in (2, 4, 6)]
+        expect = [x for i in minor for x in ("--expect-id", i)]
+        for more in ([], ["--dry-run"]):
+            code, answer = self.do("close", "-f", "severity=minor", *expect[:4], *more)  # one id is not expected
+            self.assertEqual((code, answer["error"]["kind"]), (10, "unexpected"))
+            code, answer = self.do("close", "-f", "severity=minor", *expect, "--expect-id", new_id(1), *more)
+            self.assertEqual((code, answer["error"]["kind"]), (10, "unexpected"))
+        code, answer = self.do("close", "--id", new_id(2), "--expect-id", new_id(2))
+        self.assertEqual(code, 2)
+        self.assertEqual(self.changes(), [])
+        code, answer = self.do("close", "-f", "severity=minor", *expect)
+        self.assertEqual((code, [c["id"] for c in answer["changed"]]), (0, minor))
 
     def test_the_loopback_server_has_the_filter_rules_of_alerta(self):
         client = core.Client(self.server.url, KEY)
@@ -403,15 +496,22 @@ class CliTests(unittest.TestCase):
                          "sort-by=severity", "group-by=status", "show-history=true", "createTime=1", "repeat=true",
                          "duplicateCount=0", "attributes=x", "attributes.=x", "attributes.a.b=x", "nothing=1",
                          " status=open", "status!!=open", "resource=", "resource=~", "status!=", "severity= ",
-                         "service.x=Web"):
+                         "service.x=Web", "tag=odd", "tag!=odd", "type=x", "service!=Web", "resource=~web",
+                         "resource!=~web", "correlate=x"):
             for more in ([], ["-f", "severity=minor"], ["--dry-run"]):
-                code, answer = self.run_cli("close", "-f", selector, *more)
+                code, answer = self.do("close", "-f", selector, *more)
                 self.assertEqual((code, answer["error"]["kind"]), (2, "usage"), selector)
+        for argv in (["close", "--query", "resource:web1"], ["close", "-q", "web", "-f", "severity=minor"],
+                     ["close", "-f", "attributes.a=1", "-f", "attributes.a=2"]):
+            code, answer = self.do(*argv)
+            self.assertEqual((code, answer["error"]["kind"]), (2, "usage"), argv)
         self.assertEqual(self.server.requests, [])
         code, answer = self.run_cli("alerts", "-f", "sort-by=severity", "--limit", "2")  # allowed for a read
         self.assertEqual(code, 0)
-        code, answer = self.run_cli("close", "-f", "severity!=major", "-f", "resource=~WEB", "-f", "service=Db",
-                                    "--dry-run")
+        code, answer = self.run_cli("alerts", "-q", "web", "-f", "resource=~WEB", "-f", "tag=odd", "--limit", "2")
+        self.assertEqual(code, 0)
+        code, answer = self.run_cli("close", "-f", "severity!=major", "-f", "resource=web4", "-f", "resource=web6",
+                                    "-f", "resource=web1", "-f", "service=Db", "--dry-run")
         self.assertEqual((code, answer["would_change"]), (0, [new_id(4), new_id(6)]))
         self.assertEqual(self.changes(), [])
 
@@ -422,32 +522,41 @@ class CliTests(unittest.TestCase):
         def small_pages(client, path, key, query=None, limit=None, page_size=500):
             return client_pages(client, path, key, query, limit, 2)
         with unittest.mock.patch.object(core.Client, "pages", small_pages):
-            code, answer = self.run_cli("close", "-f", "severity=major", "--max-changes", "3")  # the total is 4
+            code, answer = self.do("close", "-f", "severity=major", "--max-changes", "3")  # the total is 4
             self.assertEqual((code, answer["error"]["kind"]), (2, "usage"))
-            code, answer = self.run_cli("close", "-f", "severity=major", "--max-changes", "4")  # the same two ids
+            code, answer = self.do("close", "-f", "severity=major", "--max-changes", "4")  # the same two ids
             self.assertEqual((code, answer["error"]["kind"]), (10, "unexpected"))
             self.server.repeat_first_page, self.server.gone_after_page_1 = False, True
-            code, answer = self.run_cli("close", "-f", "severity=major")
+            code, answer = self.do("close", "-f", "severity=major")
             self.assertEqual((code, answer["error"]["kind"]), (10, "unexpected"))
         self.server.gone_after_page_1 = False
         for offset in (1, -1):
             self.server.total_offset = offset
             for more in ([], ["--dry-run"]):
-                code, answer = self.run_cli("close", "-f", "severity=minor", *more)
+                code, answer = self.do("close", "-f", "severity=minor", *more)
                 self.assertEqual((code, answer["error"]["kind"]), (10, "unexpected"), offset)
         self.server.total_offset = 200  # the total is over the limit, the page is not
-        code, answer = self.run_cli("close", "-f", "severity=minor")
+        code, answer = self.do("close", "-f", "severity=minor")
         self.assertEqual((code, answer["error"]["kind"]), (2, "usage"))
+        # The list becomes shorter between two pages, with no alert two times: the ids and the
+        # last total agree (3), but the first page said 4.
+        self.server.total_offset, self.server.drop_after_page_1 = 0, True
+        with unittest.mock.patch.object(core.Client, "pages", small_pages):
+            code, answer = self.do("close", "-f", "severity=major", "--max-changes", "3")
+            self.assertEqual((code, answer["error"]["kind"]), (2, "usage"))  # the first total was over the limit
+            self.assertEqual(len(self.server.alerts), 6)
+            code, answer = self.do("close", "-f", "severity=minor", "--max-changes", "3")  # 3, then 2
+            self.assertEqual((code, answer["error"]["kind"]), (10, "unexpected"))
         self.assertEqual(self.changes(), [])
         self.assertEqual({a["status"] for a in self.server.alerts.values()}, {"open"})
 
     def test_the_id_of_a_last_receipt_is_refused_for_a_change(self):
         for more in ([], ["--dry-run"], ["--no-readback"]):
-            code, answer = self.run_cli("ack", "--id", new_id(1), "--id", receipt_id(1), *more)
+            code, answer = self.do("ack", "--id", new_id(1), "--id", receipt_id(1), *more)
             self.assertEqual((code, answer["error"]["kind"]), (10, "unexpected"), more)
             self.assertIn(new_id(1), answer["error"]["message"])
             self.assertIn("Nothing was changed.", answer["error"]["message"])
-        code, answer = self.run_cli("delete", "--id", receipt_id(2), "--yes")
+        code, answer = self.do("delete", "--id", receipt_id(2), "--yes")
         self.assertEqual(code, 10)
         self.assertEqual(self.changes(), [])
         self.assertEqual(len(self.server.alerts), 7)
@@ -473,19 +582,49 @@ class CliTests(unittest.TestCase):
         self.assertEqual(answer["items"], [new_id(n) for n in (1, 3, 5, 7)])
         code, answer = self.run_cli("alerts", "-f", "tag=od", "--ids-only")
         self.assertEqual((code, answer["items"]), (0, []))
-        code, answer = self.run_cli("tag", "-f", "tag=odd", "-f", "severity=major", "--tag", "seen", "--max-changes",
-                                    "4")
-        self.assertEqual((code, answer["selected"]), (0, 4))
-        self.assertEqual([a["id"] for a in self.server.alerts.values() if "seen" in a["tags"]],
-                         [new_id(n) for n in (1, 3, 5, 7)])
+
+    def test_history_is_cut_only_when_one_more_entry_was_seen(self):
+        for limit, size, want in ((14, 7, (14, False)), (14, 500, (14, False)), (13, 500, (13, True)),
+                                  (7, 7, (7, True)), (15, 5, (14, False)), (10, 5, (10, True)), (1, 1, (1, True))):
+            code, answer = self.run_cli("history", "--limit", str(limit), "--page-size", str(size))
+            self.assertEqual((answer["returned"], answer["truncated"]), want, (limit, size))
+        code, answer = self.run_cli("history", "-f", "resource=web1", "--limit", "2")  # exactly two entries
+        self.assertEqual((answer["returned"], answer["truncated"], answer["total"]), (2, False, None))
+        code, answer = self.run_cli("alerts", "--limit", "7", "--page-size", "7")  # a list with 'more'
+        self.assertEqual((answer["returned"], answer["truncated"], answer["pages_read"]), (7, False, 1))
+
+    def test_an_action_or_a_send_that_is_refused_has_an_unknown_result(self):
+        before, after, loop = new_id(1), new_id(2), new_id(3)
+        self.server.reject, self.server.reject_after, self.server.loop_after = {before}, {after}, {loop}
+        self.server.loop.add(new_id(4))
+        code, answer = self.do("ack", "--id", before, "--id", after, "--id", loop, "--id", new_id(4))
+        self.assertEqual((code, answer["changed"]), (core.EXIT["rejected"], []))
+        self.assertEqual([(f["id"], f["http"], f["outcome"], f["now"]["status"]) for f in answer["failed"]],
+                         [(before, 400, "unknown", "open"), (after, 400, "unknown", "ack"),
+                          (loop, 202, "unknown", "ack"), (new_id(4), 202, "unknown", "open")])
+        self.assertEqual(answer["uncertain"], [before, after, loop, new_id(4)])
+        code, answer = self.do("ack", "--id", before, "--no-readback")
+        self.assertNotIn("now", answer["failed"][0])
+        code, answer = self.do("ack", "--id", before, env=dict(self.env, **{cli.ENV_KEY: READ_KEY}))
+        self.assertEqual((code, answer["failed"][0]["outcome"]), (4, "not_done"))  # the check of the key is first
+        self.server.send_reject_after = True
+        code, answer = self.run_cli("send", "--resource", "after1", "--event", "down")
+        self.assertEqual((code, answer["error"]["http"], answer["error"]["outcome"]), (4, 403, "unknown"))
+        self.assertIn("before you send it again", answer["error"]["message"])
+        self.assertEqual(len([a for a in self.server.alerts.values() if a["resource"] == "after1"]), 1)
+        self.server.note_ids_differ = True
+        code, answer = self.do("note", "--id", new_id(5), "--text", "x")
+        self.assertEqual((code, answer["failed"][0]["outcome"], answer["uncertain"]), (10, "unknown", [new_id(5)]))
+        code, answer = self.do("note", "--id", before, "--text", "x")  # the plugins of a note run before it
+        self.assertEqual((code, answer["failed"][0]["outcome"]), (6, "not_done"))
 
     def test_the_result_tells_a_refusal_from_an_unknown_result(self):
         ids = [new_id(n) for n in (1, 2, 3)]
-        argv = ["ack", "--id", ids[0], "--id", ids[1], "--id", ids[2]]
+        argv = ["tag", "--tag", "t", "--id", ids[0], "--id", ids[1], "--id", ids[2]]
         for fault, kind, http in ((503, "server", 503), ("cut500", "server", 500)):
             self.server.fail_writes = [fault]  # for the first change
             self.server.reject = {ids[1]}
-            code, answer = self.run_cli(*argv)
+            code, answer = self.do(*argv)
             self.assertEqual(code, core.EXIT["partial"], fault)
             self.assertEqual([(f["id"], f["kind"], f["http"], f["outcome"]) for f in answer["failed"]],
                              [(ids[0], kind, http, "unknown"), (ids[1], "rejected", 400, "not_done")])
@@ -493,7 +632,7 @@ class CliTests(unittest.TestCase):
             self.assertEqual([c["id"] for c in answer["changed"]], [ids[2]])
         self.server.reject = set()
         self.server.fail_writes = ["cut"]  # the answer of the first change is lost
-        code, answer = self.run_cli(*argv)
+        code, answer = self.do(*argv)
         self.assertEqual((code, answer["error"]["kind"]), (core.EXIT["network"], "network"))
         self.assertEqual((answer["changed"], answer["uncertain"], answer["not_attempted"]), ([], [ids[0]], ids[1:]))
         self.assertEqual(len(self.changes()), 7)
@@ -505,11 +644,11 @@ class CliTests(unittest.TestCase):
                 raise ZeroDivisionError
             return {"id": alert_id, "http": 200}
         with unittest.mock.patch.object(cli, "change_one", faulty):
-            code, answer = self.run_cli(*argv)
+            code, answer = self.do(*argv)
         self.assertEqual((code, answer["changed"]), (core.EXIT["partial"], [{"id": ids[0], "http": 200}]))
         self.assertEqual((answer["uncertain"], answer["not_attempted"]), ([ids[1]], [ids[2]]))
         self.server.fail_writes = [200]  # a note that is answered with 200, not with 201
-        code, answer = self.run_cli("note", "--id", ids[0], "--text", "x")
+        code, answer = self.do("note", "--id", ids[0], "--text", "x")
         self.assertEqual((code, answer["failed"][0]["outcome"], answer["uncertain"]), (10, "unknown", [ids[0]]))
         self.server.no_id = True
         code, answer = self.run_cli("send", "--resource", "r", "--event", "e")
@@ -517,9 +656,12 @@ class CliTests(unittest.TestCase):
         self.server.no_id, self.server.fail_writes = False, [503]
         code, answer = self.run_cli("send", "--resource", "r", "--event", "e")
         self.assertEqual((code, answer["error"]["outcome"]), (7, "unknown"))
-        self.server.fail_writes = [400]
+        self.server.fail_writes = [400]  # a refusal of a send can come after the alert is stored
         code, answer = self.run_cli("send", "--resource", "r", "--event", "e")
-        self.assertEqual((code, answer["error"]["outcome"]), (6, "not_done"))
+        self.assertEqual((code, answer["error"]["outcome"]), (6, "unknown"))
+        code, answer = self.run_cli("send", "--resource", "r", "--event", "e",
+                                    env=dict(self.env, **{cli.ENV_KEY: "wrong"}))
+        self.assertEqual((code, answer["error"]["outcome"]), (3, "not_done"))
         code, answer = self.run_cli("count", env=dict(self.env, **{cli.ENV_KEY: "wrong"}))
         self.assertNotIn("outcome", answer["error"])  # a read has no outcome
 
@@ -573,22 +715,15 @@ class CliTests(unittest.TestCase):
 
     def test_a_failed_second_read_does_not_make_the_change_a_failure(self):
         self.server.fail_readback = [500]
-        code, answer = self.run_cli("note", "--id", new_id(1), "--text", "one time")
+        code, answer = self.do("note", "--id", new_id(1), "--text", "one time")
         self.assertEqual((code, answer["error"]["kind"]), (core.EXIT["unexpected"], "unexpected"))
         self.assertEqual((answer["failed"], answer["readback_failed"]), ([], [new_id(1)]))
         entry = answer["changed"][0]
-        self.assertEqual((entry["id"], entry["http"], entry["note_id"]), (new_id(1), 201, "note-1"))
+        self.assertEqual((entry["id"], entry["http"], entry["note_id"]), (new_id(1), 201, "note-1-0001"))
+        self.assertNotIn("note_confirmed", entry)
         self.assertEqual((entry["readback_error"]["kind"], entry["readback_error"]["http"]), ("server", 500))
         self.assertNotIn("status_after", entry)
         self.assertEqual(len(self.server.alerts[new_id(1)]["notes"]), 1)
-
-    def test_an_accepted_action_that_was_not_done_is_a_failure(self):
-        self.server.loop.add(new_id(1))
-        code, answer = self.run_cli("ack", "--id", new_id(1))
-        self.assertEqual((code, answer["changed"]), (core.EXIT["rejected"], []))
-        self.assertEqual(answer["failed"], [{"id": new_id(1), "kind": "rejected", "http": 202,
-                                             "outcome": "not_done", "message": "forwarding loop"}])
-        self.assertEqual(self.server.alerts[new_id(1)]["status"], "open")
 
     def test_a_broken_answer_and_a_redirect_give_json_and_an_exit_code(self):
         self.server.fail_next = ["cut", "cut"]
@@ -604,12 +739,13 @@ class CliTests(unittest.TestCase):
         self.assertEqual((code, answer["error"]["message"]), (10, "Fault in the tool: ZeroDivisionError"))
 
     def test_notes_tags_and_delete(self):
-        code, answer = self.run_cli("note", "--id", new_id(1), "--text", "seen")
-        self.assertEqual((answer["changed"][0]["http"], answer["changed"][0]["note_id"]), (201, "note-1"))
-        self.run_cli("tag", "--id", new_id(1), "--tag", "a", "--tag", "b")
-        self.run_cli("untag", "--id", new_id(1), "--tag", "a")
+        code, answer = self.do("note", "--id", new_id(1), "--text", "seen")
+        self.assertEqual(answer["changed"], [{"id": new_id(1), "http": 201, "note_id": "note-1-0001",
+                                              "note_confirmed": True}])
+        self.do("tag", "--id", new_id(1), "--tag", "a", "--tag", "b")
+        self.do("untag", "--id", new_id(1), "--tag", "a")
         self.assertEqual(self.server.alerts[new_id(1)]["tags"], ["b", "odd"])
-        code, answer = self.run_cli("delete", "--id", new_id(1), "--yes")
+        code, answer = self.do("delete", "--id", new_id(1), "--yes")
         self.assertEqual((code, answer["changed"]), (0, [{"id": new_id(1), "http": 200, "gone": True}]))
         self.assertNotIn(new_id(1), self.server.alerts)
 
@@ -621,13 +757,13 @@ class CliTests(unittest.TestCase):
         self.assertEqual(self.changes()[-1][3], {"resource": "db1", "event": "down", "severity": "major",
                                                  "service": ["Web"], "attributes": {"team": "ops"}, "timeout": 60})
         code, answer = self.run_cli("send", "--resource", "quiet1", "--event", "down")
-        self.assertEqual((code, answer["http"], answer["stored"], answer["id"]), (0, 202, False, None))
+        self.assertEqual((code, answer["http"], answer["stored"], answer["id"]), (0, 202, None, None))
         self.assertIn("blackout", answer["message"])
 
     def test_each_kind_of_error_has_its_exit_code(self):
         code, answer = self.run_cli("alerts", env={cli.ENV_ENDPOINT: self.server.url, cli.ENV_KEY: "wrong"})
         self.assertEqual((code, answer["error"]["kind"], answer["error"]["http"]), (3, "unauthorized", 401))
-        code, answer = self.run_cli("ack", "--id", new_id(1), env=dict(self.env, **{cli.ENV_KEY: READ_KEY}))
+        code, answer = self.do("ack", "--id", new_id(1), env=dict(self.env, **{cli.ENV_KEY: READ_KEY}))
         self.assertEqual((code, answer["failed"][0]["kind"]), (4, "forbidden"))
         code, answer = self.run_cli("alert", new_id(99))
         self.assertEqual((code, answer["error"]["kind"]), (5, "not_found"))
@@ -649,7 +785,7 @@ class CliTests(unittest.TestCase):
         self.assertEqual((code, answer["error"]["kind"], answer["error"]["message"]), (7, "server", "HTTP 502"))
         self.server.requests.clear()
         self.server.fail_writes = [503]
-        code, answer = self.run_cli("ack", "--id", new_id(1), "--no-readback")
+        code, answer = self.do("ack", "--id", new_id(1), "--no-readback")
         self.assertEqual((code, len(self.changes()), answer["failed"][0]["http"]), (7, 1, 503))
 
     def test_the_key_comes_from_a_file_and_is_in_no_output(self):
@@ -714,15 +850,42 @@ class LiveCheckTests(unittest.TestCase):
         code, report = self.run_check()
         self.assertEqual((code, report, self.server.requests), (2, None, []))
 
-    def test_an_alert_that_was_there_is_not_a_fixture_and_is_not_deleted(self):
-        self.server.send_gives = new_id(1)
+    def test_a_correlated_alert_is_not_a_fixture_and_is_not_deleted(self):
+        # Another sender makes an alert with the name of the run after the first read. The
+        # send of the check is then a correlated event: the alert keeps its id.
+        self.server.plant_before_send = True
         code, report = self.run_check("--disposable-lab")
         self.assertEqual(code, 1)
         self.assertIn("made a new alert of this run", report["stopped_at"])
-        self.assertEqual((report["fixture_ids"], report["unverified_ids"]), ([], [new_id(1)]))
+        self.assertEqual((report["fixture_ids"], len(report["unverified_ids"])), ([], 1))
+        other = self.server.alerts[report["unverified_ids"][0]]
+        # The alert has each mark of the run but one: the id of its last receipt.
+        self.assertEqual((other["resource"].startswith(report["marker"]), other["event"], other["duplicateCount"],
+                          report["marker"] in other["tags"]), (True, "LabCliCheck", 0, True))
+        self.assertNotEqual(other["lastReceiveId"], other["id"])
+        self.assertEqual((report["unowned_ids"], report["last_list"]), ([other["id"]], [other["id"]]))
         self.assertEqual(report["cleanup"]["attempted"], False)
         self.assertEqual([r[:2] for r in self.server.requests if r[0] != "GET"], [("POST", "/alert")])
-        self.assertEqual(len(self.server.alerts), 7)
+        self.assertEqual(len(self.server.alerts), 8)
+
+    def test_a_last_list_that_cannot_be_read_fails_the_check(self):
+        self.server.no_list_after_delete = True
+        code, report = self.run_check("--disposable-lab")
+        failed = [s["step"] for s in report["steps"] if not s["passed"] and s.get("required", True)]
+        self.assertEqual((code, report["last_list"], report["unowned_ids"], len(self.server.alerts)),
+                         (1, None, None, 7))
+        self.assertEqual(failed, ["the last list of the three names is complete and has no alert that must "
+                                  "not be there"])
+
+    def test_a_fixture_that_is_there_after_its_delete_is_in_the_residual_list(self):
+        self.server.delete_keeps = True
+        code, report = self.run_check("--disposable-lab")
+        failed = [s["step"] for s in report["steps"] if not s["passed"]]
+        self.assertEqual((code, report["cleanup"]["deleted"]), (1, []))
+        self.assertEqual(sorted(report["cleanup"]["residual"]), sorted(report["fixture_ids"]))
+        self.assertEqual(sorted(report["last_list"]), sorted(report["fixture_ids"]))
+        self.assertIn("the cleanup is complete", failed)
+        self.assertIn("the last list of the three names is complete and has no alert that must not be there", failed)
 
     def test_a_send_with_a_lost_answer_leaves_an_alert_that_the_report_names(self):
         self.server.no_id = True
