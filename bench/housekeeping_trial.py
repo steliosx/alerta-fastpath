@@ -31,8 +31,25 @@ interval, the first pass, and a second idle interval; a request counts for an in
 when it starts and ends inside it. The second pass runs without the desk, for the checks.
 The report gives no latency statement unless each gate in 'gates' is true.
 
-No plugin rejects and no pass is stopped by the trial. A pass that the application refuses
-is recorded and makes its gate false.
+Without --plugin-case no plugin rejects and no pass is stopped by the trial. A pass that
+the application refuses is recorded and makes its gate false.
+
+With --plugin-case (not with --desk) the lab plugin in bench/housekeeping_plugin.py works
+in both arms, and the fixture has more groups for it:
+
+  reject  one group that the plugin rejects before the change, and one group that it
+          rejects after the change is stored. The real route goes on and answers 500 at
+          the end of each pass; the lab route reports each rejection with HTTP 200.
+  stop    one group of shelved alerts, due for the shelve timeout, for which the plugin
+          raises an error. The two lists of timeouts are in the order of the id, so each
+          alert has a predicted outcome: an alert of the unshelve list before the first
+          alert of this group is changed, and the alerts after it and all of the
+          un-acknowledge list stay as they are, in each pass. A pass of each arm stops with
+          HTTP 500.
+
+The answer of each pass is then a predicted value, and the gate each_pass_completed is
+replaced by pass_results_as_predicted. A pass that a worker timeout or a kill stops from
+outside is not in this trial.
 """
 
 import argparse
@@ -154,6 +171,83 @@ GROUPS = {
 }
 
 
+# Groups that only --plugin-case adds. Their origin ('hk-' and the name) selects the case in
+# bench/housekeeping_plugin.py. Each is due like the group of the product that it copies.
+PLUGIN_CASES = ("reject", "stop")
+CASE_GROUPS = {
+    "reject": {
+        "reject_before": dict(GROUPS["expire"], expect=(SAME, SAME)),
+        "reject_after": dict(GROUPS["expire"]),
+    },
+    "stop": {
+        # The first hex digit of each id is 8, so that the first alert of this group is near the
+        # middle of the unshelve list and alerts of 'unshelve' are on both sides of it.
+        "stop_unshelve": dict(GROUPS["unshelve"], expect=(SAME, SAME), id_first="8"),
+    },
+}
+PLUGIN_TEXTS = {
+    "reject_before": "lab plugin: rejected before the change",
+    "reject_after": "lab plugin: rejected after the change",
+    "stop": "lab plugin: error before the change",
+}
+HOUSEKEEPING_FAILED = "housekeeping failed"  # The message of the real route when an alert was rejected
+
+
+def groups_for(case=None):
+    return dict(GROUPS, **CASE_GROUPS[case]) if case else GROUPS
+
+
+def expectations(seed, case=None):
+    """The predicted outcome of each alert of the seed (None: recorded only).
+
+    With the case 'stop' the two lists of timeouts stop at the first alert of stop_unshelve
+    (the lowest id), in each pass and in each arm: the earlier alerts of the unshelve list
+    are changed in pass 1, and the later ones and each alert of the unack list stay.
+    """
+    groups = groups_for(case)
+    out = {alert_id: groups[group_of(row)]["expect"] for alert_id, row in seed.items()}
+    if case == "stop":
+        first = min(alert_id for alert_id, row in seed.items() if group_of(row) == "stop_unshelve")
+        for alert_id, row in seed.items():
+            name = group_of(row)
+            if name == "unack" or (name == "unshelve" and alert_id > first):
+                out[alert_id] = (SAME, SAME)
+    return out
+
+
+def pass_result_problems(case, rows, passes):
+    """Each difference between the answers of the passes and the answers that the case predicts."""
+    problems = []
+
+    def check(arm, number_of_pass, name, found, expected):
+        if found != expected:
+            problems.append({"arm": arm, "pass": number_of_pass, "fact": name, "found": found,
+                             "expected": expected})
+
+    for number_of_pass, facts in enumerate(passes["route"], 1):
+        failed = facts.get("failed") or {}
+        check("route", number_of_pass, "http_status", failed.get("http_status", 200), 500)
+        if case == "reject":
+            check("route", number_of_pass, "message", failed.get("message"), HOUSEKEEPING_FAILED)
+            check("route", number_of_pass, "errors", failed.get("errors"), (2 if number_of_pass == 1 else 1) * rows)
+        else:
+            check("route", number_of_pass, "message_has_plugin_text",
+                  PLUGIN_TEXTS["stop"] in failed.get("message", ""), True)
+    for number_of_pass, facts in enumerate(passes["driver"], 1):
+        failed = facts.get("failed") or {}
+        if case == "reject":
+            check("driver", number_of_pass, "http_status", failed.get("http_status", 200), 200)
+            check("driver", number_of_pass, "rejected_in_expire",
+                  facts.get("phases", {}).get("expire", {}).get("rejected"),
+                  (2 if number_of_pass == 1 else 1) * rows)
+        else:
+            check("driver", number_of_pass, "http_status", failed.get("http_status", 200), 500)
+            check("driver", number_of_pass, "phase", failed.get("phase"), "unshelve")
+            check("driver", number_of_pass, "message_has_plugin_text",
+                  PLUGIN_TEXTS["stop"] in failed.get("message", ""), True)
+    return problems
+
+
 def number(value):
     return "NULL" if value is None else str(int(value))
 
@@ -178,16 +272,28 @@ def group_sql(name, spec, rows, customer=TENANTS):
         {customer}, 0, false, 'normal', 'noChange',
         {ago}{int(created)}, id, {ago}{int(spec['last_receive_age'])}, {ago}{int(spec['update_age'])},
         ARRAY[{history}]
-    FROM (SELECT i, md5('hk-{name}-' || i)::uuid::text AS id FROM generate_series(1, {int(rows)}) AS i) s;"""
+    FROM (SELECT i, {id_sql(name, spec)} AS id FROM generate_series(1, {int(rows)}) AS i) s;"""
 
 
-def fixture_sql(rows):
+def id_sql(name, spec):
+    """The id of alert i of a group: a UUID text from the name. A group with 'id_first' has that
+    hex digit in place of the first one; the length and the form stay the same."""
+    made = f"md5('hk-{name}-' || i)::uuid::text"
+    first = spec.get("id_first")
+    if first is None:
+        return made
+    if not re.fullmatch(r"[0-9a-f]", first):
+        raise ValueError("id_first must be one lowercase hex digit")
+    return f"'{first}' || substr({made}, 2)"
+
+
+def fixture_sql(rows, groups=GROUPS):
     """One INSERT for each group, with 'rows' alerts and all times as an age before now (UTC).
 
     Each alert has its own resource: the application reads the history of an alert by
     environment, resource and event, in the order of the entry times.
     """
-    return "\n".join(group_sql(name, spec, rows) for name, spec in GROUPS.items())
+    return "\n".join(group_sql(name, spec, rows) for name, spec in groups.items())
 
 
 # The alerts of the desk and of another tenant. Housekeeping must leave both as they are:
@@ -283,6 +389,8 @@ def request_facts(seconds):
 def failure(status, body, phase=None):
     """A request that the application refused is a result of the pass, not an error of the trial."""
     facts = {"http_status": status, "message": str(body.get("message", ""))[:200]}
+    if isinstance(body.get("errors"), list):
+        facts["errors"] = len(body["errors"])  # The real route lists each rejected alert there.
     return dict(facts, phase=phase) if phase else facts
 
 
@@ -335,14 +443,17 @@ def driver_pass(http, batch, clock=time.monotonic, spans=None):
     return dict(request_facts(seconds), phases=phases)
 
 
-def run_housekeeping_trial(sql, clone, drop, serve, *, rows, batch):
+def run_housekeeping_trial(sql, clone, drop, serve, *, rows, batch, case=None):
     """Two passes of each arm on a new clone, the checks, and the differences between the arms.
 
     'serve(db)' is a context manager that gives http(path) -> (status, body) for an
-    application on that database.
+    application on that database. 'case' is None or one of PLUGIN_CASES; the application
+    must then have the lab plugin.
     """
+    groups = groups_for(case)
     seed = snapshot(sql, "seed")
-    counts = {name: 0 for name in GROUPS}
+    expected = expectations(seed, case)
+    counts = {name: 0 for name in groups}
     for row in seed.values():
         counts[group_of(row)] += 1
     if set(counts.values()) != {rows}:
@@ -366,7 +477,7 @@ def run_housekeeping_trial(sql, clone, drop, serve, *, rows, batch):
     for (arm, number_of_pass), state in states.items():
         for alert_id, start in seed.items():
             name = group_of(start)
-            expect = GROUPS[name]["expect"]
+            expect = expected[alert_id]
             if expect is None:
                 recorded.setdefault(name, {}).setdefault(alert_id, {}).setdefault(arm, []).append(
                     masked(state.get(alert_id), start))
@@ -377,14 +488,14 @@ def run_housekeeping_trial(sql, clone, drop, serve, *, rows, batch):
     found = [d for number_of_pass in range(1, PASSES + 1)
              for d in differences(seed, states["route", number_of_pass], states["driver", number_of_pass],
                                   number_of_pass)]
-    predicted = {name for name, spec in GROUPS.items() if spec["expect"] is not None}
-    return {
+    predicted = {name for name, spec in groups.items() if spec["expect"] is not None}
+    report = {
         "rows_per_group": rows, "batch": batch, "passes": passes,
         "groups": {name: {"predicted": spec["expect"] is not None, "expect": spec["expect"]}
-                   for name, spec in GROUPS.items()},
+                   for name, spec in groups.items()},
         "prediction_failures": failures,
         "arm_differences": found,
-        "arm_differences_by_group": {name: sum(d["group"] == name for d in found) for name in GROUPS},
+        "arm_differences_by_group": {name: sum(d["group"] == name for d in found) for name in groups},
         "recorded": recorded,
         "masked_fields": "update_time of the alert when the run changed it, and update_time of each history "
                          "entry that is new since the seed. No other value is masked.",
@@ -409,6 +520,34 @@ def run_housekeeping_trial(sql, clone, drop, serve, *, rows, batch):
             "write for each step. The real route has one for the pass.",
         ],
     }
+    if case:
+        problems = pass_result_problems(case, rows, passes)
+        verdict = report["verdict"]
+        del verdict["each_pass_completed"]
+        verdict["pass_results_as_predicted"] = not problems
+        if case == "stop":
+            first = min(i for i, row in seed.items() if group_of(row) == "stop_unshelve")
+            sides = [i < first for i, row in seed.items() if group_of(row) == "unshelve"]
+            verdict["stop_has_alerts_before_and_after"] = any(sides) and not all(sides)
+        changed = {group_of(seed[i]): 0 for i in expected if expected[i] not in (None, (SAME, SAME))}
+        for alert_id, expect in expected.items():
+            if expect not in (None, (SAME, SAME)):
+                changed[group_of(seed[alert_id])] += 1
+        report["plugin_case"] = {
+            "case": case, "plugin": "bench/housekeeping_plugin.py", "texts": PLUGIN_TEXTS,
+            "pass_result_problems": problems,
+            "alerts_predicted_to_change_or_go": changed,
+            "rule_of_the_lab_caller": "A step of the lab route that does not answer 200 ends the pass of that "
+                                      "arm; the next pass starts again with the first phase.",
+        }
+        report["limits"] = (
+            "No desk load. One plugin case for each run, from bench/housekeeping_plugin.py, and no other "
+            "plugin of the lab. A pass that a worker timeout or a kill stops from outside is not covered. "
+            "In the case 'stop' the error is in the unshelve list, which the product reads in the order of "
+            "the id; an error in the list of expiry, which has no order, is not covered. The thresholds and "
+            "timeouts are those in 'settings'. The request times are one sample and are not a latency "
+            "comparison.")
+    return report
 
 
 def percentile(values, share):
@@ -871,6 +1010,28 @@ def create_app():
     return app
 """
 
+# Only with --plugin-case. The plugin goes into the registry of the application after the
+# application loaded its own plugins, so it needs no entry point. With no routing rules the
+# application runs each plugin in the registry for each alert.
+LAB_APP_CASES = """import os
+from pathlib import Path
+import alerta
+from alerta.app import plugins
+from alerta.fastpath import create_app as factory
+from housekeeping_driver import lab
+from housekeeping_plugin import NAME, LabCases
+
+def create_app():
+    if Path(alerta.__file__).resolve().parent != Path(os.environ['LAB_CHECKOUT']) / 'alerta':
+        raise RuntimeError('Wrong application source')
+    app = factory()
+    app.register_blueprint(lab)
+    if plugins.rules is not None:
+        raise RuntimeError('The lab plugin needs an application without routing rules')
+    plugins.plugins[NAME] = LabCases()
+    return app
+"""
+
 
 def lab(directory, args):
     pgdir = Path(
@@ -911,7 +1072,8 @@ def lab(directory, args):
     commit = subprocess.check_output(["git", "-C", str(ROOT), "rev-parse", "HEAD"], text=True).strip()
     modified = bool(subprocess.check_output(
         ["git", "-C", str(ROOT), "status", "--porcelain", "--", "alerta", "bench/housekeeping_driver.py",
-         "bench/housekeeping_trial.py"], text=True).strip())
+         "bench/housekeeping_trial.py"] + (["bench/housekeeping_plugin.py"] if args.plugin_case else []),
+        text=True).strip())
     checkout.mkdir()
     with open(directory / "source.tar", "wb") as archive:
         subprocess.run(["git", "-C", str(ROOT), "archive", commit, "alerta"], stdout=archive, check=True)
@@ -919,12 +1081,17 @@ def lab(directory, args):
         archive.extractall(checkout, filter="data")
     driver = (ROOT / "bench" / "housekeeping_driver.py").read_bytes()
     (directory / "housekeeping_driver.py").write_bytes(driver)
-    (directory / "lab_app.py").write_text(LAB_APP)
+    plugin = None
+    if args.plugin_case:
+        plugin = (ROOT / "bench" / "housekeeping_plugin.py").read_bytes()
+        (directory / "housekeeping_plugin.py").write_bytes(plugin)
+    (directory / "lab_app.py").write_text(LAB_APP_CASES if args.plugin_case else LAB_APP)
     (directory / "conf.py").write_text(
         "AUTH_REQUIRED = True\nALLOW_READONLY = False\nSIGNUP_ENABLED = False\nDEBUG = False\n"
         f"ADMIN_USERS = {[LOGIN, DESK_LOGIN] if args.desk else [LOGIN]!r}\n"
         "ALLOWED_ENVIRONMENTS = ['Production', 'Development']\n"
         + ("CUSTOMER_VIEWS = True\n" if args.desk else "")
+        + ("PLUGINS_RAISE_ON_ERROR = True\n" if args.plugin_case else "")
         + "".join(f"{name} = {value}\n" for name, value in SETTINGS.items()))
     key = []
 
@@ -994,7 +1161,7 @@ def lab(directory, args):
     try:
         cmd("createdb", "seed")
         key.append(issue_key(LOGIN, ("admin:management", "read:alerts", "write:alerts")))
-        sql("seed", fixture_sql(args.rows))
+        sql("seed", fixture_sql(args.rows, groups_for(args.plugin_case)))
         if args.desk:
             key.append(issue_key(DESK_LOGIN, ("read:alerts", "write:alerts"), DESK_CUSTOMER))
             sql("seed", desk_fixture_sql(args.desk_rows))
@@ -1005,10 +1172,14 @@ def lab(directory, args):
                                     interval=args.offer_ms / 1000)
             report["settings_added"] = {"CUSTOMER_VIEWS": True, "FASTPATH_POOL_SIZE": "not set (product default)"}
         else:
-            report = run_housekeeping_trial(sql, clone, drop, serve, rows=args.rows, batch=args.batch)
+            report = run_housekeeping_trial(sql, clone, drop, serve, rows=args.rows, batch=args.batch,
+                                            case=args.plugin_case)
+        source = {"commit": commit, "modified": modified, "driver_sha256": sha256(driver).hexdigest()}
+        if plugin is not None:
+            source["plugin_sha256"] = sha256(plugin).hexdigest()
         report.update(
             schema=3,
-            source={"commit": commit, "modified": modified, "driver_sha256": sha256(driver).hexdigest()},
+            source=source,
             settings=SETTINGS,
             gunicorn={"workers": args.workers, "threads": 1, "worker_class": "sync"},
             postgres=cmd("postgres", "--version"),
@@ -1038,7 +1209,11 @@ def main():
                         help="With --desk: the interval between two offers of the desk")
     parser.add_argument("--desk-rows", type=int, choices=(500, 2000, 8000), default=2000,
                         help="With --desk: the alerts that the desk can take in one clone")
+    parser.add_argument("--plugin-case", choices=PLUGIN_CASES,
+                        help="The lab plugin rejects ('reject') or stops a pass ('stop'); not with --desk")
     args = parser.parse_args()
+    if args.plugin_case and args.desk:
+        parser.error("--plugin-case and --desk are separate trials")
     with tempfile.TemporaryDirectory(prefix="fp-housekeeping-") as directory:
         report = lab(Path(directory), args)
     print(json.dumps(report, separators=(",", ":")))
