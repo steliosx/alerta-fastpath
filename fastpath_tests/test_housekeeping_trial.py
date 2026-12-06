@@ -2,11 +2,16 @@
 
 from contextlib import contextmanager
 import copy
+import hashlib
+import importlib.util
 import json
 from pathlib import Path
 import re
+import sys
 import time
+import types
 import unittest
+import uuid
 import unittest.mock
 from urllib.parse import parse_qs, urlsplit
 
@@ -18,10 +23,10 @@ BACKEND = (ROOT / "alerta" / "database" / "backends" / "postgres" / "base.py").r
 MARGIN = trial.HOUR
 
 
-def seed_rows(rows=2, desk=0, control=0):
+def seed_rows(rows=2, desk=0, control=0, case=None):
     """The rows that fixture_sql() describes, with ages in place of times."""
     out = {}
-    groups = [(name, spec, rows) for name, spec in trial.GROUPS.items()]
+    groups = [(name, spec, rows) for name, spec in trial.groups_for(case).items()]
     groups += [("desk", trial.QUIET, desk), ("control", trial.QUIET, control)]
     for name, spec, count in groups:
         for i in range(1, count + 1):
@@ -751,6 +756,297 @@ class HousekeepingTrialTests(unittest.TestCase):
         with unittest.mock.patch("sys.argv", ["housekeeping_trial.py"]), unittest.mock.patch("sys.stderr"), \
                 self.assertRaises(SystemExit):
             trial.main()
+
+
+PLUGIN = ROOT / "bench" / "housekeeping_plugin.py"
+STOP_MESSAGE = "Error while running action plugin 'lab_cases': lab plugin: error before the change"
+
+
+def load_plugin():
+    """The lab plugin with two small stand-ins for the modules of the application."""
+    class RejectException(Exception):
+        pass
+
+    class PluginBase:
+        def __init__(self, name=None):
+            self.name = name
+
+    exceptions = types.ModuleType("alerta.exceptions")
+    exceptions.RejectException = RejectException
+    plugins = types.ModuleType("alerta.plugins")
+    plugins.PluginBase = PluginBase
+    with unittest.mock.patch.dict(sys.modules, {"alerta.exceptions": exceptions, "alerta.plugins": plugins}):
+        spec = importlib.util.spec_from_file_location("lab_housekeeping_plugin", PLUGIN)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+    return module, RejectException
+
+
+def interleaved(seed):
+    """Give each alert of stop_unshelve an id just after the alert of 'unshelve' with its number,
+    so that the unshelve list has alerts before and after the first alert that stops."""
+    out = {}
+    for alert_id, row in seed.items():
+        if row["origin"] == "hk-stop_unshelve":
+            alert_id = "unshelve-" + alert_id.rsplit("-", 1)[1] + "5"
+            row = dict(row, id=alert_id, history=[dict(e, id=alert_id) for e in row["history"]])
+        out[alert_id] = row
+    return out
+
+
+class PluginModel(Model):
+    """The two arms with the lab plugin. The test states the outcome of each alert itself, and
+    the model answers each request as the application does for the case."""
+
+    def __init__(self, case, rows=3, route_ok=False, driver_goes_on=False, interleave=True):
+        super().__init__(rows=0)
+        self.case, self.rows, self.route_ok, self.driver_goes_on = case, rows, route_ok, driver_goes_on
+        seed = seed_rows(rows, case=case)
+        self.dbs = {"seed": interleaved(seed) if case == "stop" and interleave else seed}
+        groups = trial.groups_for(case)
+        stops = sorted(i for i, row in self.dbs["seed"].items() if row["origin"] == "hk-stop_unshelve")
+        self.expect = {}
+        for alert_id, row in self.dbs["seed"].items():
+            name = self.group(alert_id)
+            expect = groups[name]["expect"]
+            if case == "stop" and (name == "unack" or (name == "unshelve" and alert_id > stops[0])):
+                expect = (trial.SAME, trial.SAME)
+            self.expect[alert_id] = expect
+
+    def group(self, alert_id):
+        return self.dbs["seed"][alert_id]["origin"][len("hk-"):]
+
+    def apply(self, db, alert_id, arm, number_of_pass):
+        row = self.dbs[db].get(alert_id)
+        expect = self.expect[alert_id]
+        if expect is None:
+            if row is not None and (arm == "route" or number_of_pass == 1):
+                self.change(row, "expired", "expired")
+            return
+        outcome = expect[number_of_pass - 1]
+        if outcome == trial.GONE:
+            self.dbs[db].pop(alert_id, None)
+        elif row is not None and number_of_pass == 1 and outcome[1]:
+            self.change(row, outcome[0], outcome[1][0])
+
+    def phase_of(self, alert_id, number_of_pass):
+        """The phase in which the alert is due, from its group and from what pass 1 did."""
+        name, expect = self.group(alert_id), self.expect[alert_id]
+        first = number_of_pass == 1
+        if name in ("delete_old", "delete_info"):
+            return name
+        if name == "expire_then_delete":
+            return "expire" if first else "delete_old"
+        if name in ("expire", "reject_after") or expect is None:
+            return "expire" if first else None
+        if name == "reject_before":
+            return "expire"
+        if name == "stop_unshelve":
+            return "unshelve"
+        if name in ("unshelve", "unack") and (first or expect[0] == trial.SAME):
+            return name
+        return None
+
+    @contextmanager
+    def serve(self, db):
+        arm = db.split("_")[1]
+
+        def http(path):
+            self.requests.append((db, path))
+            url = urlsplit(path)
+            number_of_pass = self.passes.get(db, 1)
+            if url.path == "/management/housekeeping":
+                for alert_id in sorted(self.dbs[db]):
+                    self.apply(db, alert_id, arm, number_of_pass)
+                if self.route_ok:
+                    return 200, {"status": "ok", "expired": [], "unshelve": [], "unack": [], "count": 0}
+                if self.case == "reject":
+                    rejected = self.rows * (2 if number_of_pass == 1 else 1)
+                    return 500, {"status": "error", "message": trial.HOUSEKEEPING_FAILED,
+                                 "errors": ["rejected"] * rejected}
+                return 500, {"status": "error", "message": STOP_MESSAGE, "errors": None}
+            query = {k: v[0] for k, v in parse_qs(url.query, keep_blank_values=True).items()}
+            phase, limit, after = query["phase"], int(query["limit"]), query["after"]
+            due = [i for i in sorted(self.dbs["seed"]) if self.phase_of(i, number_of_pass) == phase and i > after]
+            if phase.startswith("delete"):
+                todo = [i for i in due if i in self.dbs[db]][:limit]
+                for alert_id in todo:
+                    self.apply(db, alert_id, arm, number_of_pass)
+                return 200, {"status": "ok", "phase": phase, "deleted": len(todo)}
+            todo = due[:limit]
+            for alert_id in todo:
+                if self.group(alert_id) == "stop_unshelve":
+                    if not self.driver_goes_on:
+                        return 500, {"status": "error", "message": STOP_MESSAGE, "errors": None}
+                    continue
+                if self.driver_goes_on and number_of_pass == 1 and self.expect[alert_id] == (trial.SAME, trial.SAME):
+                    self.change(self.dbs[db][alert_id], "open", "timeout")  # A lab route that does not stop
+                    continue
+                self.apply(db, alert_id, arm, number_of_pass)
+            rejected = [i for i in todo if self.group(i) in ("reject_before", "reject_after")]
+            return 200, {"status": "ok", "phase": phase, "ids": todo, "rejected": ["rejected"] * len(rejected)}
+
+        yield http
+
+
+class PluginCaseTests(unittest.TestCase):
+    def run_case(self, model, batch=2):
+        return trial.run_housekeeping_trial(model.sql, model.clone, model.drop, model.serve, rows=model.rows,
+                                            batch=batch, case=model.case)
+
+    def test_the_plugin_acts_only_for_its_groups_and_the_housekeeping_actions(self):
+        module, reject = load_plugin()
+        plugin = module.LabCases()
+        self.assertEqual(plugin.name, "lab_cases")
+        self.assertEqual({module.REJECT_BEFORE_TEXT, module.REJECT_AFTER_TEXT, module.STOP_TEXT},
+                         set(trial.PLUGIN_TEXTS.values()))
+        self.assertEqual(module.REJECT_BEFORE_TEXT, trial.PLUGIN_TEXTS["reject_before"])
+        self.assertEqual(module.REJECT_AFTER_TEXT, trial.PLUGIN_TEXTS["reject_after"])
+        self.assertEqual(module.STOP_TEXT, trial.PLUGIN_TEXTS["stop"])
+        self.assertEqual({module.REJECT_BEFORE, module.REJECT_AFTER, module.STOP},
+                         {"hk-" + name for groups in trial.CASE_GROUPS.values() for name in groups})
+        alert = types.SimpleNamespace
+        for action in ("expired", "timeout"):
+            with self.assertRaisesRegex(reject, "before the change"):
+                plugin.take_action(alert(origin="hk-reject_before"), action, "")
+            self.assertIsNone(plugin.post_action(alert(origin="hk-reject_before"), action, ""))
+            self.assertIsNone(plugin.take_action(alert(origin="hk-reject_after"), action, ""))
+            with self.assertRaisesRegex(reject, "after the change"):
+                plugin.post_action(alert(origin="hk-reject_after"), action, "")
+            with self.assertRaises(RuntimeError) as stopped:
+                plugin.take_action(alert(origin="hk-stop_unshelve"), action, "")
+            self.assertNotIsInstance(stopped.exception, reject)
+            self.assertIsNone(plugin.post_action(alert(origin="hk-stop_unshelve"), action, ""))
+        for origin in ("hk-reject_before", "hk-reject_after", "hk-stop_unshelve", "hk-expire"):
+            for action in ("ack", "close", "shelve", "unack"):
+                self.assertIsNone(plugin.take_action(alert(origin=origin), action, ""))
+                self.assertIsNone(plugin.post_action(alert(origin=origin), action, ""))
+            self.assertIsNone(plugin.take_action(alert(origin="hk-expire"), "expired", ""))
+        self.assertIs(plugin.pre_receive(alert(origin="hk-reject_before")).__class__, alert)
+        self.assertIsNone(plugin.post_receive(alert(origin="hk-reject_before")))
+        self.assertIsNone(plugin.status_change(alert(origin="hk-reject_before"), "expired", ""))
+
+    def test_each_case_group_is_due_like_the_group_it_copies(self):
+        for case, groups in trial.CASE_GROUPS.items():
+            for name, spec in groups.items():
+                with self.subTest(case=case, group=name):
+                    source = trial.GROUPS["unshelve" if case == "stop" else "expire"]
+                    self.assertEqual({k: v for k, v in spec.items() if k not in ("expect", "id_first")},
+                                     {k: v for k, v in source.items() if k != "expect"})
+                    self.assertGreater(max(m for m in [expiry_margin(spec)] + entry_margins(spec, "shelve")
+                                           if m is not None), MARGIN - 1)
+        self.assertEqual(trial.CASE_GROUPS["reject"]["reject_after"]["expect"], trial.GROUPS["expire"]["expect"])
+        sql = trial.fixture_sql(10, trial.groups_for("reject"))
+        self.assertEqual(sql.count("INSERT INTO alerts"), len(trial.GROUPS) + 2)
+        self.assertIn("'hk-reject_before', 'exceptionAlert'", sql)
+        self.assertEqual(trial.fixture_sql(10), trial.fixture_sql(10, trial.groups_for(None)))
+        self.assertIs(trial.groups_for(None), trial.GROUPS)
+        self.assertNotIn("stop_unshelve", trial.GROUPS)
+
+    def test_a_stop_changes_only_the_unshelve_alerts_before_the_first_stop(self):
+        seed = interleaved(seed_rows(3, case="stop"))
+        expected = trial.expectations(seed, "stop")
+        changed = trial.GROUPS["unshelve"]["expect"]
+        self.assertEqual(expected["unshelve-001"], changed)
+        for alert_id in ("unshelve-002", "unshelve-003", "unack-001", "unack-003", "unshelve-0015"):
+            self.assertEqual(expected[alert_id], (trial.SAME, trial.SAME), alert_id)
+        self.assertEqual(expected["expire-001"], trial.GROUPS["expire"]["expect"])
+        self.assertIsNone(expected["due_twice-001"])
+        plain = seed_rows(3)
+        self.assertEqual(trial.expectations(plain), {i: trial.GROUPS[r["origin"][3:]]["expect"]
+                                                    for i, r in plain.items()})
+
+    def test_the_answers_of_the_passes_are_compared_with_the_case(self):
+        route = [{"failed": {"http_status": 500, "message": trial.HOUSEKEEPING_FAILED, "errors": 4}},
+                 {"failed": {"http_status": 500, "message": trial.HOUSEKEEPING_FAILED, "errors": 2}}]
+        driver = [{"phases": {"expire": {"alerts": 6, "rejected": 4}}},
+                  {"phases": {"expire": {"alerts": 2, "rejected": 2}}}]
+        self.assertEqual(trial.pass_result_problems("reject", 2, {"route": route, "driver": driver}), [])
+        found = trial.pass_result_problems("reject", 2, {"route": route[:1] + [{"listed": {}}], "driver": driver})
+        self.assertEqual([(p["arm"], p["pass"], p["fact"]) for p in found],
+                         [("route", 2, "http_status"), ("route", 2, "message"), ("route", 2, "errors")])
+        stopped = {"failed": {"http_status": 500, "message": STOP_MESSAGE, "phase": "unshelve"}}
+        self.assertEqual(trial.pass_result_problems("stop", 2, {"route": [stopped, stopped],
+                                                                "driver": [stopped, stopped]}), [])
+        other = {"failed": {"http_status": 500, "message": "other", "phase": "unack"}}
+        found = trial.pass_result_problems("stop", 2, {"route": [stopped, other], "driver": [stopped, other]})
+        self.assertEqual([(p["arm"], p["pass"], p["fact"]) for p in found],
+                         [("route", 2, "message_has_plugin_text"), ("driver", 2, "phase"),
+                          ("driver", 2, "message_has_plugin_text")])
+
+    def test_each_case_passes_on_a_model_of_the_application(self):
+        for case in trial.PLUGIN_CASES:
+            with self.subTest(case=case):
+                model = PluginModel(case)
+                report = self.run_case(model)
+                self.assertEqual(report["prediction_failures"], [])
+                verdict = {"predictions_hold": True, "arms_equal_in_predicted_groups": True,
+                           "pass_results_as_predicted": True}
+                if case == "stop":
+                    verdict["stop_has_alerts_before_and_after"] = True
+                self.assertEqual(report["verdict"], verdict)
+                self.assertEqual(report["plugin_case"]["case"], case)
+                self.assertEqual(report["plugin_case"]["pass_result_problems"], [])
+                self.assertIn("not covered", report["limits"])
+                self.assertEqual(model.dropped, ["hk_route", "hk_driver"])
+        report = self.run_case(PluginModel("stop"))
+        changed = report["plugin_case"]["alerts_predicted_to_change_or_go"]
+        self.assertEqual((changed["unshelve"], changed.get("unack", 0), changed.get("stop_unshelve", 0)), (1, 0, 0))
+        self.assertEqual(report["passes"]["driver"][0]["failed"]["phase"], "unshelve")
+        self.assertNotIn("unack", report["passes"]["driver"][0]["phases"])
+        report = self.run_case(PluginModel("reject"))
+        self.assertEqual([p["phases"]["expire"]["rejected"] for p in report["passes"]["driver"]], [6, 3])
+        self.assertEqual([p["failed"]["errors"] for p in report["passes"]["route"]], [6, 3])
+
+    def test_an_answer_that_is_not_the_predicted_one_makes_the_gate_false(self):
+        report = self.run_case(PluginModel("reject", route_ok=True))
+        self.assertFalse(report["verdict"]["pass_results_as_predicted"])
+        self.assertEqual({p["arm"] for p in report["plugin_case"]["pass_result_problems"]}, {"route"})
+        report = self.run_case(PluginModel("stop", driver_goes_on=True))
+        self.assertFalse(report["verdict"]["pass_results_as_predicted"])
+        self.assertFalse(report["verdict"]["predictions_hold"])  # The model then changes the later alerts.
+
+    def test_the_real_ids_put_unshelve_alerts_on_both_sides_of_the_first_stop(self):
+        def ids(name, rows, first=None):
+            made = [str(uuid.UUID(hashlib.md5(f"hk-{name}-{i}".encode()).hexdigest())) for i in range(1, rows + 1)]
+            return [first + x[1:] for x in made] if first else made
+
+        first = trial.CASE_GROUPS["stop"]["stop_unshelve"]["id_first"]
+        for rows in (10, 50, 500):  # each value that --rows accepts
+            with self.subTest(rows=rows):
+                stop = min(ids("stop_unshelve", rows, first))
+                before = sum(i < stop for i in ids("unshelve", rows))
+                self.assertTrue(0 < before < rows, before)
+                self.assertEqual({len(i) for i in ids("stop_unshelve", rows, first)}, {36})
+        plain = trial.id_sql("unshelve", trial.GROUPS["unshelve"])
+        self.assertEqual(plain, "md5('hk-unshelve-' || i)::uuid::text")
+        self.assertEqual(trial.id_sql("stop_unshelve", trial.CASE_GROUPS["stop"]["stop_unshelve"]),
+                         "'8' || substr(md5('hk-stop_unshelve-' || i)::uuid::text, 2)")
+        self.assertIn("'8' || substr(", trial.fixture_sql(10, trial.groups_for("stop")))
+        self.assertNotIn("substr(", trial.fixture_sql(10))
+        with self.assertRaises(ValueError):
+            trial.id_sql("x", {"id_first": "8'"})
+        report = self.run_case(PluginModel("stop", interleave=False))
+        self.assertFalse(report["verdict"]["stop_has_alerts_before_and_after"])
+
+    def test_without_a_case_the_report_and_the_application_stay_as_they_were(self):
+        model = Model(rows=2)
+        report = trial.run_housekeeping_trial(model.sql, model.clone, model.drop, model.serve, rows=2, batch=2)
+        self.assertNotIn("plugin_case", report)
+        self.assertIn("each_pass_completed", report["verdict"])
+        self.assertNotIn("plugins", trial.LAB_APP)
+        compile(trial.LAB_APP_CASES, "lab_app.py", "exec")
+        self.assertIn("plugins.plugins[NAME] = LabCases()", trial.LAB_APP_CASES)
+        self.assertEqual(trial.failure(500, {"message": "x", "errors": None}), {"http_status": 500, "message": "x"})
+        self.assertEqual(trial.failure(500, {"message": "x", "errors": ["a", "b"]}),
+                         {"http_status": 500, "message": "x", "errors": 2})
+
+    def test_a_plugin_case_is_not_a_desk_trial(self):
+        argv = ["housekeeping_trial.py", "--disposable-local", "--desk", "--plugin-case", "stop"]
+        with unittest.mock.patch("sys.argv", argv), unittest.mock.patch("sys.stderr"), \
+                self.assertRaises(SystemExit) as stopped:
+            trial.main()
+        self.assertEqual(stopped.exception.code, 2)
 
 
 if __name__ == "__main__":
