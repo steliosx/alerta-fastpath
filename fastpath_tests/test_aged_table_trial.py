@@ -21,8 +21,9 @@ class Model:
     """A small model of the receive route and of the statistics, written from the source:
     the same severity is a duplicate, another severity is a correlation."""
 
-    def __init__(self, *, wrong_state=False, stats_lag=0, hot=0, refuse=False):
+    def __init__(self, *, wrong_state=False, stats_lag=0, hot=0, refuse=False, version=180007):
         self.dbs, self.events = {}, []
+        self.version = version
         self.wrong_state, self.stats_lag, self.hot, self.refuse = wrong_state, stats_lag, hot, refuse
 
     def clone(self, db):
@@ -61,6 +62,10 @@ class Model:
             return "0"
         if statement is trial.HISTORY_BYTES:
             return "{}"
+        if statement == "SHOW server_version_num":
+            return str(self.version)
+        if statement is trial.OUT_OF_LINE:
+            return json.dumps({"age-capped": len(d["rows"]) // 2, "age-fresh": 0})
         if statement is trial.STATS:
             d["reads"] += 1
             upd = d["upd"] if d["reads"] > self.stats_lag else 0
@@ -158,6 +163,9 @@ class PlanTests(unittest.TestCase):
         self.assertIn("(3600 + 60 * k)", sql)  # k = 0 is the newest entry and comes first
         self.assertIn("CASE WHEN k = 99 THEN 'new'", sql)
         self.assertIn(f"'{trial.VALUE}'", sql)
+        # Each entry has its own id, as each receipt has in the application
+        self.assertIn("ARRAY(SELECT ROW(md5(id || '-' || k)::uuid::text,", sql)
+        self.assertIn("History(\n                id=self.id,", (ROOT / "alerta" / "models" / "alert.py").read_text())
         self.assertEqual(trial.VALUE, trial.payload("fresh", 1, "major")["value"])
         self.assertNotIn("status", trial.payload("fresh", 1, "major"))  # The default status: open
 
@@ -261,6 +269,12 @@ class RunTests(unittest.TestCase):
         report = run(model)
         self.assertTrue(all(report["verdict"].values()))
         self.assertTrue(report["observations"]["autovacuum_comparison"].startswith("no verdict"))
+
+    def test_out_of_line_rows_only_from_postgresql_17(self):
+        report = run(Model())
+        self.assertEqual({"age-capped": 40, "age-fresh": 0}, report["arms"]["ff100_av50"]["history_out_of_line_rows"])
+        old = run(Model(version=160004))
+        self.assertEqual("not available", old["arms"]["ff100_av50"]["history_out_of_line_rows"])
 
     def test_report_has_no_local_path(self):
         text = json.dumps(run(Model(), latency_statement=True))

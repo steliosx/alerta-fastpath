@@ -151,7 +151,10 @@ def predicted(rows, rounds, stripes):
 
 
 def fixture_sql(rows):
-    """One INSERT for each group. Entry 1 is the newest: Alerta puts a new entry first."""
+    """One INSERT for each group. Entry 1 is the newest: Alerta puts a new entry first.
+    Each entry has its own id, as each receipt has its own id in the application
+    (History(id=self.id) in alert.py). An array of 100 entries with one repeated id would
+    compress far more than real history and could stay inline."""
     ago = "(NOW() at time zone 'utc') - interval '1 second' * "
     parts = []
     for group, entries in GROUPS.items():
@@ -164,7 +167,7 @@ def fixture_sql(rows):
         ARRAY['Lab'], 'lab', '{VALUE}', 'synthetic fixture', '{{}}', '{{}}', 'age-{group}', 'exceptionAlert',
         {ago}{2 * TIMEOUT}, {TIMEOUT}, NULL, 0, false, 'normal', 'noChange',
         {ago}{2 * TIMEOUT}, id, {ago}3600, {ago}3600,
-        ARRAY(SELECT ROW(id, '{EVENT}', 'major', 'open', '{VALUE}', 'synthetic seed ' || k,
+        ARRAY(SELECT ROW(md5(id || '-' || k)::uuid::text, '{EVENT}', 'major', 'open', '{VALUE}', 'synthetic seed ' || k,
                          CASE WHEN k = {entries - 1} THEN 'new' ELSE 'status' END,
                          {ago}(3600 + 60 * k), 'seed', {TIMEOUT})::history
               FROM generate_series(0, {entries - 1}) AS k ORDER BY k)
@@ -202,6 +205,10 @@ SIZES = f"""SELECT json_build_object('heap_bytes', pg_relation_size('alerts'),
 HISTORY_BYTES = """SELECT json_object_agg(origin, json_build_object('avg', avg_bytes, 'max', max_bytes)) FROM (
   SELECT origin, round(avg(pg_column_size(history)))::int AS avg_bytes, max(pg_column_size(history)) AS max_bytes
     FROM alerts GROUP BY origin) s"""
+OUT_OF_LINE = """SELECT json_object_agg(origin, n) FROM (
+  SELECT origin, count(*) FILTER (WHERE pg_column_toast_chunk_id(history) IS NOT NULL) AS n
+    FROM alerts GROUP BY origin) s"""
+OUT_OF_LINE_FROM = 170000  # pg_column_toast_chunk_id() is in PostgreSQL 17 and later
 STATE = """SELECT COALESCE(json_agg(row_to_json(s) ORDER BY resource), '[]') FROM (
   SELECT resource, severity, status, duplicate_count, repeat, previous_severity, trend_indication,
          cardinality(history) AS history_len, (history[1]).type AS newest_type FROM alerts) s"""
@@ -327,6 +334,8 @@ def run_arm(sql, clone, drop, serve, arm, *, rows, rounds, stripes, clients, pau
         stats = wait_for_stats(sql, db, "n_tup_upd", updates, sleep)
         aged = json.loads(sql(db, SIZES))
         history = json.loads(sql(db, HISTORY_BYTES))
+        out_of_line = (json.loads(sql(db, OUT_OF_LINE))
+                       if int(sql(db, "SHOW server_version_num")) >= OUT_OF_LINE_FROM else "not available")
         state = json.loads(sql(db, STATE))
         sql(db, "VACUUM (ANALYZE) alerts")
         vacuumed = json.loads(sql(db, SIZES))
@@ -359,6 +368,7 @@ def run_arm(sql, clone, drop, serve, arm, *, rows, rounds, stripes, clients, pau
         "toast_rows_written_per_request": round(churned["toast"].get("n_tup_ins", 0) / updates, 3) if updates else None,
         "hot_share": hot_share(heap),
         "history_bytes": history,
+        "history_out_of_line_rows": out_of_line,
         "sizes": {"before": before, "aged": aged, "after_vacuum": vacuumed, "after_vacuum_full": compact},
         "wal_bytes_churn": wal_after - wal_before,
         "post_ms": distribution(post_ms),
